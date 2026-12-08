@@ -26,6 +26,7 @@ import {
     minecraftFromArgs,
     parsePsMinecraft,
     matchGame,
+    inMojangRuntime,
     parseCmdline,
     parseProcessList,
     parsePs,
@@ -61,6 +62,25 @@ describe("reading the list of programs", () => {
 });
 
 describe("matching a game", () => {
+    it("counts javaw from the Minecraft launcher's runtime folder as Minecraft, never bare java", () => {
+        const root = "C:\\Users\\x\\AppData\\Roaming\\.minecraft\\runtime";
+        for (const folder of ["java-runtime-alpha", "java-runtime-gamma-snapshot", "java-runtime-epsilon", "jre-legacy"]) {
+            const found = matchGame([{ name: "javaw.exe", path: `${root}\\${folder}\\windows-x64\\${folder}\\bin\\javaw.exe` }]);
+            expect(found?.name).toBe("Minecraft");
+        }
+        expect(matchGame([{ name: "javaw.exe", path: "C:\\Program Files\\Java\\jdk-21\\bin\\javaw.exe" }])).toBeNull();
+        expect(matchGame([{ name: "java.exe", path: `${root}\\java-runtime-delta\\bin\\java.exe` }])?.name).not.toMatch(/runtime/);
+        expect(inMojangRuntime(`${root}\\java-runtime-beta\\bin\\javaw.exe`)).toBe(true);
+        expect(inMojangRuntime("/opt/java-runtime-x/bin/java")).toBe(false);
+        expect(inMojangRuntime(undefined)).toBe(false);
+    });
+
+    it("names an Unreal project folder by the game", () => {
+        const folders = [{ folder: "c:\\games\\fortnite", name: "FortniteGame", store: "epic:fn" }];
+        const found = matchGame([{ name: "client.exe", path: "c:\\games\\fortnite\\bin\\client.exe" }], [], [], folders);
+        expect(found?.name).toBe("Fortnite");
+    });
+
     it("knows a game by its program, whatever the case", () => {
         expect(matchGame(["explorer.exe", "EldenRing.exe"])).toEqual({ key: "eldenring.exe", name: "Elden Ring" });
         expect(matchGame(["explorer.exe", "code.exe"])).toBeNull();

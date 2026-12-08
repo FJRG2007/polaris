@@ -34,6 +34,8 @@ import { nameRefOf } from "./game-art-lookup";
 export const RECENT_WINDOW_MS = 90 * 24 * 60 * 60_000;
 /** How many entries the list shows. */
 export const RECENT_LIMIT = 5;
+/** The most server visits read, so one game's "see all" can list its servers. */
+const SERVER_LIMIT = 30;
 /** The most ended Games app seats read to find the last few games. */
 const MOST_ENDED_SEATS = 50;
 
@@ -50,7 +52,17 @@ export interface RecentActivityView {
     readonly gameId: string | null;
     /** When it ended. */
     readonly endedAt: string;
+    /** Every server it was played on, newest first, for the "see all" list. */
+    readonly servers?: readonly RecentServerView[];
 }
+
+/** One server a game was played on. An empty name is play with no known server. */
+export interface RecentServerView {
+    readonly name: string;
+    readonly endedAt: string;
+}
+
+type Visit = Awaited<ReturnType<typeof playedRecentlyFor>>[number];
 
 export async function recentActivityFor(
     viewer: { id: string; isAdmin: boolean },
@@ -75,7 +87,7 @@ export async function recentActivityFor(
     const gamesOn = core.activitySourceOn(own, "game");
     const [servers, together, played] = await Promise.all([
         core.activitySourceOn(own, "minecraft")
-            ? playedRecentlyFor(personId, since, RECENT_LIMIT)
+            ? playedRecentlyFor(personId, since, SERVER_LIMIT)
             : Promise.resolve([]),
         gamesOn
             ? playedTogetherRecently(viewer.id, personId, since).catch(() => [])
@@ -85,24 +97,59 @@ export async function recentActivityFor(
             : Promise.resolve([])
     ]);
     // Minecraft on a server here is also Minecraft running on their computer,
-    // and the visit is the entry that knows which server: one game, one entry,
-    // as the cards of what they are doing now are drawn.
+    // and the visits are the entry that knows which servers: one game, one
+    // entry, as the cards of what they are doing now are drawn.
     const onServer = new Set(servers.map((visit) => visit.game.toLowerCase()));
 
     const list: RecentActivityView[] = [
-        ...servers.map((visit) => ({
-            source: "minecraft" as const,
-            key: `server:${visit.installedAppId}`,
-            name: visit.game,
-            details: visit.server,
-            imageUrl: visit.imageUrl ?? null,
-            gameId: visit.gameId ?? null,
-            endedAt: visit.endedAt.toISOString()
-        })),
+        ...visitEntries(servers, played),
         ...together,
         ...played.filter((entry) => !onServer.has(entry.name.toLowerCase()))
     ];
     return list.sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, RECENT_LIMIT);
+}
+
+/**
+ * One entry per game visited on a server here, however many servers it was:
+ * the newest visit names it, and `servers` lists every one with when it was
+ * last played. Play on their computer that no known server accounts for
+ * (the same game, reported by the desktop app) is one more line, with no name.
+ */
+function visitEntries(
+    visits: readonly Visit[],
+    local: readonly RecentActivityView[]
+): RecentActivityView[] {
+    const byGame = new Map<string, Visit[]>();
+    for (const visit of visits) {
+        const key = visit.game.toLowerCase();
+        byGame.set(key, [...(byGame.get(key) ?? []), visit]);
+    }
+    return [...byGame.entries()].map(([game, group]) => {
+        const sorted = [...group].sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime());
+        const [newest] = sorted;
+        const seen = new Set<string>();
+        const servers: RecentServerView[] = [];
+        for (const visit of sorted) {
+            if (seen.has(visit.installedAppId)) continue;
+            seen.add(visit.installedAppId);
+            servers.push({ name: visit.server, endedAt: visit.endedAt.toISOString() });
+        }
+        const own = local
+            .filter((entry) => entry.name.toLowerCase() === game)
+            .sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
+        if (own) servers.push({ name: "", endedAt: own.endedAt });
+        servers.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
+        return {
+            source: "minecraft" as const,
+            key: `server:${newest.installedAppId}`,
+            name: newest.game,
+            details: newest.server,
+            imageUrl: newest.imageUrl ?? null,
+            gameId: newest.gameId ?? null,
+            endedAt: servers[0].endedAt,
+            servers
+        };
+    });
 }
 
 /** Invisible by their own choice, and not yet past the time they set it for. */
@@ -179,7 +226,19 @@ async function playedOnComputerRecently(
     });
     // "bin", "java": a folder or runtime an older desktop app reported as a
     // game. The row is kept (it holds playtime) and left out here instead.
-    const rows = stored.filter((row) => !core.isGenericGameName(row.name));
+    // "Fortnite" and "FortniteGame": rows that differ only by an alias are one
+    // game, the newest row (they arrive newest first) naming it. Read-time only;
+    // nothing stored is rewritten.
+    const seenGames = new Set<string>();
+    const rows = stored
+        .filter((row) => !core.isGenericGameName(row.name))
+        .map((row) => ({ ...row, name: core.canonicalGameName(row.name) }))
+        .filter((row) => {
+            const game = row.name.trim().toLowerCase();
+            if (seenGames.has(game)) return false;
+            seenGames.add(game);
+            return true;
+        });
     if (rows.length === 0) return [];
     const learned = await prisma.gameArtKey
         .findMany({

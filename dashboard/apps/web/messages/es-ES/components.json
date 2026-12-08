@@ -2755,5 +2755,10 @@
     "headerScopes": {
         "title": "Elige qué mostrar",
         "open": "Cambiar lo que se muestra: {current}"
+    },
+    "recentServers": {
+        "seeAll": "Ver todos los servidores",
+        "hide": "Ocultar servidores",
+        "local": "Jugado en local"
     }
 }
