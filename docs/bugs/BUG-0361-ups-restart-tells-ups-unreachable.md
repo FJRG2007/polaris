@@ -3,7 +3,7 @@
 - Area: Servers (UPS)
 - Status: Fixed, watching
 - Reported: 2026-12-08
-- Where: `dashboard/apps/web/src/lib/ups/ups-events.ts`, `dashboard/apps/web/src/lib/ups/ups-service.ts`, `dashboard/packages/db/prisma/schema.prisma`, `dashboard/packages/db/prisma/migrations/20290214000000_ups_comm_notice/migration.sql`
+- Where: `dashboard/apps/web/src/lib/ups/ups-events.ts`, `dashboard/apps/web/src/lib/ups/ups-service.ts`, `dashboard/packages/db/prisma/schema.prisma`, `dashboard/packages/db/prisma/migrations/20290214000700_ups_comm_notice/migration.sql`
 
 ## What happened
 
