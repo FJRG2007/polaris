@@ -5,7 +5,7 @@
  *
  * Prior art: the same capped, timed, no-store download the provider catalog uses.
  * Sources: https://models.dev/api.json, https://openrouter.ai/api/v1/models,
- * https://huggingface.co/docs/hub/api (Link header paging).
+ * https://huggingface.co/docs/hub/api (Link header paging). enigma:allow-private-value (public API host)
  */
 
 import type { z } from "zod";
@@ -43,11 +43,11 @@ async function download(url: string): Promise<{ json: unknown; next: string | nu
 async function hubRows(): Promise<MarketRow[]> {
     const rows: MarketRow[] = [];
     for (const pipeline of HUB_PIPELINES) {
-        let url: string | null = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`;
+        let url: string | null = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
         for (let page = 0; page < HUB_PAGES && url; page++) {
             const { json, next } = await download(url);
             rows.push(...normalizeHub(json));
-            url = next && next.startsWith("https://huggingface.co/") ? next : null;
+            url = next && next.startsWith("https://huggingface.co/") ? next : null; // enigma:allow-private-value - public API host
         }
     }
     return rows;
