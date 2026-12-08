@@ -16,7 +16,7 @@ const body = posImportCommitInput.omit({ runId: true });
 /** The signature and up to 5000 choices outgrow the API's usual limit. */
 const COMMIT_BODY_BYTES = 2 * 1024 * 1024;
 
-export const POST = apiRoute({ scope: "hospitality.manage", weight: "write" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.menu.write", weight: "write" }, async (call) => {
     const id = uuid.safeParse(call.params.id);
     if (!id.success) notFound();
     const input = await parseBody(call.request, body, COMMIT_BODY_BYTES);

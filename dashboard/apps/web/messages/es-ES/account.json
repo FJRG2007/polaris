@@ -486,6 +486,43 @@
                 "none": "Nada",
                 "read": "Leer",
                 "write": "Leer y editar"
+            },
+            "quick": {
+                "full": "Total",
+                "read": "Solo lectura",
+                "none": "Nada"
+            },
+            "custom": "A medida",
+            "quickOf": "{group}: elección rápida",
+            "requested": "Solicitado",
+            "dangerous": "Sensible",
+            "dangerousHint": "Mueve dinero, borra registros o cambia ajustes",
+            "domainOf": "Acceso a {group}",
+            "domainLevel": {
+                "edit": "Editar",
+                "view": "Ver",
+                "none": "Nada"
+            },
+            "general": "General",
+            "more": "+{count} más",
+            "fewer": "Ver menos",
+            "domains": {
+                "menu": "Carta",
+                "orders": "Pedidos",
+                "reservations": "Reservas",
+                "customers": "Clientes",
+                "staff": "Personal",
+                "stock": "Stock",
+                "cash": "Caja",
+                "settings": "Ajustes",
+                "reports": "Informes",
+                "payments": "Pagos",
+                "venues": "Locales",
+                "selforder": "Autopedido",
+                "floor": "Sala",
+                "printing": "Impresión",
+                "refunds": "Reembolsos",
+                "clock": "Fichaje"
             }
         },
         "reference": {

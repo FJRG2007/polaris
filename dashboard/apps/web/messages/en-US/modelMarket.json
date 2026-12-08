@@ -1,0 +1,65 @@
+{
+    "title": "Model marketplace",
+    "hint": "Models from public catalogs, refreshed daily. Prices, speeds and benchmarks are shown only when a source publishes them.",
+    "refresh": "Refresh now",
+    "refreshed": "Catalog updated: {count} models.",
+    "refreshFailed": "Could not read: {sources}. The previous list is kept.",
+    "search": "Search models or makers",
+    "filter": {
+        "kind": "Type",
+        "host": "Runs on",
+        "speed": "Speed",
+        "speedAll": "Any speed",
+        "openWeights": "Open weights",
+        "uncensored": "Uncensored (per the publisher's tags)",
+        "maxPrice": "Max input price per 1M",
+        "minContext": "Min context (tokens)"
+    },
+    "kind": {
+        "text": "Text",
+        "voice": "Voice and realtime",
+        "tts": "Text to speech",
+        "stt": "Speech to text",
+        "image": "Image",
+        "embedding": "Embeddings",
+        "other": "Other"
+    },
+    "host": {
+        "bedrock": "Amazon Bedrock",
+        "huggingface": "Hugging Face",
+        "vps": "Polaris VPS"
+    },
+    "speed": {
+        "fast": "Fast",
+        "ok": "Moderate",
+        "slow": "Slow",
+        "unmeasured": "Not measured"
+    },
+    "card": {
+        "context": "Context",
+        "priceIn": "In",
+        "priceOut": "Out",
+        "perMillion": "per 1M tokens",
+        "tokensPerSec": "{count} tokens/s",
+        "speedFrom": "Source: {source}",
+        "openWeights": "Open weights",
+        "uncensored": "Uncensored",
+        "unknown": "n/a",
+        "released": "Released {date}"
+    },
+    "empty": "No models match these filters.",
+    "loadMore": "Load more",
+    "error": "The catalog could not be read. Try again.",
+    "targets": {
+        "title": "Where models run",
+        "bedrock": "Amazon Bedrock: connect the account in the AI provider keys above, then load its models here. Chat uses the inference profile when a model has no on-demand access.",
+        "bedrockLoad": "Load Bedrock models",
+        "bedrockLoaded": "Bedrock lists {count} models for this account.",
+        "no-key": "Connect Amazon Bedrock in the AI provider keys above first.",
+        "unreadable": "The stored Bedrock credential could not be read. Add it again.",
+        "refused": "Bedrock refused the request. Check the region and that the key may list models.",
+        "huggingface": "Hugging Face: models are listed; hosting through Inference Providers or Endpoints is not connected yet.",
+        "vps": "Polaris VPS: hosting on your own servers is not connected from here yet.",
+        "agentcore": "Amazon Bedrock AgentCore runs agents, not models, so it is not offered as a place to host one."
+    }
+}

@@ -18,7 +18,7 @@ import { deviceFromToken } from "./devices";
 import { DEVICE_COOKIE } from "../model/device-link";
 import { roleAllows, type DeviceCapability } from "../model/device-roles";
 import type { HospitalityKey } from "../../messages";
-import { own, type HospitalityPermission } from "./own-permission";
+import { isFloorPermission, own, type FloorPermission, type HospitalityPermission, type VenuePermission } from "./own-permission";
 
 export type Outcome<T> =
     | ({ readonly ok: true } & T)
@@ -34,23 +34,24 @@ export class HospitalityRefusal extends Error {
 }
 
 /**
- * Run `work` as whoever is calling. A `hospitality.use` action names the kind
+ * Run `work` as whoever is calling. A floor action (one `hospitality.use`
+ * grants) names the kind
  * of work it is, so a linked device whose role does not include it is refused
  * before anything is read (a handheld never reaches the kitchen tickets).
  */
-export async function outcome<T extends object>(permission: "hospitality.manage", work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
+export async function outcome<T extends object>(permission: VenuePermission, work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
 /**
- * A manage action a linked device may also run when its role includes
+ * A venue action a linked device may also run when its role includes
  * `capability` (the register on the till). A signed-in person still needs
- * `hospitality.manage`.
+ * `permission`.
  */
-export async function outcome<T extends object>(permission: "hospitality.manage", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
-export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
+export async function outcome<T extends object>(permission: VenuePermission, work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
+export async function outcome<T extends object>(permission: FloorPermission, work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
 /**
  * A linked device's own settings, whatever its role (a customer screen too).
  * `work` decides what it may change - its role only behind a manager's PIN.
  */
-export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
+export async function outcome<T extends object>(permission: FloorPermission, work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
 export async function outcome<T extends object>(
     permission: HospitalityPermission,
     work: (user: Actor) => Promise<T>,
@@ -77,8 +78,8 @@ export async function outcome<T extends object>(
  * any role is let in, for reading its own venue's change signal.
  */
 export async function actorFor(permission: HospitalityPermission, capability?: DeviceCapability): Promise<Actor> {
-    // A manage action names a capability only when a device may run it too.
-    if (permission === "hospitality.use" || capability) {
+    // A venue action names a capability only when a device may run it too.
+    if (isFloorPermission(permission) || capability) {
         const token = (await cookies()).get(DEVICE_COOKIE)?.value;
         const device = token ? await deviceFromToken(token) : null;
         if (device) {

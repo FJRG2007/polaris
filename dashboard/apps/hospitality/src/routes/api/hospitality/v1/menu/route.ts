@@ -16,7 +16,7 @@ const MENU_PAGE_MAX = 500;
 
 const query = z.object({ venueId: uuid.optional(), take: takeParam(MENU_PAGE_MAX, 200), cursor: cursorParam(uuid) });
 
-export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.menu.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
     const menu = await readMenu(q.venueId ?? null, await shelfForUser(call.caller.userId));
     const venue = menu.venues.find((v) => v.id === menu.venueId);

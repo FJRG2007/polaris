@@ -63,6 +63,11 @@ export function removeKind(chosen: ChosenLine | null): RemoveKind {
     return chosen.unsent ? "unsent" : "void";
 }
 
+/** The Remove button's word: a line the kitchen already has is voided, anything else is only taken off. */
+export function removeLabel(kind: RemoveKind): "remove" | "void" {
+    return kind === "void" ? "void" : "remove";
+}
+
 /**
  * "Remove all": the round not sent yet goes first (it is only on this screen);
  * with no round, a check nothing was fired or paid on closes, one the kitchen
@@ -89,7 +94,8 @@ export function orderActions(state: OrderActionState, untouched = false): OrderA
         notes: chosen === null ? !state.checkSent : chosen.kind === "draft",
         bill: settled,
         send: !state.sending && !nothingToSend,
-        charge: settled
+        // With a new round on screen, Charge sends it first and then opens the payment.
+        charge: state.drafts > 0 ? !state.sending : settled
     };
 }
 
@@ -106,8 +112,9 @@ export function blockedReason(action: OrderAction, state: OrderActionState, unto
         case "split":
             return state.hasOrder && state.drafts === 0 ? "nothingDue" : needsSettled();
         case "bill":
-        case "charge":
             return needsSettled();
+        case "charge":
+            return state.drafts > 0 ? "sendFirst" : needsSettled();
         case "remove":
             return "chooseLine";
         case "duplicate":

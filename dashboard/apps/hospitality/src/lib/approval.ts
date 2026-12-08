@@ -45,7 +45,7 @@ const MAX_FAILURES = 5;
 export async function isManagerAccount(actor: Actor): Promise<boolean> {
     if (actor.device) return false;
     const user = await host.session.requireUser();
-    return host.session.sessionCan(user, own("hospitality.manage"));
+    return host.session.sessionCan(user, own("hospitality.cash.write"));
 }
 
 /**

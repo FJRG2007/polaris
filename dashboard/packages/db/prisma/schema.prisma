@@ -9690,6 +9690,59 @@ model ModelProviderIndexState {
     updatedAt   DateTime  @updatedAt
 }
 
+// One model in the Polar marketplace, kept from a public catalog (models.dev,
+// OpenRouter, the Hugging Face Hub). Numbers are the source's own: a null price,
+// speed or context means the source did not say, never a guess.
+model ModelMarketEntry {
+    // "source:modelId", so the same model from two sources stays two rows.
+    id           String    @id
+    source       String
+    modelId      String
+    maker        String    @default("")
+    name         String
+    description  String    @default("")
+    // Comma-wrapped lists (",text,image,") so a filter is a plain contains.
+    inputs       String    @default("")
+    outputs      String    @default("")
+    // text | voice | tts | stt | image | embedding | other
+    kind         String    @default("text")
+    contextTokens Int?
+    // USD per million tokens.
+    priceIn      Float?
+    priceOut     Float?
+    // Output tokens per second as the source published it, with where from.
+    tokensPerSec Float?
+    speedSource  String    @default("")
+    openWeights  Boolean   @default(false)
+    // Only ever set from the publisher's own tags or the model name.
+    uncensored   Boolean   @default(false)
+    license      String    @default("")
+    tags         String    @default("")
+    // Benchmark score where a source gives one (0-100), with its name.
+    score        Float?
+    scoreSource  String    @default("")
+    // Where Polaris can run it: ",bedrock,huggingface,vps,"
+    hosts        String    @default("")
+    downloads    Int       @default(0)
+    releasedAt   DateTime?
+    seenAt       DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@index([kind, releasedAt(sort: Desc), id])
+    @@index([source, seenAt])
+    @@index([openWeights, kind])
+    @@index([maker])
+}
+
+model MarketIndexState {
+    id          String    @id
+    etag        String?
+    refreshedAt DateTime?
+    models      Int       @default(0)
+    lastError   String?
+    updatedAt   DateTime  @updatedAt
+}
+
 model AgentDefaults {
     id           String   @id @default(uuid(7)) @db.Uuid
     ownerId      String   @db.Uuid
@@ -21156,6 +21209,7 @@ model HospitalityOrderLine {
 
     @@index([orderId])
     @@index([status, station, sentAt])
+    @@index([status, station, readyAt])
     // When the deployment is busiest, and whether a venue is serving right now:
     // read by the updater before it restarts anything.
     @@index([createdAt])
@@ -21476,6 +21530,11 @@ model HospitalityVenue {
     invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
+    // Seconds a tap or pin device stays with its person untouched; null is
+    // the default in code, 0 never.
+    staffIdleSeconds  Int?
+    // Whether a tap or pin device asks who is next after each order is sent.
+    staffAskAfterSend Boolean @default(false)
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
     country           String  @default("")
     // Basis points per tax class: { standard: 2100, reduced: 1000 }. Null on a venue

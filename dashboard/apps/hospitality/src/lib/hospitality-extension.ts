@@ -38,7 +38,7 @@ export const hospitalityExtension: AppExtension = {
         {
             kind: "service",
             defaultSize: "md",
-            permission: own("hospitality.use"),
+            permission: own("hospitality.orders.read"),
             describe: async () => (await cards()).describe(),
             targets: async () => (await cards()).targets(),
             read: async (targets) => (await cards()).read(targets)

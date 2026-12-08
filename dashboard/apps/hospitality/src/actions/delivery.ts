@@ -34,7 +34,7 @@ import { venueOnly } from "../model/order-schemas";
 export async function readDeliveryBoardAction(raw: unknown): Promise<Outcome<{ venueId: string | null; currency: string; board: delivery.DeliveryBoard }>> {
     const input = deliveryBoardInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.read", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
         if (!venue) return { venueId: null, currency: "EUR", board: { cards: [], drivers: [] } };
         ownVenue(user, venue.id);
@@ -46,7 +46,7 @@ export async function readDeliveryBoardAction(raw: unknown): Promise<Outcome<{ v
 export async function moveDeliveryAction(raw: unknown): Promise<Outcome<object>> {
     const input = deliveryStepInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.write", async (user) => {
         await delivery.moveDelivery(input.data, user, (payment) => till.collectAtDoor(payment, user));
         return {};
     }, "pickup");
@@ -55,20 +55,20 @@ export async function moveDeliveryAction(raw: unknown): Promise<Outcome<object>>
 export async function setDeliveryDriverAction(raw: unknown): Promise<Outcome<object>> {
     const input = deliveryDriverInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await delivery.assignDriver(input.data.orderId, input.data.driverId, user), {}), "pickup");
+    return outcome("hospitality.orders.write", async (user) => (await delivery.assignDriver(input.data.orderId, input.data.driverId, user), {}), "pickup");
 }
 
 export async function editDeliveryAction(raw: unknown): Promise<Outcome<object>> {
     const input = deliveryEditInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await delivery.editDelivery(input.data.orderId, input.data.details, user), {}), "service");
+    return outcome("hospitality.orders.write", async (user) => (await delivery.editDelivery(input.data.orderId, input.data.details, user), {}), "service");
 }
 
 /** Cancels a delivery by voiding its check: what the kitchen has needs a reason and a manager, as any void does. */
 export async function cancelDeliveryAction(raw: unknown): Promise<Outcome<object>> {
     const input = deliveryCancelInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.write", async (user) => {
         await delivery.cancellable(input.data.orderId, user);
         const voided = await orders.voidOrder({ orderId: input.data.orderId, reason: input.data.reason, pin: input.data.pin }, user, voidApprover(user, input.data.pin));
         if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
@@ -80,7 +80,7 @@ export async function cancelDeliveryAction(raw: unknown): Promise<Outcome<object
 export async function findDeliveryCustomersAction(raw: unknown): Promise<Outcome<{ customers: delivery.KnownCustomer[] }>> {
     const input = deliveryCustomerInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.customers.read", async (user) => {
         ownVenue(user, input.data.venueId);
         return { customers: await delivery.findCustomers(input.data.venueId, input.data.phone) };
     }, "service");
@@ -90,17 +90,17 @@ export async function findDeliveryCustomersAction(raw: unknown): Promise<Outcome
 export async function printDeliverySlipAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = deliveryOrderOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ printed: await printing.printDeliverySlip(input.data.orderId, user) }), "pickup");
+    return outcome("hospitality.orders.write", async (user) => ({ printed: await printing.printDeliverySlip(input.data.orderId, user) }), "pickup");
 }
 
 export async function readDeliveryTermsAction(raw: unknown): Promise<Outcome<{ terms: DeliveryTerms }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ terms: await delivery.readTerms(input.data.venueId) }));
+    return outcome("hospitality.settings.read", async () => ({ terms: await delivery.readTerms(input.data.venueId) }));
 }
 
 export async function saveDeliveryTermsAction(raw: unknown): Promise<Outcome<object>> {
     const input = deliveryTermsInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await delivery.saveTerms(input.data, user), {}));
+    return outcome("hospitality.settings.write", async (user) => (await delivery.saveTerms(input.data, user), {}));
 }

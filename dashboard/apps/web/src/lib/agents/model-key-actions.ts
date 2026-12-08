@@ -20,6 +20,7 @@ import { readGatewayConfig } from "@/lib/integrations/registry";
 import { checkProviderKey } from "@/lib/agents/provider-key-check";
 import { refreshEndpointModelsWithKey } from "@/lib/agents/endpoint-models";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
+import { RawCloudSecretError } from "@/lib/agents/cloud-credentials";
 import { createModelKeySchema, reorderModelKeysSchema, updateModelKeySchema } from "@polaris/core";
 import {
     createModelKey,
@@ -185,6 +186,7 @@ export async function addKey(scope: KeyScope, input: unknown): Promise<KeyAction
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
+        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;
@@ -284,6 +286,7 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
             expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null
         });
     } catch (caught) {
+        if (caught instanceof RawCloudSecretError) return { error: (await readerWords("api"))("refusals.aiKeys.cloudForm") };
         const clash = conflict(caught);
         if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
         throw caught;

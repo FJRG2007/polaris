@@ -644,6 +644,16 @@ function useCodeChoices(canStart: boolean) {
     useEffect(() => {
         if (canStart) load();
     }, [canStart, load]);
+    // Coming back to the tab (after connecting an account in another one) asks
+    // again, so a new account's models are in the picker without a reload.
+    useEffect(() => {
+        if (!canStart) return;
+        const back = () => {
+            if (document.visibilityState === "visible") load();
+        };
+        document.addEventListener("visibilitychange", back);
+        return () => document.removeEventListener("visibilitychange", back);
+    }, [canStart, load]);
 
     const choosePick = useCallback((next: CodePick) => {
         setPick(next);

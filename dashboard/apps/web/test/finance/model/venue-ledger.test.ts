@@ -13,8 +13,8 @@ import { lineCents, monthAnswer, monthsToSync, purchasesBySupplier, shiftMonth, 
 const read = (app: string) => JSON.parse(readFileSync(join(__dirname, `../../../../${app}/package.json`), "utf8"));
 
 describe("the venue-ledger contract", () => {
-    it("is provided by Hospitality behind Manage and consumed by Finance", () => {
-        expect(read("hospitality").polaris.catalog.feeds.provides).toEqual([{ contract: VENUE_LEDGER, permission: "hospitality.manage" }]);
+    it("is provided by Hospitality behind its reports permission and consumed by Finance", () => {
+        expect(read("hospitality").polaris.catalog.feeds.provides).toEqual([{ contract: VENUE_LEDGER, permission: "hospitality.reports.read" }]);
         expect(read("finance").polaris.catalog.feeds.consumes).toEqual([VENUE_LEDGER]);
     });
 
