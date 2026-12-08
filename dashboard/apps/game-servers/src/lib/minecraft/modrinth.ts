@@ -62,6 +62,62 @@ export function loaderForType(type: string): string | null {
 }
 
 /**
+ * The loader a modpack server is browsed with when its pack does not say.
+ *
+ * A TYPE=MODRINTH or CURSEFORGE server has a loader - the pack's - but the type
+ * does not name it. Until the pack's manifest is read, or when it cannot be, the
+ * list is still the server's to edit, so the browser searches every loader's mods
+ * rather than refusing to open.
+ */
+export const ANY_LOADER = "any";
+
+/**
+ * Where the image records the Modrinth pack it installed.
+ *
+ * itzg/docker-minecraft-server writes it after installing a TYPE=MODRINTH pack
+ * (mc-image-helper `ModrinthModpackManifest`, id "modrinth-modpack", under the
+ * output directory /data), with the pack's `dependencies` as Modrinth's
+ * modrinth.index.json lists them: minecraft plus one loader.
+ * https://docker-minecraft-server.readthedocs.io/en/latest/types-and-platforms/mod-platforms/modrinth-modpacks/
+ */
+export const MODPACK_MANIFEST_PATH = "/data/.modrinth-modpack-manifest.json";
+
+/** modrinth.index.json's dependency keys, by the loader Modrinth files mods under. */
+const PACK_LOADERS: readonly (readonly [string, string])[] = [
+    ["neoforge", "neoforge"],
+    ["forge", "forge"],
+    ["fabric-loader", "fabric"],
+    ["quilt-loader", "quilt"]
+];
+
+const packManifestSchema = z.object({
+    dependencies: z.record(z.string(), z.unknown()).catch({})
+});
+
+/** The loader a pack's manifest names, or null when it is unreadable or names none. */
+export function packLoaderFromManifest(text: string | null | undefined): string | null {
+    if (!text) return null;
+    let json: unknown;
+    try {
+        json = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    const parsed = packManifestSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const keys = new Set(Object.keys(parsed.data.dependencies).map((key) => key.toLowerCase()));
+    return PACK_LOADERS.find(([key]) => keys.has(key))?.[1] ?? null;
+}
+
+/** The search facets for one loader: every loader's mods when it is not known. */
+export function loaderFacets(loader: string): string[][] {
+    const projectType = isPluginLoader(loader) ? "plugin" : "mod";
+    const facets: string[][] = [[`project_type:${projectType}`]];
+    if (loader !== ANY_LOADER) facets.push([`categories:${loader}`]);
+    return facets;
+}
+
+/**
  * The shelves the browser opens on, per kind of server.
  *
  * Modrinth's own category tags, and only the ones that mean something on a
@@ -234,7 +290,7 @@ export async function searchModrinth(
     } = {}
 ): Promise<ModrinthProject[]> {
     const projectType = isPluginLoader(loader) ? "plugin" : "mod";
-    const facets: string[][] = [[`project_type:${projectType}`], [`categories:${loader}`]];
+    const facets = loaderFacets(loader);
     // A plugin is server-side by definition and Modrinth does not always tag one,
     // so this is only worth asking of mods - where the client-only ones are the
     // majority of what a search returns.
@@ -405,7 +461,9 @@ export async function readInstalledProjects(
             // A project that lists no loader at all is a datapoint Modrinth is
             // missing, not a refusal - so it is not held against it.
             fitsLoader:
-                project.loaders.length === 0 || project.loaders.includes(entryLoader(entry, loader))
+                project.loaders.length === 0 ||
+                entryLoader(entry, loader) === ANY_LOADER ||
+                project.loaders.includes(entryLoader(entry, loader))
         };
     });
 }
@@ -669,7 +727,8 @@ export async function walk<T, R>(items: readonly T[], run: (item: T) => Promise<
  *  release the server runs is part of it, since that is what is being asked about
  *  and it is the difference between thirty builds and three hundred. */
 function projectVersions(slug: string, loader: string, version = ""): Promise<unknown> {
-    const filters = [`loaders=${encodeURIComponent(JSON.stringify([loader]))}`];
+    const filters =
+        loader === ANY_LOADER ? [] : [`loaders=${encodeURIComponent(JSON.stringify([loader]))}`];
     if (VERSION.test(version)) {
         filters.push(`game_versions=${encodeURIComponent(JSON.stringify([version]))}`);
     }
