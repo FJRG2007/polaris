@@ -156,7 +156,23 @@ const GameRooms = dynamic(
  *  port policy, the host ranges and the reachability of every server. It reads
  *  the edge and the hosts, which only that page should pay for. */
 const GamePortsCard = dynamic(
-    () => import("@/app/(app)/admin/domains/game-ports-card").then((module) => module.GamePortsCard),
+    () =>
+        Promise.all([
+            import("@/app/(app)/admin/domains/game-ports-card"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Card = module.GamePortsCard;
+            return function GamePortsCardWithWords(props: ComponentProps<typeof Card>) {
+                return (
+                    <i18n.ClientMessages
+                        namespaces={["admin"]}
+                        fallback={<Skeleton className="h-48 w-full" />}
+                    >
+                        <Card {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
     { ssr: false }
 );
 /** How many public rooms each game has open, for the library's cards. */
