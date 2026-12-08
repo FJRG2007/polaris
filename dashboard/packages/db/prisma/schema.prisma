@@ -7119,6 +7119,26 @@ model ConnectivitySample {
     @@index([at])
 }
 
+// One speed test of the line against a public endpoint, never one of the
+// operator's own servers. Kept 400 days; the normal reads the last 20 good ones.
+model ConnectivitySpeedTest {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    at              DateTime
+    ok              Boolean
+    // Started from the Test now button rather than the schedule.
+    manual          Boolean  @default(false)
+    downMbps        Float?
+    upMbps          Float?
+    idleLatencyMs   Float?
+    loadedLatencyMs Float?
+    // Bytes moved both ways, for the monthly budget.
+    bytes           BigInt   @default(0)
+    target          String
+    error           String?
+
+    @@index([at])
+}
+
 // The samples of one UTC hour, added up. Kept a year: the 90-day charts read
 // these, never the raw minutes.
 model ConnectivityHour {

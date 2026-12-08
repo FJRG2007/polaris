@@ -36,6 +36,7 @@ import { sweepRetention } from "@/lib/retention-service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
+import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
@@ -262,6 +263,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two samplers would each announce the same outage.
         leaseMs: 2 * MINUTE,
         run: sampleConnectivity
+    },
+    {
+        key: "connectivity-speed",
+        // Every five minutes it only asks whether a test is due; the schedule,
+        // the budget and a busy line decide whether one actually runs.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would each spend the line on a test.
+        // Longer than the five-minute cadence, as every lease here is: a capped
+        // test ends well inside it and releases it on the way out.
+        leaseMs: 10 * MINUTE,
+        run: () => runScheduledSpeedTest()
     },
     {
         key: "lan-address-follow",

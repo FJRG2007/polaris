@@ -470,6 +470,14 @@
             "label": "Polaris is unreachable from outside",
             "description": "The public name no longer points at your connection."
         },
+        "networkSpeedSlow": {
+            "label": "The connection gets slow",
+            "description": "Speed tests keep coming out well below what the line usually gives."
+        },
+        "networkSpeedBack": {
+            "label": "The connection's speed recovers",
+            "description": "Speed tests are back to what the line usually gives."
+        },
         "integrationAttention": {
             "label": "An integration needs attention",
             "description": "A service somebody tried to connect an account of refused the authorization."

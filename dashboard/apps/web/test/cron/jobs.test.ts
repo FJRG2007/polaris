@@ -147,6 +147,8 @@ describe("the work Polaris runs on a schedule", () => {
             "connection-health",
             // Two samplers would each announce the same outage.
             "connectivity-samples",
+            // Two runners would each spend the line on a test.
+            "connectivity-speed",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",
