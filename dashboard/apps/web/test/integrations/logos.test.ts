@@ -25,6 +25,10 @@ import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
 
 describe("integration logos", () => {
+    it("resolves the model makers a picker draws beside a model", () => {
+        for (const maker of ["anthropic", "openai", "google"]) expect(hasIntegrationLogo(maker)).toBe(true);
+    });
+
     it("covers every entry in the catalog", () => {
         const missing = INTEGRATIONS.filter(
             (entry) => !hasIntegrationLogo(entry.slug, entry.category === "Models" ? entry.name : undefined)

@@ -39,6 +39,7 @@ import {
     POLAR_RUNTIME,
     readStoredPick,
     resolveCodeEngine,
+    withProviderModels,
     type CodePick,
     type CodeSource
 } from "@/lib/polar/agents/code-sources";
@@ -1149,17 +1150,23 @@ function CodeStart({
     // The sources: the person's accounts and keys from the server, and Polar's
     // own keys from the chat's list (an API key already listed is not twice).
     const workspace = repoId === NO_REPO;
-    const polarSources = useMemo(
-        () =>
-            polarSourcesFor(
-                narrowProviders(providers, choices?.code?.polarPolicy ?? null) ?? [],
-                choices?.code?.sources ?? []
-            ),
+    const narrowed = useMemo(
+        () => narrowProviders(providers, choices?.code?.polarPolicy ?? null) ?? [],
         [providers, choices]
     );
-    const sources: CodeSource[] | null = choices
-        ? [...(choices.code?.sources ?? []), ...polarSources]
-        : null;
+    const polarSources = useMemo(
+        () => polarSourcesFor(narrowed, choices?.code?.sources ?? []),
+        [narrowed, choices]
+    );
+    // A key's source carries the tool's capped list; chat lists the provider's
+    // whole catalogue, so Code adds the rest to it.
+    const sources = useMemo<CodeSource[] | null>(
+        () =>
+            choices
+                ? [...withProviderModels(choices.code?.sources ?? [], narrowed), ...polarSources]
+                : null,
+        [choices, narrowed, polarSources]
+    );
     const persona = choices?.code?.personas.find((entry) => entry.id === personaId) ?? null;
     const current = picked ?? AUTOMATIC_PICK;
     const auto = isAutomaticPick(current);

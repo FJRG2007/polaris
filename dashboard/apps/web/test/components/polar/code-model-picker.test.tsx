@@ -163,6 +163,32 @@ describe("Code's model picker", () => {
         expect(onChange).toHaveBeenCalledWith({ source: "polar:venice", provider: "venice", model: "fe3yhr3y4y" });
     });
 
+    it("ranks the maker's own source first for a family, even when an aggregator is ordered above it", async () => {
+        const user = userEvent.setup();
+        const aggregatorFirst = [sources[1]!, sources[0]!];
+        render(<CodeModelPicker sources={aggregatorFirst} value={null} onChange={() => undefined} automatic disabled={false} />, {
+            wrapper: MessagesWrapper
+        });
+        await user.click(screen.getByRole("button", { name: /Model/ }));
+        await user.type(await screen.findByPlaceholderText("Find a model"), "claude");
+        const menu = await screen.findByRole("menu");
+        const order = Array.from(menu.querySelectorAll("[data-source]")).map((group) => group.getAttribute("data-source"));
+        expect(order.indexOf(`account:${PLAN}`)).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(`account:${PLAN}`)).toBeLessThan(order.indexOf("polar:openrouter"));
+    });
+
+    it("draws a logo or a monogram on every model row, an aggregator's included", async () => {
+        const user = userEvent.setup();
+        render(<CodeModelPicker sources={sources} value={null} onChange={() => undefined} automatic disabled={false} />, {
+            wrapper: MessagesWrapper
+        });
+        await user.click(screen.getByRole("button", { name: /Model/ }));
+        await user.type(await screen.findByPlaceholderText("Find a model"), "claude");
+        const rows = await screen.findAllByRole("menuitem", { name: /Claude Opus/ });
+        expect(rows.length).toBeGreaterThanOrEqual(2);
+        for (const row of rows) expect(row.querySelector("svg, img, [data-monogram]")).not.toBeNull();
+    });
+
     it("chooses the effort inside the same menu, with no button of its own", async () => {
         const user = userEvent.setup();
         const onEffort = vi.fn();

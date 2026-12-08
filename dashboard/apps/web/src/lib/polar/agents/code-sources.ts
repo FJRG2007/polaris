@@ -368,6 +368,50 @@ export function polarSourcesFor(
         });
 }
 
+/**
+ * An API key's source with every model chat lists for its provider.
+ *
+ * The key's source comes from the tool (a capped, engine-shaped list), while
+ * the same key in chat lists the provider's whole catalogue. Code offers both:
+ * the provider's models beyond what the tool named are added after them, only
+ * where the key reaches the provider as is (a source with a chat provider).
+ */
+export function withProviderModels(
+    sources: readonly CodeSource[],
+    providers: readonly { provider: string; models: readonly { provider: string; model: string; name: string }[] }[]
+): CodeSource[] {
+    return sources.map((source) => {
+        const own = source.polarProvider ? providers.find((entry) => entry.provider === source.polarProvider) : null;
+        if (!own) return source;
+        const offered = new Set(source.models.map((model) => model.model));
+        const extra = own.models
+            .filter((model) => !offered.has(model.model))
+            .map((model) => ({ provider: model.provider, model: model.model, name: model.name }));
+        return extra.length > 0 ? { ...source, models: [...source.models, ...extra] } : source;
+    });
+}
+
+/** Who made a model: the vendor before the slash of an aggregator's id
+ *  (`anthropic/claude-opus`), else the provider that serves it. */
+export const modelMaker = (model: CodeSourceModel): string => {
+    const slash = model.model?.indexOf("/") ?? -1;
+    return slash > 0 ? model.model!.slice(0, slash) : model.provider;
+};
+
+/**
+ * Whether the source is the model's maker's own. A vendor's plan, key or tool
+ * (every source but a Polar one) serves its maker's models; a Polar provider is
+ * the maker's own when its provider is a vendor with a key rule (Anthropic,
+ * OpenAI, Google) or the model's id starts with the provider's name. An
+ * aggregator serving `anthropic/...` is not.
+ */
+export function isFirstParty(source: CodeSource, model: CodeSourceModel): boolean {
+    if (!model.model || model.model.includes("/")) return false;
+    if (source.kind !== "polar") return model.provider !== "";
+    const provider = source.polarProvider ?? "";
+    return Object.values(POLAR_PROVIDER_OF).includes(provider) || model.model.startsWith(provider);
+}
+
 /** What a session start receives, resolved from a source and a model. */
 export interface ResolvedEngine {
     /** A coding tool's id, or `POLAR_RUNTIME` for an answer from Polar itself. */

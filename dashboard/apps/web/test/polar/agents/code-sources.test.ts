@@ -202,3 +202,52 @@ describe("a pick kept before Code was model-first", () => {
         expect(cs.codePickSchema.safeParse({ source: "x".repeat(121) }).success).toBe(false);
     });
 });
+
+describe("a key's models match what chat lists", () => {
+    const chat = [
+        {
+            provider: "anthropic",
+            models: [
+                { provider: "anthropic", model: "claude-opus-4-1", name: "Claude Opus 4.1" },
+                { provider: "anthropic", model: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" },
+                { provider: "anthropic", model: "claude-haiku-4-5", name: "Claude Haiku 4.5" }
+            ]
+        }
+    ];
+    const keyed = cs.codeSourcesFor(rows(KEY, "ANTHROPIC_API_KEY", readers("ANTHROPIC_API_KEY"), true), [
+        { provider: "anthropic", model: "claude-opus-4-1", name: "Claude Opus 4.1" }
+    ]);
+
+    it("adds the provider's other models to the key's source, once each", () => {
+        const source = keyed.find((entry) => entry.polarProvider === "anthropic")!;
+        expect(source).toBeDefined();
+        const merged = cs.withProviderModels([source], chat)[0]!;
+        const ids = merged.models.map((model) => model.model);
+        expect(ids).toEqual(expect.arrayContaining(["claude-opus-4-1", "claude-sonnet-4-5", "claude-haiku-4-5"]));
+        expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it("leaves a source without a chat provider as it was", () => {
+        const plan = cs.codeSourcesFor(rows(PLAN, "CLAUDE_CODE_OAUTH_TOKEN", ["claude"], false), []);
+        expect(cs.withProviderModels(plan, chat)).toEqual(plan);
+    });
+});
+
+describe("who made a model", () => {
+    const own = (provider: string, model: string) => ({ provider, model, name: model });
+
+    it("reads the maker from an aggregator's id, else the provider", () => {
+        expect(cs.modelMaker(own("openrouter", "anthropic/claude-opus"))).toBe("anthropic");
+        expect(cs.modelMaker(own("anthropic", "claude-opus-4-1"))).toBe("anthropic");
+    });
+
+    it("is first-party for the maker's own source, never for an aggregator", () => {
+        const plan = cs.codeSourcesFor(rows(PLAN, "CLAUDE_CODE_OAUTH_TOKEN", ["claude"], false), [])[0]!;
+        const router = cs.polarSourcesFor(
+            [{ provider: "openrouter", name: "OpenRouter", payers: ["own"], models: [] }],
+            []
+        )[0]!;
+        expect(cs.isFirstParty(plan, own("anthropic", "claude-opus-4-1"))).toBe(true);
+        expect(cs.isFirstParty(router, own("openrouter", "anthropic/claude-opus"))).toBe(false);
+    });
+});

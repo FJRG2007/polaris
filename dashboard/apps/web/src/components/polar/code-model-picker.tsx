@@ -30,7 +30,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     AUTOMATIC_PICK,
     isAutomaticPick,
+    isFirstParty,
     isPolarSource,
+    modelMaker,
     type CodePick,
     type CodeSource,
     type CodeSourceModel
@@ -66,7 +68,7 @@ export function sourceDetail(source: CodeSource, t: Words): string | null {
 }
 
 export function SourceMark({ source, className }: { source: CodeSource; className: string }) {
-    if (source.logo) return <IntegrationLogo slug={source.logo} className={className} />;
+    if (source.logo) return <IntegrationLogo slug={source.logo} name={source.vendor || undefined} className={className} />;
     const engine = source.engines[0];
     return engine ? (
         <AgentLogo id={engine} label={source.vendor} className={className} />
@@ -229,9 +231,15 @@ export function CodeModelPicker({
     const searching = query.trim().length > 0;
     const groups = useMemo(() => {
         const found = searching ? index.search(query.trim()).map((result) => result.item) : rows;
-        return ordered
+        const grouped = ordered
             .map((source) => ({ source, models: found.filter((row) => row.source === source.key) }))
             .filter((group) => group.models.length > 0);
+        if (!searching) return grouped;
+        // A model's maker answers first (Anthropic for "claude"), then the
+        // resellers; the person's own order holds within each (a stable sort).
+        const firstParty = (group: (typeof grouped)[number]) =>
+            group.models.some((row) => isFirstParty(group.source, row.model));
+        return [...grouped].sort((left, right) => Number(firstParty(right)) - Number(firstParty(left)));
     }, [ordered, rows, index, query, searching]);
     const { shown, more } = useMemo(() => firstModels(groups, limit), [groups, limit]);
     // Any model id can be typed: a tool's list, however it was read, is never
@@ -406,6 +414,13 @@ export function CodeModelPicker({
                                             key={row.model.model ?? "default"}
                                             onSelect={() => pick(group.source, row.model)}
                                         >
+                                            {row.model.model ? (
+                                                <IntegrationLogo
+                                                    slug={modelMaker(row.model)}
+                                                    name={modelMaker(row.model)}
+                                                    className="size-3.5 shrink-0"
+                                                />
+                                            ) : null}
                                             <span className="min-w-0 truncate" title={row.name}>
                                                 {row.name}
                                             </span>
