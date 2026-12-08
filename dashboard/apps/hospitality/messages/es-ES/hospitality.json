@@ -1370,7 +1370,6 @@
         "call": "Llamar",
         "uncall": "Aún no",
         "collected": "Recogido",
-        "sendPay": "Enviar y cobrar",
         "paidNo": "Para llevar {no}, pagado",
         "paidReadyNo": "Para llevar {no}, pagado y listo",
         "paidTicket": "Pagado {amount} - {ticket}",

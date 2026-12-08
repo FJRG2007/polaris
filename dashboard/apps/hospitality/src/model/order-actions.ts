@@ -94,7 +94,8 @@ export function orderActions(state: OrderActionState, untouched = false): OrderA
         notes: chosen === null ? !state.checkSent : chosen.kind === "draft",
         bill: settled,
         send: !state.sending && !nothingToSend,
-        charge: settled
+        // With a new round on screen, Charge sends it first and then opens the payment.
+        charge: state.drafts > 0 ? !state.sending : settled
     };
 }
 
@@ -111,8 +112,9 @@ export function blockedReason(action: OrderAction, state: OrderActionState, unto
         case "split":
             return state.hasOrder && state.drafts === 0 ? "nothingDue" : needsSettled();
         case "bill":
-        case "charge":
             return needsSettled();
+        case "charge":
+            return state.drafts > 0 ? "sendFirst" : needsSettled();
         case "remove":
             return "chooseLine";
         case "duplicate":

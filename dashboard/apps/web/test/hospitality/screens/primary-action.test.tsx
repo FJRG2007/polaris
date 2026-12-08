@@ -53,7 +53,7 @@ describe("hospitality primary actions", () => {
         const service = read("service-screen.tsx");
         expect(service).toContain("<OrderActionBar");
         expect(service).toContain("filled: nothingToSend");
-        expect(service).toMatch(/id: "send", [^\n]*filled: true/);
+        expect(service).toMatch(/id: "send", [^\n]*filled: !nothingToSend/);
     });
 
     it("keeps the price editors' Save pinned under their scrolling body", () => {

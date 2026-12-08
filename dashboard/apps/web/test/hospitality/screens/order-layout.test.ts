@@ -53,10 +53,10 @@ describe("hospitality order screen layout", () => {
         expect(source).not.toContain("props.takeaway && drafts.length > 0 ?");
     });
 
-    it("shows one filled action: Send while there are new items, Pay once there are none", () => {
-        expect(source).toContain("props.order && drafts.length === 0 ? [");
-        expect(source).toContain("props.order && nothingToSend ? [] :");
-        expect(source).toContain("filled: nothingToSend");
+    it("keeps Send and Charge in place, filled by turn: Send while there are new items, Charge once there are none", () => {
+        expect(source).not.toContain("props.order && drafts.length === 0 ? [");
+        expect(source).toMatch(/\{ id: "charge", [^\n]*filled: nothingToSend/);
+        expect(source).toMatch(/\{ id: "send", [^\n]*filled: !nothingToSend/);
     });
 
     it("keeps the total in the header whatever is open below", () => {
