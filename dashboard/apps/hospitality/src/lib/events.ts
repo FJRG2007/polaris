@@ -13,14 +13,24 @@
 import { host } from "@polaris/app-host";
 
 const APP = "hospitality";
-/** Whoever an automation runs as needs to see the venue's orders; `hospitality.use` still grants it. */
-const PERMISSION = "hospitality.orders.read";
+
+/**
+ * What whoever an automation runs as must hold to receive each event: the key
+ * the manifest declares for it. `hospitality.use` still grants every one.
+ */
+const PERMISSIONS = {
+    "order-sent": "hospitality.orders.write",
+    "bill-paid": "hospitality.payments.write",
+    "shift-closed": "hospitality.payments.write",
+    "product-availability": "hospitality.menu.availability",
+    "table-waiting": "hospitality.orders.read"
+} as const;
 
 type Payload = Record<string, string | number | boolean>;
 
-function emit(event: string, payload: Payload, key: string): void {
+function emit(event: keyof typeof PERMISSIONS, payload: Payload, key: string): void {
     void host.automations
-        .emitOwnAppEvent({ app: APP, name: `${APP}.${event}`, payload, key, permission: PERMISSION })
+        .emitOwnAppEvent({ app: APP, name: `${APP}.${event}`, payload, key, permission: PERMISSIONS[event] })
         .catch((caught: unknown) => console.error(`polaris: hospitality could not send ${event}:`, caught));
 }
 
