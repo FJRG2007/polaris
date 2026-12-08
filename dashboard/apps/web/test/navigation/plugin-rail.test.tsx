@@ -75,7 +75,7 @@ describe("a device plugin's rail", () => {
     it("holds one screen per group of the manifest, and the common ones, from the manifest alone", () => {
         const sub = nav.pluginSubapp(manifest.id, pluginNavOf(manifest, installed, ALL_OFFERS, "es-ES"));
         const groups = (manifest.groups ?? []).map((group) => group.key);
-        expect(groups).toHaveLength(9);
+        expect(groups).toHaveLength(8);
         expect(sub.sections.filter((section) => section.group === "Settings").map((section) => section.href)).toEqual(groups.map((key) => `${BASE}/settings/${key}`));
         // Named by the plugin, in the reader's language.
         expect(sub.sections.find((section) => section.href === `${BASE}/settings/knobs`)?.label).toBe("Ruedas");

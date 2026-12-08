@@ -16,17 +16,19 @@ const SETTINGS = [
     { kind: "choice", key: "knob1", group: "knobs", label: { "en-US": "Knob 1" }, default: "calls", options: ["calls", "music", "games"].map((value) => ({ value, label: { "en-US": value } })) }
 ];
 const PROFILED = { settings: SETTINGS, profiles: true };
+/** The same plugin with its knob kept per page. */
+const PAGED = { settings: SETTINGS.map((setting) => (setting.key === "knob1" ? { ...setting, paged: true } : setting)), profiles: true };
 
 const dirs: string[] = [];
 afterEach(async () => {
     for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(profileFiles?: ProfileFiles) {
+async function setup(profileFiles?: ProfileFiles, shape: typeof PROFILED = PROFILED) {
     const dir = await mkdtemp(join(tmpdir(), "plugins-profiles-"));
     dirs.push(dir);
-    const bytes = fixturePackage(PROFILED);
-    const catalogBytes = new TextEncoder().encode(JSON.stringify(catalogOf([entryFor(bytes, PROFILED as never)])));
+    const bytes = fixturePackage(shape);
+    const catalogBytes = new TextEncoder().encode(JSON.stringify(catalogOf([entryFor(bytes, shape as never)])));
     const fetcher = fakeFetch({ [CATALOG]: catalogBytes, [`${CATALOG}.sig`]: sign(catalogBytes), [PACKAGE_URL]: bytes });
     const sent: unknown[] = [];
     let clock = 0;
@@ -227,6 +229,32 @@ describe("what profiles look at", () => {
         expect(GLANCE_SOURCE).not.toContain("'");
         expect(GLANCE_SOURCE).toContain("\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\CapabilityAccessManager\\\\ConsentStore\\\\microphone\"");
         expect(GLANCE_SOURCE).toContain("o.Append(\"m\\t\")");
+    });
+
+    it("adds, renames, moves, copies and deletes pages in the settings file under Default, and in the profile in use otherwise", async () => {
+        const { manager, dir, lastSettings } = await setup(undefined, PAGED);
+        const added = await manager.profile("fixture-mixer", { op: "page-add" });
+        expect(added).toMatchObject({ ok: true, page: 2, values: { "@pages": 2 } });
+        expect(lastSettings().settings).toMatchObject({ "@pages": 2 });
+        expect(await manager.setSetting("fixture-mixer", "knob1@2", "music")).not.toBeNull();
+        expect(await manager.profile("fixture-mixer", { op: "page-rename", page: 2, name: "Music" })).toMatchObject({ ok: true, page: 2, values: { "@name@2": "Music" } });
+        expect(await manager.profile("fixture-mixer", { op: "page-duplicate", page: 2 })).toMatchObject({ ok: true, page: 3, values: { "@pages": 3, "knob1@3": "music" } });
+        expect(await manager.profile("fixture-mixer", { op: "page-move", page: 2, to: 1 })).toMatchObject({ ok: true, page: 1, values: { knob1: "music", "@name@1": "Music" } });
+        expect(JSON.parse(await readFile(join(dir, "settings", "fixture-mixer.json"), "utf8"))).toMatchObject({ "@pages": 3, knob1: "music", "@name@1": "Music", "knob1@2": "calls" });
+        expect(await manager.profile("fixture-mixer", { op: "page-delete", page: 9 })).toEqual({ ok: false, error: "not-found" });
+        expect(await manager.profile("fixture-mixer", { op: "page-delete", page: 3 })).toMatchObject({ ok: true, values: { "@pages": 2 } });
+        expect(await manager.profile("fixture-mixer", { op: "page-delete", page: 2 })).toMatchObject({ ok: true, values: { "@pages": 1 } });
+        expect(await manager.profile("fixture-mixer", { op: "page-delete", page: 1 })).toEqual({ ok: false, error: "last" });
+
+        await manager.profile("fixture-mixer", { op: "create", name: "Work" });
+        await manager.profile("fixture-mixer", { op: "pick", profile: "p1" });
+        expect(await manager.profile("fixture-mixer", { op: "page-add", name: "Calls" })).toMatchObject({ ok: true, page: 2, values: { "@pages": 2, "@name@2": "Calls" } });
+        const stored = JSON.parse(await readFile(join(dir, "settings", "fixture-mixer.profiles.json"), "utf8"));
+        expect(stored.list.find((item: { id: string }) => item.id === "p1")?.values).toMatchObject({ "@pages": 2, "@name@2": "Calls" });
+        expect(JSON.parse(await readFile(join(dir, "settings", "fixture-mixer.json"), "utf8"))["@pages"]).toBe(1);
+        await manager.profile("fixture-mixer", { op: "pick", profile: "default" });
+        expect(lastSettings().settings["@pages"]).toBe(1);
+        expect(await manager.profile("missing-plugin", { op: "page-add" })).toEqual({ ok: false, error: "unknown" });
     });
 
     it("does not count this app's own microphone as a meeting", () => {
