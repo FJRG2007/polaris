@@ -148,6 +148,13 @@ export interface PolarisDesktop {
     /** Hear the game start, stop, and - every minute while it runs - that it is
      *  still running. Only the main window hears it. Answers the way to stop. */
     onGameActivity(listener: (game: GameActivity | null) => void): () => void;
+    /** The song the Spotify app on this computer is playing now, read from the
+     *  computer rather than a linked account, and whether this window is the one
+     *  that reports it. */
+    musicActivity(): Promise<{ readonly track: MusicActivity | null; readonly reporter: boolean; }>;
+    /** Hear the song start, stop or pause, and - every minute while it plays -
+     *  that it still plays. Only the main window hears it. Answers the way to stop. */
+    onMusicActivity(listener: (track: MusicActivity | null) => void): () => void;
     /** The programs somebody added as games in the dashboard. */
     setCustomGames(games: readonly CustomGameInput[]): Promise<boolean>;
     /** The names of the programs running now, for picking one to add as a game.
@@ -527,6 +534,18 @@ export interface GameActivity {
     readonly store?: string;
 }
 
+/** The song the Spotify app on this computer is playing, as the dashboard is
+ *  told it. Only what the computer could read: a window title has no album. */
+export interface MusicActivity {
+    readonly title: string;
+    readonly artist: string;
+    readonly album?: string;
+    /** How far into the song, when the app says. */
+    readonly positionMs?: number;
+    readonly durationMs?: number;
+    readonly app: "spotify";
+}
+
 /** A program somebody said is a game. */
 export interface CustomGameInput {
     readonly executable: string;
@@ -877,6 +896,8 @@ export const CHANNELS = {
     gameActivity: "desktop:game-activity",
     gameCurrent: "desktop:game-current",
     gameCustom: "desktop:game-custom",
+    musicActivity: "desktop:music-activity",
+    musicCurrent: "desktop:music-current",
     gamePrograms: "desktop:game-programs",
     installTool: "desktop:install-tool",
     installRelease: "desktop:install-release",

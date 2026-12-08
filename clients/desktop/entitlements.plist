@@ -10,6 +10,9 @@
       run time; without these the app is killed on its first JIT write.
     - device.audio-input / device.camera: calls in Chat. The hardened runtime
       withholds both unless they are declared here, whatever the person allows.
+    - automation.apple-events: asking the Spotify app what it plays
+      (media-detect.ts). Without it the hardened runtime refuses the request
+      before macOS ever asks the person.
   -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
@@ -18,6 +21,8 @@
   <key>com.apple.security.device.audio-input</key>
   <true/>
   <key>com.apple.security.device.camera</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
   <true/>
 </dict>
 </plist>

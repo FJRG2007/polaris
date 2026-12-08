@@ -32,7 +32,7 @@ import { Gamepad2, Pickaxe } from "lucide-react";
 import { SpotifyMark } from "@/components/brand-icons";
 import { GameLogo } from "@/components/game-logo";
 import { usePresence, type PresenceOf } from "@/components/presence-store";
-import { isLastfmKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
+import { isLastfmKey, isSearchOnlyKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
 
 /** The icon a source is drawn with where there is no art. */
 const SOURCE_ICONS: Record<
@@ -186,7 +186,7 @@ export function ActivityCards({
                     activity={one}
                     actions={
                         one.source === "spotify" && personId && personId !== viewer ? (
-                            isLastfmKey(one.key) ? (
+                            isSearchOnlyKey(one.key) ? (
                                 <OpenInSpotify activity={one} />
                             ) : (
                                 <ListenAlongButton hostId={personId} />

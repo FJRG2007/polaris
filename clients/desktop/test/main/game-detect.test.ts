@@ -389,8 +389,9 @@ describe("listing programs on Windows", () => {
         const lister = new WindowsLister(() => shell.child, async () => []);
         expect(await lister.list()).toEqual([{ name: "celeste.exe", path: "C:\\Games\\Celeste\\Celeste.exe" }]);
         await lister.list();
-        // Each reader once: the process list, the profiles' glance (microphone and app in front) and the custom actions' hotkeys.
-        expect(shell.asked.filter((line) => line.includes("Add-Type"))).toHaveLength(3);
+        // Each reader once: the process list, the profiles' glance (microphone and app in front), the custom actions' hotkeys and the media sessions.
+        expect(shell.asked.filter((line) => line.includes("Add-Type"))).toHaveLength(4);
+        expect(shell.asked.filter((line) => line.includes("Add-Type -AssemblyName System.Runtime.WindowsRuntime"))).toHaveLength(1);
         expect(shell.asked.filter((line) => line.includes("Add-Type") && line.includes("class PolarisKeys"))).toHaveLength(1);
         expect(shell.asked.filter((line) => line.includes("Add-Type") && line.includes("class PolarisProcessList"))).toHaveLength(1);
         expect(shell.asked.filter((line) => line.includes("Add-Type") && line.includes("class PolarisGlance"))).toHaveLength(1);

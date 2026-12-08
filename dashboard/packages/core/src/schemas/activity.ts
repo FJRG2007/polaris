@@ -217,6 +217,37 @@ export const gameReportSchema = z.object({
 
 export type GameReport = z.infer<typeof gameReportSchema>;
 
+/** One line of a song as a music app shows it: a title, an artist, an album. */
+const trackTextSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "That text has characters it cannot show");
+
+/**
+ * What the desktop app reports about the song its Spotify app is playing, read
+ * from the computer and not from a linked account: `null` when nothing plays or
+ * it is paused. Where it is in the song is the computer's own reading, so it is
+ * only used to place the progress bar, never trusted beyond the song's length.
+ */
+export const musicReportSchema = z.object({
+    track: z
+        .object({
+            title: trackTextSchema,
+            artist: trackTextSchema,
+            // A field the app could not read is dropped rather than refusing
+            // the whole report: the song still shows.
+            album: trackTextSchema.optional().catch(undefined),
+            positionMs: z.number().int().min(0).max(86_400_000).optional().catch(undefined),
+            durationMs: z.number().int().positive().max(86_400_000).optional().catch(undefined),
+            app: z.literal("spotify")
+        })
+        .nullable()
+});
+
+export type MusicReport = z.infer<typeof musicReportSchema>;
+
 /**
  * One activity, as a screen is handed it.
  *
