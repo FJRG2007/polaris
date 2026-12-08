@@ -11,6 +11,7 @@ import * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
 import { modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
 import { rulesOf } from "@/lib/polar/agents/permissions";
+import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import {
     AGENT_LIMIT,
     agentInputSchema,
@@ -94,14 +95,18 @@ function viewOf(
     };
 }
 
-/** The agents a person may use: their own, and the instance-wide ones. */
-function visibleTo(viewer: string): Prisma.PolarAgentWhereInput {
-    return { OR: [{ ownerId: viewer }, { shared: true }] };
+/**
+ * The agents a person may use: their own on the open shelf, and the
+ * instance-wide ones, which every workspace offers.
+ */
+function visibleTo(viewer: string, org?: PolarOrg): Prisma.PolarAgentWhereInput {
+    const scope = polarScope(org);
+    return scope ? { OR: [{ ownerId: viewer, ...scope }, { shared: true }] } : { shared: true };
 }
 
-export async function listAgents(ownerId: string): Promise<AgentView[]> {
+export async function listAgents(ownerId: string, org?: PolarOrg): Promise<AgentView[]> {
     const rows = await prisma.polarAgent.findMany({
-        where: visibleTo(ownerId),
+        where: visibleTo(ownerId, org),
         select: SELECT,
         // Their own first, then the instance's.
         orderBy: [{ shared: "asc" }, { createdAt: "asc" }],
@@ -112,10 +117,10 @@ export async function listAgents(ownerId: string): Promise<AgentView[]> {
 
 /** An agent the person may use (their own or an instance-wide one), or null
  *  when it is neither or is gone. */
-export async function agentFor(ownerId: string, id: string): Promise<AgentView | null> {
+export async function agentFor(ownerId: string, id: string, org?: PolarOrg): Promise<AgentView | null> {
     if (!uuidSchema.safeParse(id).success) return null;
     const row = await prisma.polarAgent.findFirst({
-        where: { id, ...visibleTo(ownerId) },
+        where: { id, ...visibleTo(ownerId, org) },
         select: SELECT
     });
     return row ? viewOf(row, ownerId) : null;
@@ -124,19 +129,21 @@ export async function agentFor(ownerId: string, id: string): Promise<AgentView |
 /**
  * The agent a chat answers as: the one a stored chat was started with, or for a
  * chat not stored yet the one its first turn names. Null for plain Polar, and
- * for an agent deleted since.
+ * for an agent deleted since. A stored chat keeps its agent whichever workspace
+ * is open; a new one may only start with an agent of the open shelf.
  */
 export async function polarThreadAgent(
     ownerId: string,
     threadId: string,
-    asked: string | null
+    asked: string | null,
+    org?: PolarOrg
 ): Promise<AgentView | null> {
     const thread = await prisma.polarThread.findFirst({
         where: { id: threadId, userId: ownerId },
         select: { agentId: true }
     });
-    const id = thread ? thread.agentId : asked;
-    return id ? agentFor(ownerId, id) : null;
+    if (thread) return thread.agentId ? agentFor(ownerId, thread.agentId) : null;
+    return asked ? agentFor(ownerId, asked, org) : null;
 }
 
 function dataOf(input: z.infer<typeof agentInputSchema>, admin: boolean) {
@@ -160,8 +167,11 @@ function dataOf(input: z.infer<typeof agentInputSchema>, admin: boolean) {
 export async function createAgent(
     ownerId: string,
     raw: unknown,
-    admin = false
+    admin = false,
+    org?: PolarOrg
 ): Promise<AgentView | AgentRefusal> {
+    const scope = polarScope(org);
+    if (!scope) return "not_found";
     const input = agentInputSchema.safeParse(raw);
     if (!input.success || !isAgentEngine(input.data.engine)) return "invalid";
     const held = await prisma.polarAgent.count({ where: { ownerId } });
@@ -169,7 +179,7 @@ export async function createAgent(
     try {
         return viewOf(
             await prisma.polarAgent.create({
-                data: { ownerId, ...dataOf(input.data, admin) },
+                data: { ownerId, ...scope, ...dataOf(input.data, admin) },
                 select: SELECT
             }),
             ownerId
@@ -184,14 +194,16 @@ export async function updateAgent(
     ownerId: string,
     id: string,
     raw: unknown,
-    admin = false
+    admin = false,
+    org?: PolarOrg
 ): Promise<AgentView | AgentRefusal> {
-    if (!uuidSchema.safeParse(id).success) return "not_found";
+    const scope = polarScope(org);
+    if (!scope || !uuidSchema.safeParse(id).success) return "not_found";
     const input = agentInputSchema.safeParse(raw);
     if (!input.success || !isAgentEngine(input.data.engine)) return "invalid";
     try {
         const { count } = await prisma.polarAgent.updateMany({
-            where: { id, ownerId },
+            where: { id, ownerId, ...scope },
             data: dataOf(input.data, admin)
         });
         if (count === 0) return "not_found";
@@ -199,11 +211,12 @@ export async function updateAgent(
         if (isUniqueViolation(error)) return "duplicate";
         throw error;
     }
-    return (await agentFor(ownerId, id)) ?? "not_found";
+    return (await agentFor(ownerId, id, org)) ?? "not_found";
 }
 
-export async function deleteAgent(ownerId: string, id: string): Promise<boolean> {
-    if (!uuidSchema.safeParse(id).success) return false;
-    const { count } = await prisma.polarAgent.deleteMany({ where: { id, ownerId } });
+export async function deleteAgent(ownerId: string, id: string, org?: PolarOrg): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope || !uuidSchema.safeParse(id).success) return false;
+    const { count } = await prisma.polarAgent.deleteMany({ where: { id, ownerId, ...scope } });
     return count > 0;
 }
