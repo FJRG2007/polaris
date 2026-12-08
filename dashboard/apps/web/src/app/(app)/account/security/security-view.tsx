@@ -104,6 +104,7 @@ export function SecurityView({
     connectionChallenge,
     otherSessions,
     successor,
+    vaultHere,
     part
 }: {
     /** Which of the Security pages this is; each draws only its own cards. */
@@ -159,6 +160,8 @@ export function SecurityView({
     otherSessions: number;
     /** The account named to close this one's organizations if its owner dies. */
     successor: SuccessorPerson | null;
+    /** This account has a vault on this instance, which cannot hold its own second factor. */
+    vaultHere: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
@@ -481,6 +484,7 @@ export function SecurityView({
             <EnableTwoFactorDialog
                 open={dialog === "2fa-on"}
                 account={account}
+                vaultHere={vaultHere}
                 onOpenChange={(open) => !open && close()}
                 onDone={() => router.refresh()}
             />

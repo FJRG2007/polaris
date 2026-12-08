@@ -669,7 +669,22 @@
         "turnOn": "Turn on",
         "turnOffFailed": "Could not turn it off. Check your password.",
         "turnOffTitle": "Turn off the authenticator",
-        "turnOffDescription": "Your account will be protected by its password alone. Your backup codes stop working."
+        "turnOffDescription": "Your account will be protected by its password alone. Your backup codes stop working.",
+        "guide": {
+            "title": "No authenticator yet? Get one",
+            "desktopHint": "Install one on your phone, then scan the code.",
+            "get": "Get",
+            "openApp": "Open in your authenticator app",
+            "openAppNote": "If you have one installed.",
+            "aegisNote": "Android only",
+            "twofasDesktopNote": "Browser extension, pairs with the phone app",
+            "protonDesktopNote": "Download page",
+            "vaultName": "Polaris Vault",
+            "vaultCopy": "Copy setup link",
+            "vaultCopied": "Copied",
+            "vaultHint": "Paste it into a new login in Vault.",
+            "vaultBlocked": "Not available: this vault belongs to the account you are protecting."
+        }
     },
     "telegram": {
         "title": "Telegram for codes",

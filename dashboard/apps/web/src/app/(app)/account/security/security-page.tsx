@@ -22,6 +22,7 @@ import { requireUser } from "@/lib/session";
 import { SecurityView, type SecurityPart } from "./security-view";
 import { listPasskeys } from "./passkey-actions";
 import { getAuthMailStatus } from "@/lib/auth-mail";
+import { getVault } from "@/lib/vault/account";
 import { getSuccessor } from "@/lib/successor-service";
 import { Messages } from "@/components/i18n/messages";
 import { getTranslations } from "@/lib/i18n/request";
@@ -114,7 +115,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         lifecycle,
         account,
         t,
-        twoFactorPolicy
+        twoFactorPolicy,
+        vault
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -146,7 +148,10 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         // about a concept.
         prisma.user.findUnique({ where: { id: user.id }, select: { username: true } }),
         getTranslations("accountSecurity"),
-        loadTwoFactorPolicy(user.id)
+        loadTwoFactorPolicy(user.id),
+        // Whether this account's own vault could hold the secret being created,
+        // which it must not: the vault is unlocked by the factor it would hold.
+        getVault(user.id)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
@@ -160,6 +165,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                 <SecurityView
                     part={part}
                     lock={lock}
+                    vaultHere={vault !== null}
                     account={user.email}
                     newDeviceGraceDays={settings.newDeviceGraceDays}
                     hasPin={settings.hasPin}

@@ -669,7 +669,22 @@
         "turnOn": "Activar",
         "turnOffFailed": "No se ha podido desactivar. Revisa tu contraseña.",
         "turnOffTitle": "Desactivar el autenticador",
-        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar."
+        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar.",
+        "guide": {
+            "title": "¿Sin app de autenticación? Instala una",
+            "desktopHint": "Instala una en tu móvil y escanea el código.",
+            "get": "Obtener",
+            "openApp": "Abrir en tu app de autenticación",
+            "openAppNote": "Si ya tienes una instalada.",
+            "aegisNote": "Solo Android",
+            "twofasDesktopNote": "Extensión del navegador, se enlaza con la app del móvil",
+            "protonDesktopNote": "Página de descarga",
+            "vaultName": "Polaris Vault",
+            "vaultCopy": "Copiar enlace de configuración",
+            "vaultCopied": "Copiado",
+            "vaultHint": "Pégalo en un nuevo acceso de Vault.",
+            "vaultBlocked": "No disponible: esa bóveda es de la cuenta que proteges."
+        }
     },
     "telegram": {
         "title": "Telegram para códigos",
