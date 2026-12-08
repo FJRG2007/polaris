@@ -35,6 +35,7 @@ import { registerMailHandler } from "./mail-handler";
 import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
 import { GameWatcher, gameKindRules, type GameKindRules } from "./game-detect";
+import { MusicWatcher } from "./media-detect";
 import { installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
@@ -129,6 +130,14 @@ const games = new GameWatcher((game) => {
     setVoiceWidgetGame(game && { key: game.key, name: game.name });
     if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.gameActivity, game);
 }, undefined, () => installedGames());
+/**
+ * The song the Spotify app on this computer is playing, told to the main window
+ * the same way as the game: the page reports it, so a linked account and this
+ * reading meet on the server, where the linked one wins.
+ */
+const music = new MusicWatcher((track) => {
+    if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.musicActivity, track);
+});
 // Game mode: the launcher's key reaches the game while it is in front.
 // The launcher's "Treat as Game" / "Treat as Application" choices, worked
 // out again only when a choice or the program listing changes.
@@ -1341,6 +1350,7 @@ function start(): void {
             server,
             showPolaris,
             runningGame: () => games.running(),
+            playingTrack: () => music.playing(),
             isReporter: (sender) => Boolean(main && !main.isDestroyed() && main.webContents === sender),
             setCustomGames: (list) => games.setCustomGames(list),
             connectState: () => ({ address: current, error: loadError, servers: servers(), settings: localSettings }),
@@ -1423,6 +1433,7 @@ function start(): void {
 
         installScreenShare(server);
         games.start();
+        music.start();
 
         /**
          * Where an update is fetched: Downloads on the host, which shows this

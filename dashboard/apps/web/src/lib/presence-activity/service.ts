@@ -2,8 +2,10 @@
  * What somebody is doing, written by the things that observe it and read for the
  * faces that show it.
  *
- * Writers: the desktop app (a game running), the music service poll (a track
- * playing). Each owns one row per account, replaced as it changes. The game
+ * Writers: the desktop app (a game running, or the song its Spotify app is
+ * playing), the music service poll (a track playing). Each owns one row per
+ * account, replaced as it changes; a linked music account outranks the desktop
+ * app's reading of the same source. The game
  * servers app is a reader-side source instead - it already records who is on,
  * so a Minecraft session is looked up rather than copied here.
  *
@@ -34,6 +36,7 @@ import { artRefOfReport, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
+import { LOCAL_KEY_PREFIX, isLocalKey } from "@/lib/connections/spotify-search";
 
 /**
  * What each running game's store says it is, read from the picture cache that
@@ -168,19 +171,32 @@ export async function putActivity(
     return news;
 }
 
-/** Stop showing one source. Announced only when there was something showing. */
+/**
+ * Stop showing one source. Announced only when there was something showing.
+ *
+ * `spare` leaves a row whose key starts with it alone: a linked account's poll
+ * that finds nothing playing must not wipe the song the desktop app is reading
+ * from the computer, which may be playing where the account cannot see it.
+ */
 export async function clearActivity(
     userId: string,
     source: StoredSource,
-    now: Date = new Date()
+    now: Date = new Date(),
+    spare?: string
 ): Promise<void> {
     const row = await prisma.userActivity.findUnique({
         where: { userId_source: { userId, source } },
-        select: { expiresAt: true }
+        select: { expiresAt: true, key: true }
     });
     if (!row) return;
+    if (spare && row.key.startsWith(spare)) return;
     const gone = await prisma.userActivity.deleteMany({
-        where: { userId, source, expiresAt: row.expiresAt }
+        where: {
+            userId,
+            source,
+            expiresAt: row.expiresAt,
+            ...(spare ? { NOT: { key: { startsWith: spare } } } : {})
+        }
     });
     // A row already past its lapse is tidied too, silently: no reader was being
     // shown it.
@@ -246,6 +262,83 @@ export async function reportGame(
         ),
         addPlaytime(userId, game.key, game.name, now)
     ]);
+    return { shown: true };
+}
+
+/** What happened to a song the desktop app read from the computer. */
+export interface MusicReportOutcome {
+    readonly shown: boolean;
+    /** Why not: nothing playing, music sharing off, or a linked account
+     *  already showing what this person listens to. */
+    readonly reason?: "none" | "off" | "linked";
+}
+
+/** Clear the desktop app's song, leaving a linked account's alone. */
+async function clearLocalMusic(userId: string, now: Date): Promise<void> {
+    const row = await prisma.userActivity.findUnique({
+        where: { userId_source: { userId, source: "spotify" } },
+        select: { key: true }
+    });
+    if (row && isLocalKey(row.key)) await clearActivity(userId, "spotify", now);
+}
+
+/**
+ * A report from the desktop app: this song is playing in the Spotify app on the
+ * computer, or nothing is - the way Discord shows Spotify from the installed app
+ * with no account linked.
+ *
+ * It is stored as the same `spotify` row a linked account writes, under a
+ * `local:` key, so every reader applies the same Spotify switch and nothing is
+ * shown twice. A linked account wins: a live song from it is never replaced
+ * here, and its poll replaces this one (and spares it when it finds nothing).
+ */
+export async function reportLocalMusic(
+    userId: string,
+    report: core.MusicReport,
+    now: Date = new Date()
+): Promise<MusicReportOutcome> {
+    const track = report.track;
+    if (!track) {
+        await clearLocalMusic(userId, now);
+        return { shown: false, reason: "none" };
+    }
+    const { settings } = await activitySettingsOf(userId);
+    if (!core.activitySourceOn(settings, "spotify")) {
+        await clearLocalMusic(userId, now);
+        return { shown: false, reason: "off" };
+    }
+    const current = await prisma.userActivity.findUnique({
+        where: { userId_source: { userId, source: "spotify" } },
+        select: { key: true, expiresAt: true }
+    });
+    if (current && current.expiresAt > now && !isLocalKey(current.key))
+        return { shown: false, reason: "linked" };
+    const duration = track.durationMs;
+    // The computer's position is only believed inside the song it is in.
+    const position =
+        track.positionMs === undefined
+            ? 0
+            : duration === undefined
+              ? track.positionMs
+              : Math.min(track.positionMs, duration);
+    const startedAt = new Date(now.getTime() - position);
+    const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    await putActivity(
+        userId,
+        "spotify",
+        {
+            key,
+            name: track.title,
+            details: track.artist,
+            state: track.album ?? "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt,
+            endsAt: duration === undefined ? null : new Date(startedAt.getTime() + duration)
+        },
+        new Date(now.getTime() + GAME_REPORT_TTL_MS),
+        now
+    );
     return { shown: true };
 }
 
