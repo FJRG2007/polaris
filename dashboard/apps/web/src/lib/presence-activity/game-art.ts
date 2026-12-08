@@ -80,38 +80,48 @@ async function storeJson(address: string): Promise<unknown | undefined> {
     }
 }
 
+/** What a store answered about a game: its best picture, and for Steam whether it is a game at all. */
+interface StoreAnswer {
+    readonly image: Uint8Array | null;
+    readonly kind: sources.SteamAppKind | null;
+}
+
 /**
  * The best picture the store has for this game: every candidate its answers
- * name, the best kind first, the first that is a picture taken. Null when the
- * store answered and had none; undefined when no answer came at all, so a kept
- * picture is not replaced by "none" because a store was briefly down.
+ * name, the best kind first, the first that is a picture taken - and, from
+ * Steam's PICS info, whether the app is a game or software (`steamAppKind`).
+ * The image is null when the store answered and had none; the whole answer is
+ * undefined when no answer came at all, so a kept picture is not replaced by
+ * "none" because a store was briefly down.
  */
-async function fromStore(ref: string): Promise<Uint8Array | null | undefined> {
+async function fromStore(ref: string): Promise<StoreAnswer | undefined> {
     const address = sources.metadataUrl(ref);
-    if (!address) return null;
+    if (!address) return { image: null, kind: null };
     const info = sources.steamInfoUrl(ref);
     const [body, infoBody] = await Promise.all([storeJson(address), info ? storeJson(info) : undefined]);
     if (body === undefined && infoBody === undefined) return undefined;
+    const kind = sources.steamAppKind(ref, infoBody);
     const candidates = sources.rankCandidates(sources.steamInfoCandidates(ref, infoBody), sources.artCandidates(ref, body));
     for (const candidate of candidates) {
         const image = await fetchImage(candidate.url, sources.MAX_ART_BYTES).catch(() => null);
         const drawn = image ? await redraw(image.bytes, candidate.kind) : null;
-        if (drawn) return drawn;
+        if (drawn) return { image: drawn, kind };
     }
-    return null;
+    return { image: null, kind };
 }
 
 /** The answer to keep, or undefined when there is nothing to keep (no store answered, or the limit was reached). */
 async function fetchAndKeep(ref: string): Promise<Uint8Array | null | undefined> {
     const allowed = await rateLimit("game-art-fetch", FETCH_LIMIT, FETCH_WINDOW_MS);
     if (!allowed.ok) return undefined;
-    const image = await fromStore(ref).catch(() => undefined);
-    if (image === undefined) return undefined;
-    const row = { image: image ? Buffer.from(image) : null, fetchedAt: new Date() };
+    const answer = await fromStore(ref).catch(() => undefined);
+    if (answer === undefined) return undefined;
+    // A PICS answer that did not come keeps the kind an earlier one gave (undefined leaves the column).
+    const row = { image: answer.image ? Buffer.from(answer.image) : null, kind: answer.kind ?? undefined, fetchedAt: new Date() };
     await prisma.gameArt
         .upsert({ where: { ref }, create: { ref, ...row }, update: row })
         .catch(() => undefined);
-    return image;
+    return answer.image;
 }
 
 /**
@@ -121,10 +131,14 @@ async function fetchAndKeep(ref: string): Promise<Uint8Array | null | undefined>
  */
 export async function gameArt(ref: string, now: Date = new Date()): Promise<Uint8Array | null> {
     if (!sources.resolvable(ref)) return null;
-    const kept = await prisma.gameArt.findUnique({ where: { ref }, select: { image: true, fetchedAt: true } });
+    const kept = await prisma.gameArt.findUnique({ where: { ref }, select: { image: true, kind: true, fetchedAt: true } });
     const current = kept ? kept.fetchedAt.getTime() >= sources.ART_SINCE.getTime() : false;
     const age = kept && current ? now.getTime() - kept.fetchedAt.getTime() : Infinity;
-    if (kept?.image && age < ART_FRESH_MS) return new Uint8Array(kept.image);
+    // A Steam app kept before its kind was asked (or whose PICS info did not
+    // answer) is asked again a day on, so software stops reading as "Playing".
+    const unclassified = kept?.kind == null && sources.steamInfoUrl(ref) !== null;
+    const freshFor = unclassified ? MISSING_RETRY_MS : ART_FRESH_MS;
+    if (kept?.image && age < freshFor) return new Uint8Array(kept.image);
     if (kept && !kept.image && age < MISSING_RETRY_MS) return null;
     const running = inFlight.get(ref);
     const next = running ?? fetchAndKeep(ref).finally(() => inFlight.delete(ref));
