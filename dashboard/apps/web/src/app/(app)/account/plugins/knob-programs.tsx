@@ -112,7 +112,7 @@ export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgram
                 <ul className="flex max-h-72 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain" aria-label={say("list", { count: inList })}>
                     {shown.map((row) => (
                         <li key={`${row.kind}:${engine.compact(row.name)}`} className="flex min-w-0 items-center gap-2 rounded-md border border-border px-2 py-1.5">
-                            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded bg-muted text-xs font-medium text-muted-foreground">
+                            <span aria-hidden className={cn(settingType.small, "flex size-7 shrink-0 items-center justify-center rounded bg-muted font-medium text-muted-foreground")}>
                                 {engine.initial(row.name)}
                             </span>
                             <span className={cn(settingType.body, "min-w-0 flex-1 truncate", row.kind === "excluded" && "text-muted-foreground line-through")} title={row.name}>
