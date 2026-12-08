@@ -25,6 +25,7 @@ import { readBuffet, tierGroup } from "../model/buffet";
 import { sharedGroups } from "./modifier-sets";
 import {
     guestGroups,
+    setRefsOf,
     withShared,
     type ChoiceContext,
     type ModifierChoiceGroup
@@ -295,7 +296,8 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
                 setMenu: true,
                 dayPrices: true,
                 buffet: true,
-                modifierSets: true
+                modifierSets: true,
+                category: { select: { modifierSets: true } }
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
@@ -381,11 +383,12 @@ async function guestChoices(
         id: string;
         modifiers: unknown;
         modifierSets?: string[] | null;
+        category?: { modifierSets?: string[] | null } | null;
         buffet?: unknown;
     }>
 ) {
     const [library, venue] = await Promise.all([
-        sharedGroups(products.flatMap((p) => p.modifierSets ?? [])),
+        sharedGroups(products.flatMap(setRefsOf)),
         prisma.hospitalityVenue.findUnique({
             where: { id: place.venue.id },
             select: { soldOutOptions: true }
@@ -403,7 +406,7 @@ async function guestChoices(
         const tiers = buffet ? tierGroup(buffet, price) : null;
         return [
             ...(tiers ? [tiers] : []),
-            ...withShared(groupsSchema.parse(p.modifiers ?? []), p.modifierSets ?? [], library)
+            ...withShared(groupsSchema.parse(p.modifiers ?? []), setRefsOf(p), library)
         ];
     };
     return { context, groupsOf };
@@ -424,7 +427,7 @@ async function catalogFor(
             available: true,
             areaId: true,
             schedule: true,
-            category: { select: { schedule: true } },
+            category: { select: { schedule: true, modifierSets: true } },
             modifiers: true,
             setMenu: true,
             openPrice: true,

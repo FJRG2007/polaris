@@ -172,6 +172,7 @@
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
         "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
         "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket.",
+        "setsHint": "Every product in this category offers these, after its own groups.",
         "icon": "Icon",
         "icons": {
             "utensils": "Food",
@@ -3404,6 +3405,7 @@
         "deleteTitle": "Delete {name}?",
         "deleteBody": "Products using it lose these options. Lines already taken keep them.",
         "used": "On {count} products",
+        "usedCategories": "On {count} products and {categories} categories",
         "groups": "{count} groups",
         "soldOutTitle": "Sold out options",
         "soldOutHint": "Turn off an option you ran out of. It comes back when you turn it on.",
@@ -3764,6 +3766,9 @@
         "backOn": "Back on",
         "tax": "Tax",
         "hours": "Hours",
+        "sets": "Option groups",
+        "attach": "Add these groups",
+        "detach": "Take off these groups",
         "pick": "Pick {name}",
         "station": "Printer",
         "followCategory": "Each follows its category",
@@ -3775,7 +3780,8 @@
             "backOn": "Put back on sale",
             "tax": "Change the tax",
             "station": "Send to a printer or station",
-            "hours": "Change selling hours"
+            "hours": "Change selling hours",
+            "sets": "Add or take off shared groups"
         },
         "category": "Category",
         "taxClass": "Tax class",
@@ -3786,7 +3792,9 @@
         "undo": "Put back",
         "undone": "{count, plural, one {# item put back} other {# items put back}}",
         "categoryGone": "That category is no longer on the menu. Pick another.",
-        "venueOnly": "Only at {venue}."
+        "venueOnly": "Only at {venue}.",
+        "setGone": "That shared group is no longer on the menu. Pick another.",
+        "tooManySets": "A product takes up to 10 shared groups. Take one off first."
     },
     "duplicates": {
         "open": "Duplicates",

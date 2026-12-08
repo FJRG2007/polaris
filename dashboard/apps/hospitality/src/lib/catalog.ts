@@ -141,6 +141,8 @@ export interface CategoryView {
     readonly icon?: CategoryIcon;
     /** When its products are sold, on top of each one's own; null (or missing on a cached copy) is always. */
     readonly schedule?: Schedule | null;
+    /** Shared option groups every product in it offers, after each product's own; missing on a cached copy (none). */
+    readonly modifierSets?: string[];
 }
 
 export interface ProductView {
@@ -360,7 +362,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 translations: true,
                 handOrdered: true,
                 icon: true,
-                schedule: true
+                schedule: true,
+                modifierSets: true
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
@@ -1365,7 +1368,7 @@ export async function saveModifierSet(input: ModifierSetInput, actorId: string):
     return saved.id;
 }
 
-/** Deletes a shared set and takes it off every product that used it, in one transaction. */
+/** Deletes a shared set and takes it off every product and category that used it, in one transaction. */
 export async function deleteModifierSet(id: string, actorId: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
         const users = await tx.hospitalityProduct.findMany({
@@ -1377,6 +1380,16 @@ export async function deleteModifierSet(id: string, actorId: string): Promise<vo
             await tx.hospitalityProduct.update({
                 where: { id: user.id },
                 data: { modifierSets: user.modifierSets.filter((s) => s !== id) }
+            });
+        const categories = await tx.hospitalityCategory.findMany({
+            where: { modifierSets: { has: id } },
+            select: { id: true, modifierSets: true },
+            take: 500
+        });
+        for (const category of categories)
+            await tx.hospitalityCategory.update({
+                where: { id: category.id },
+                data: { modifierSets: category.modifierSets.filter((s) => s !== id) }
             });
         await tx.hospitalityModifierSet.deleteMany({ where: { id } });
     });
