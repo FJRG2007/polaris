@@ -11,6 +11,8 @@ const name = z.string().trim().min(1).max(60);
 const role = z.enum(DEVICE_ROLES);
 export const approveDeviceInput = z.object({ userCode: z.string().trim().min(1).max(20), venueId: id, name, role: role.default(DEFAULT_DEVICE_ROLE) });
 export const deviceRoleInput = z.object({ id, role });
+/** A linked device changing its own role: a manager's PIN says so. */
+export const ownDeviceRoleInput = z.object({ role, pin: z.string().trim().regex(/^\d{4,8}$/).optional() });
 export const renameDeviceInput = z.object({ id, name });
 export const deviceOnly = z.object({ id });
 /** An admin's limits on one device: null lifts one. A discount limit is basis points of the order. */

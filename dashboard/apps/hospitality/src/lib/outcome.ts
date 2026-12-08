@@ -46,6 +46,11 @@ export async function outcome<T extends object>(permission: "hospitality.manage"
  */
 export async function outcome<T extends object>(permission: "hospitality.manage", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
 export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
+/**
+ * A linked device's own settings, whatever its role (a customer screen too).
+ * `work` decides what it may change - its role only behind a manager's PIN.
+ */
+export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
 export async function outcome<T extends object>(
     permission: HospitalityPermission,
     work: (user: Actor) => Promise<T>,
