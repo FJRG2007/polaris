@@ -836,6 +836,7 @@
         "name": "Name",
         "namePlaceholder": "Terrace PDA",
         "link": "Link device",
+        "waitingDevice": "Waiting for {name} to connect...",
         "linked": "{name} is linked",
         "none": "No linked devices",
         "noneHint": "A linked device takes orders and payments for this venue without anyone signing in.",

@@ -836,6 +836,7 @@
         "name": "Nombre",
         "namePlaceholder": "PDA terraza",
         "link": "Vincular",
+        "waitingDevice": "Esperando a que {name} se conecte...",
         "linked": "{name} vinculado",
         "none": "Sin dispositivos",
         "noneHint": "Un dispositivo vinculado toma comandas y cobros de este local sin que nadie inicie sesión.",
