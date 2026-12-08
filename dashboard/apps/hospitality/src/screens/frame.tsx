@@ -17,18 +17,11 @@ import { PAGE_BLEED } from "@polaris/ui";
 import { TOUCH_PAGE, TOUCH_ROW } from "./touch";
 import { DegradedBanner } from "./connection";
 import { PrintAgent } from "./print-agent";
-import { PhoneHint, ViewMenu } from "./view-menu";
+import { ViewPrefsRoot } from "./view-menu";
 import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
 const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "pass", "calling", "display"]);
-
-/**
- * The screens whose title stands alone: Settings lists its own sections and
- * holds this device's view settings on its Device page, so a hint and the
- * Device button would only repeat what is already on screen.
- */
-const BARE_TITLE: ReadonlySet<string> = new Set(["settings"]);
 
 /** Whether the screen at this tab lays out its own panes. */
 export function isWorkspace(tab: string): boolean {
@@ -56,23 +49,20 @@ export const TAB_STRIP = "flex min-w-0 shrink-0 items-center gap-1 overflow-x-au
 
 /**
  * The row the tab strip sits in: tabs scroll sideways on their own, and the
- * screen's hint and the View button stay put at the end, never scrolled away.
+ * screen's title stays put, never scrolled away.
  */
 export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
 
 /**
  * The hospitality page inside the dashboard: edge to edge in what the shell
  * leaves (PAGE_BLEED also stops the shell's own content area from scrolling),
- * the screen's name, hint and View button on one fixed line, the screen under
- * them in its WorkArea. The screens themselves are listed by Polaris' own rail
+ * the screen's name on one fixed line, the screen under it in its WorkArea. The screens themselves are listed by Polaris' own rail
  * and phone drawer (`sections.ts`), as every app's are: the page carries no
  * second list of them (BUG-0190). The venue is picked in the app bar
  * (`venue-picker.tsx`, passed as `picker`), which falls back to a row above the
  * title where the bar has no room.
  */
-export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
-    const bare = BARE_TITLE.has(props.tab);
-    const hint = bare ? undefined : props.hint;
+export function TabFrame(props: { title: string; tab: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
     return (
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
@@ -82,9 +72,8 @@ export function TabFrame(props: { title: string; tab: string; hint?: string; ven
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}
                 </h1>
-                <ViewMenu hint={hint} menu={!bare} />
+                <ViewPrefsRoot />
             </div>
-            <PhoneHint hint={hint} />
             <DegradedBanner />
             <PrintAgent />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>

@@ -2189,30 +2189,7 @@
         "connection": "Dirección",
         "connectionOpened": "Al abrir",
         "connectionLan": "Red local",
-        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde.",
-        "hints": "Consejos",
-        "hintsOn": "Visibles",
-        "hintsOff": "Ocultos",
-        "hintsHint": "Una línea junto a las pestañas que dice para qué es cada pantalla.",
-        "hideHint": "Ocultar consejos"
-    },
-    "hint": {
-        "service": "Toca una mesa para tomar nota",
-        "kitchen": "Toca un plato cuando esté listo",
-        "pass": "Saca los platos que ya están listos",
-        "calling": "Avisa los números que están listos",
-        "reservations": "Apunta reservas y sienta a quien llega",
-        "display": "Lo que ve el cliente en la caja",
-        "till": "Cobra y cierra el día",
-        "reports": "Elige un periodo para ver lo vendido",
-        "menu": "Añade productos, precios y salas",
-        "devices": "Vincula tablets, móviles y pantallas",
-        "clock": "Ficha la entrada, la salida y las pausas",
-        "delivery": "Envía los repartos y mira dónde está cada uno",
-        "stock": "Artículos, escandallos, inventarios y pedidos",
-        "customers": "Habituales y programa de puntos",
-        "kiosk": "Los clientes piden aquí y pagan en caja",
-        "settings": "Nombre, impuestos, tickets y cobros"
+        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde."
     },
     "tipPool": {
         "title": "Reparto de propinas",
