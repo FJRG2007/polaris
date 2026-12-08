@@ -36,7 +36,8 @@ import { artRefOfReport, warmPicture } from "./game-art";
 import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
-import { LOCAL_KEY_PREFIX, isLocalKey } from "@/lib/connections/spotify-search";
+import { LOCAL_KEY_PREFIX, isLastfmKey, isLocalKey } from "@/lib/connections/spotify-search";
+import { findSpotifyCover } from "@/lib/connections/spotify";
 
 /**
  * What each running game's store says it is, read from the picture cache that
@@ -309,9 +310,18 @@ export async function reportLocalMusic(
     }
     const current = await prisma.userActivity.findUnique({
         where: { userId_source: { userId, source: "spotify" } },
-        select: { key: true, expiresAt: true }
+        select: { key: true, expiresAt: true, endsAt: true, imageUrl: true }
     });
-    if (current && current.expiresAt > now && !isLocalKey(current.key))
+    // A song of the linked account is believed only until its own end: past it
+    // the account's poll has not yet caught the next song, and the computer is
+    // the fresher witness. Last.fm's rows (no end, lag behind) always yield.
+    if (
+        current &&
+        current.expiresAt > now &&
+        !isLocalKey(current.key) &&
+        !isLastfmKey(current.key) &&
+        (current.endsAt === null || current.endsAt > now)
+    )
         return { shown: false, reason: "linked" };
     const duration = track.durationMs;
     // The computer's position is only believed inside the song it is in.
@@ -323,6 +333,12 @@ export async function reportLocalMusic(
               : Math.min(track.positionMs, duration);
     const startedAt = new Date(now.getTime() - position);
     const key = `${LOCAL_KEY_PREFIX}${track.artist.toLowerCase()}|${track.title.toLowerCase()}`.slice(0, 500);
+    // The report carries no cover: keep the one stored for this same song, else
+    // look it up by title and artist.
+    const imageUrl =
+        current?.key === key && current.imageUrl
+            ? current.imageUrl
+            : await findSpotifyCover(track.title, track.artist, now.getTime());
     await putActivity(
         userId,
         "spotify",
@@ -331,7 +347,7 @@ export async function reportLocalMusic(
             name: track.title,
             details: track.artist,
             state: track.album ?? "",
-            imageUrl: null,
+            imageUrl,
             linkUrl: null,
             startedAt,
             endsAt: duration === undefined ? null : new Date(startedAt.getTime() + duration)

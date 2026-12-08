@@ -24,7 +24,7 @@ import * as core from "@polaris/core";
 import { activitySettingsFor } from "./settings";
 import { clearActivity, putActivity } from "./service";
 import { LOCAL_KEY_PREFIX } from "@/lib/connections/spotify-search";
-import { SPOTIFY_PROVIDER } from "@/lib/connections/spotify";
+import { SPOTIFY_PROVIDER, findSpotifyCover } from "@/lib/connections/spotify";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import {
     LASTFM_PROVIDER,
@@ -38,7 +38,7 @@ import {
 const HERE_MS = 3 * 60_000;
 
 /** The shortest gap between two questions about one person. */
-export const LASTFM_WINDOW_MS = 30_000;
+export const LASTFM_WINDOW_MS = 10_000;
 
 /** How long a stored song is believed past the next time it is due. */
 const GRACE_MS = 45_000;
@@ -226,7 +226,8 @@ async function askOne(
             name: track.name,
             details: track.artists,
             state: track.album,
-            imageUrl: track.imageUrl,
+            // Last.fm often has no art, or a grey star: Spotify's own cover then.
+            imageUrl: track.imageUrl ?? (await findSpotifyCover(track.name, track.artists, now)),
             linkUrl: track.linkUrl,
             startedAt: new Date(startedAt),
             // Last.fm says nothing about a song's length, so the card counts
