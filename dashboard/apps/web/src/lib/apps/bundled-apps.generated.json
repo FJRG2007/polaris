@@ -1816,7 +1816,7 @@
                 "path": "/hospitality/till",
                 "icon": "CreditCard",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.cash.read",
                 "keywords": [
                     {
                         "en-US": "till"
@@ -1842,7 +1842,7 @@
                 "path": "/hospitality/reports",
                 "icon": "ChartColumn",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.reports.read",
                 "keywords": [
                     {
                         "en-US": "sales"
@@ -1860,7 +1860,7 @@
                 "path": "/hospitality/customers",
                 "icon": "Users",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.customers.manage",
                 "keywords": [
                     {
                         "en-US": "regulars"
@@ -1906,7 +1906,7 @@
                 "path": "/hospitality/stock",
                 "icon": "Boxes",
                 "group": "Management",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.stock.read",
                 "keywords": [
                     {
                         "en-US": "inventory"
@@ -1953,7 +1953,7 @@
                 "path": "/hospitality/devices",
                 "icon": "TabletSmartphone",
                 "group": "Administration",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.settings.read",
                 "keywords": [
                     {
                         "en-US": "link a device"
@@ -1974,7 +1974,7 @@
                 "path": "/hospitality/settings",
                 "icon": "SlidersHorizontal",
                 "group": "Administration",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.settings.read",
                 "keywords": [
                     {
                         "en-US": "venue"
@@ -2015,7 +2015,7 @@
                         },
                         "path": "/hospitality/settings",
                         "icon": "Store",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "name",
@@ -2036,7 +2036,7 @@
                         },
                         "path": "/hospitality/settings/device",
                         "icon": "MonitorSmartphone",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "view",
@@ -2055,7 +2055,7 @@
                         },
                         "path": "/hospitality/settings/taxes",
                         "icon": "Percent",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "tax",
@@ -2082,7 +2082,7 @@
                         },
                         "path": "/hospitality/settings/service",
                         "icon": "ConciergeBell",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "void reasons"
@@ -2099,7 +2099,7 @@
                         },
                         "path": "/hospitality/settings/rooms",
                         "icon": "LayoutGrid",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "dining room",
@@ -2121,7 +2121,7 @@
                         },
                         "path": "/hospitality/settings/stations",
                         "icon": "ChefHat",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "kitchen stations"
@@ -2138,7 +2138,7 @@
                         },
                         "path": "/hospitality/settings/extras",
                         "icon": "Layers",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "modifiers",
@@ -2161,7 +2161,7 @@
                         },
                         "path": "/hospitality/settings/payments",
                         "icon": "CreditCard",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "tips",
@@ -2183,7 +2183,7 @@
                         },
                         "path": "/hospitality/settings/invoicing",
                         "icon": "FileText",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "invoice",
@@ -2201,7 +2201,7 @@
                         },
                         "path": "/hospitality/settings/staff",
                         "icon": "Users",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.staff.read",
                         "keywords": [
                             {
                                 "en-US": "waiters",
@@ -2222,7 +2222,7 @@
                         },
                         "path": "/hospitality/settings/printers",
                         "icon": "Printer",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "receipt printer"
@@ -2242,7 +2242,7 @@
                         },
                         "path": "/hospitality/settings/guests",
                         "icon": "QrCode",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "qr"
@@ -2263,7 +2263,7 @@
                         },
                         "path": "/hospitality/settings/gifts",
                         "icon": "Gift",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "gift card",
@@ -2286,7 +2286,7 @@
                         },
                         "path": "/hospitality/settings/import",
                         "icon": "FileInput",
-                        "permission": "hospitality.manage",
+                        "permission": "hospitality.menu.write",
                         "keywords": [
                             {
                                 "en-US": "import",

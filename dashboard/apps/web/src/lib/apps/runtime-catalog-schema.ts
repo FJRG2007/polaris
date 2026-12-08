@@ -117,6 +117,8 @@ export const runtimeAppEntrySchema = z.object({
                 grantedBy: z.array(z.string().regex(PERMISSION)).max(8).default([]),
                 /** Kept only for grants stored before the split: never offered anew. */
                 legacy: z.boolean().default(false),
+                /** Moves money, removes records or changes how the app runs: pickers flag it. */
+                dangerous: z.boolean().default(false),
                 /** It changes something: the read-only policy template denies it. */
                 writes: z.boolean().default(false),
                 // --- What a minor may hold of it (BUG-0230) ---
@@ -533,6 +535,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         grantedBy?: readonly string[];
         /** Kept only for grants stored before a split: never offered anew. */
         legacy?: boolean;
+        /** Flagged in the pickers (`AppPermissionDefinition.dangerous`). */
+        dangerous?: boolean;
         writes: boolean;
         /** What a minor may hold of it (BUG-0230); see `registerAppPermissionMinors`. */
         minor?: string | readonly string[];
@@ -649,6 +653,7 @@ export function runtimeViews(
             implies: definition.implies,
             ...(definition.grantedBy.length ? { grantedBy: definition.grantedBy } : {}),
             ...(definition.legacy ? { legacy: true } : {}),
+            ...(definition.dangerous ? { dangerous: true } : {}),
             writes: definition.writes,
             ...(definition.minor ? { minor: definition.minor } : {})
         }));

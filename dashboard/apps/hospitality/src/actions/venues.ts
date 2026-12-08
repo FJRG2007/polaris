@@ -26,7 +26,7 @@ const pickInput = z.object({ venueId: venueId.nullable() });
 /** The caller, or null for one who may not use Hospitality. */
 async function caller(): Promise<Actor | null> {
     try {
-        return await actorFor("hospitality.use");
+        return await actorFor("hospitality.venues.read");
     } catch (caught) {
         if (caught instanceof Error && /NEXT_(REDIRECT|NOT_FOUND)/.test(caught.message)) throw caught;
         return null;

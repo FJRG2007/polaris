@@ -9,7 +9,7 @@ import { createRun } from "../../../../../lib/pos-import";
 import { apiRoute, parseBody } from "../../../../../lib/api";
 import { posImportStartInput } from "../../../../../model/pos-import/requests";
 
-export const POST = apiRoute({ scope: "hospitality.manage", weight: "write" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.menu.write", weight: "write" }, async (call) => {
     const input = await parseBody(call.request, posImportStartInput);
     const run = await createRun(input.venueId, input.source, input.chunks, call.caller.actor);
     return { status: 201, body: run };

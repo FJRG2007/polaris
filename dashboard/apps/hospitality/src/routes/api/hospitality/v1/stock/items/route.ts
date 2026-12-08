@@ -19,7 +19,7 @@ const query = z.object({
     cursor: cursorParam(uuid)
 });
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.stock.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
     const view = await readItems(itemQuery.parse({ venueId: q.venueId ?? null, q: q.q ?? "", category: q.category ?? "", low: q.low === "true", take: q.take, after: q.cursor }));
     if (!view) notFound();

@@ -19,7 +19,7 @@ const query = z.object({
     cursor: cursorParam(timeCursor)
 });
 
-export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.orders.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
     if (q.venueId && !(await venueExists(q.venueId))) notFound();
     return {

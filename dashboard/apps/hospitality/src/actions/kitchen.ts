@@ -21,7 +21,7 @@ import { ackInput, messageInput, messagesInput, passScreenInput, serveInput } fr
 export async function readPassScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: pass.PassTicket[]; messages: messages.StationMessage[]; stations: StationChoice[]; passStep: boolean; prepMode: PrepMode }>> {
     const input = passScreenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.read", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
         if (!venue) return { venueId: null, tickets: [], messages: [], stations: [], passStep: true, prepMode: "screen" as const };
         ownVenue(user, venue.id);
@@ -41,14 +41,14 @@ export async function readPassScreenAction(raw: unknown): Promise<Outcome<{ venu
 export async function serveLinesAction(raw: unknown): Promise<Outcome<object>> {
     const input = serveInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await pass.serveLines(input.data.lineIds, input.data.served, user), {}), "pass");
+    return outcome("hospitality.orders.write", async (user) => (await pass.serveLines(input.data.lineIds, input.data.served, user), {}), "pass");
 }
 
 /** The messages of one place (the floor, a station), for a screen that has no other read to carry them. */
 export async function readMessagesAction(raw: unknown): Promise<Outcome<{ venueId: string | null; messages: messages.StationMessage[] }>> {
     const input = messagesInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.read", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
         if (!venue) return { venueId: null, messages: [] };
         ownVenue(user, venue.id);
@@ -59,7 +59,7 @@ export async function readMessagesAction(raw: unknown): Promise<Outcome<{ venueI
 export async function sendMessageAction(raw: unknown): Promise<Outcome<object>> {
     const input = messageInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.write", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
         if (!venue) throw new HospitalityRefusal("messages.gone");
         await messages.sendMessage(venue.id, input.data, user);
@@ -70,5 +70,5 @@ export async function sendMessageAction(raw: unknown): Promise<Outcome<object>> 
 export async function ackMessageAction(raw: unknown): Promise<Outcome<object>> {
     const input = ackInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await messages.ackMessage(input.data.id, user), {}), "messages");
+    return outcome("hospitality.orders.write", async (user) => (await messages.ackMessage(input.data.id, user), {}), "messages");
 }

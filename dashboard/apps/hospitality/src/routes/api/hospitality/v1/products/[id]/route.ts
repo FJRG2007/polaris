@@ -30,11 +30,11 @@ const body = z
     .strict()
     .refine((b) => b.available !== undefined || b.price !== undefined, { path: ["available"] });
 
-export const PATCH = apiRoute({ scope: "hospitality.use", weight: "write" }, async (call) => {
+export const PATCH = apiRoute({ scope: "hospitality.menu.availability", weight: "write" }, async (call) => {
     const id = uuid.safeParse(call.params.id);
     if (!id.success) notFound();
     const input = await parseBody(call.request, body);
-    if (input.price !== undefined || (input.available !== undefined && input.venueId === null)) need(call.caller, "hospitality.manage");
+    if (input.price !== undefined || (input.available !== undefined && input.venueId === null)) need(call.caller, "hospitality.menu.write");
     const product = await prisma.hospitalityProduct.findUnique({ where: { id: id.data }, select: { id: true, price: true } });
     if (!product) notFound();
     if (input.venueId && !(await venueExists(input.venueId))) notFound();

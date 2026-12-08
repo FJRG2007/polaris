@@ -19,7 +19,7 @@ const id = z.string().uuid();
 export async function readCashSettingsAction(raw: unknown): Promise<Outcome<settings.CashSettings>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", () => settings.readCashSettings(input.data.venueId));
+    return outcome("hospitality.cash.read", () => settings.readCashSettings(input.data.venueId));
 }
 
 const drawerSave = z.object({ venueId: id, drawer: cashDrawerInput });
@@ -27,7 +27,7 @@ const drawerSave = z.object({ venueId: id, drawer: cashDrawerInput });
 export async function saveCashDrawerAction(raw: unknown): Promise<Outcome<object>> {
     const input = drawerSave.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await settings.saveCashDrawer(input.data.venueId, input.data.drawer, user), {}));
+    return outcome("hospitality.cash.write", async (user) => (await settings.saveCashDrawer(input.data.venueId, input.data.drawer, user), {}));
 }
 
 const approvalSave = z.object({ venueId: id, on: z.boolean() });
@@ -35,7 +35,7 @@ const approvalSave = z.object({ venueId: id, on: z.boolean() });
 export async function setVoidApprovalAction(raw: unknown): Promise<Outcome<object>> {
     const input = approvalSave.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await settings.setVoidApproval(input.data.venueId, input.data.on, user), {}));
+    return outcome("hospitality.cash.write", async (user) => (await settings.setVoidApproval(input.data.venueId, input.data.on, user), {}));
 }
 
 const templateSave = z.object({ venueId: id, kind: z.enum(TEMPLATE_KINDS), template: ticketTemplateSchema });
@@ -43,7 +43,7 @@ const templateSave = z.object({ venueId: id, kind: z.enum(TEMPLATE_KINDS), templ
 export async function saveTemplateAction(raw: unknown): Promise<Outcome<object>> {
     const input = templateSave.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await settings.saveTemplate(input.data.venueId, input.data.kind, input.data.template, user), {}));
+    return outcome("hospitality.settings.write", async (user) => (await settings.saveTemplate(input.data.venueId, input.data.kind, input.data.template, user), {}));
 }
 
 const splitSave = z.object({
@@ -55,7 +55,7 @@ const splitSave = z.object({
 export async function saveKitchenSplitAction(raw: unknown): Promise<Outcome<object>> {
     const input = splitSave.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await settings.saveKitchenSplit(input.data.venueId, { copies: input.data.copies, combine: input.data.combine }, user), {}));
+    return outcome("hospitality.settings.write", async (user) => (await settings.saveKitchenSplit(input.data.venueId, { copies: input.data.copies, combine: input.data.combine }, user), {}));
 }
 
 /** A range of business days is at most a year: the log is paged, the people list is not. */
@@ -76,7 +76,7 @@ export async function readVoidLogAction(raw: unknown): Promise<Outcome<voids.Voi
     const { venueId, by, before } = input.data;
     const from = new Date(input.data.from);
     const to = new Date(input.data.to);
-    return outcome("hospitality.manage", async () => {
+    return outcome("hospitality.cash.read", async () => {
         const [page, people] = await Promise.all([
             voids.readVoidLog({ venueId, from, to, by, before: before ? new Date(before) : undefined }),
             before ? Promise.resolve([] as string[]) : voids.voidPeople(venueId, from, to)

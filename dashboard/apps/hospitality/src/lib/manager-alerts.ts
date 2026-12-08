@@ -47,7 +47,7 @@ function venueNumbers(language: string, country: string) {
 export async function tellManagers(alert: OfflineStepAlert): Promise<void> {
     try {
         const [managers, venue, order] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.cash.write")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } }),
             prisma.hospitalityOrder.findUnique({ where: { id: alert.orderId }, select: { ticketNo: true } })
         ]);
@@ -103,7 +103,7 @@ export interface ZClosedAlert {
 export async function tellZClosed(alert: ZClosedAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.cash.read")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } })
         ]);
         if (!venue) return;
@@ -157,7 +157,7 @@ export interface StockLowAlert {
 export async function tellStockLow(alert: StockLowAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.stock.read")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true } })
         ]);
         if (!venue) return;

@@ -24,7 +24,7 @@ const query = z.object({
     cursor: cursorParam(timeCursor)
 });
 
-export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.reservations.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
     if (q.venueId && !(await venueExists(q.venueId))) notFound();
     const page = await readReservationPage({
@@ -40,7 +40,7 @@ export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async 
     return { body: { data: page.reservations, nextCursor: page.more && last ? encodeCursor({ t: last.updatedAt, i: last.id }) : null } };
 });
 
-export const POST = apiRoute({ scope: "hospitality.use", weight: "write" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.reservations.write", weight: "write" }, async (call) => {
     const input = await parseBody(call.request, reservationInput);
     if (!(await venueExists(input.venueId))) notFound();
     const stored = await reservationVenue(input.id);

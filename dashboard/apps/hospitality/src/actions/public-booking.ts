@@ -14,18 +14,18 @@ import { bookingSettingsInput } from "../model/public-booking";
 export async function readBookingLinkAction(raw: unknown): Promise<Outcome<{ booking: publicBooking.BookingLinkView }>> {
     const input = menuVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ booking: await publicBooking.bookingLink(input.data.venueId) }));
+    return outcome("hospitality.settings.read", async () => ({ booking: await publicBooking.bookingLink(input.data.venueId) }));
 }
 
 export async function setBookingAction(raw: unknown): Promise<Outcome<{ booking: publicBooking.BookingLinkView }>> {
     const input = bookingSettingsInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ booking: await publicBooking.setBooking(input.data, user) }));
+    return outcome("hospitality.settings.write", async (user) => ({ booking: await publicBooking.setBooking(input.data, user) }));
 }
 
 /** A new link: every QR or website button with the old one stops opening the booking page. */
 export async function changeBookingLinkAction(raw: unknown): Promise<Outcome<{ booking: publicBooking.BookingLinkView }>> {
     const input = menuVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ booking: await publicBooking.changeBookingLink(input.data.venueId, user) }));
+    return outcome("hospitality.settings.write", async (user) => ({ booking: await publicBooking.changeBookingLink(input.data.venueId, user) }));
 }

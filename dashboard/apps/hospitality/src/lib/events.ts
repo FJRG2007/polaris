@@ -13,8 +13,8 @@
 import { host } from "@polaris/app-host";
 
 const APP = "hospitality";
-/** Whoever an automation runs as needs what the venue's own screens need. */
-const PERMISSION = "hospitality.use";
+/** Whoever an automation runs as needs to see the venue's orders; `hospitality.use` still grants it. */
+const PERMISSION = "hospitality.orders.read";
 
 type Payload = Record<string, string | number | boolean>;
 

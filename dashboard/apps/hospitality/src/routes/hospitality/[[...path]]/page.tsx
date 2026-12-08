@@ -17,7 +17,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
-import { own } from "../../../lib/own-permission";
+import { own, BY_USE, BY_MANAGE, type HospitalityPermission } from "../../../lib/own-permission";
 import { HospitalityScreen } from "../../../screens/menu-screen";
 import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
@@ -44,16 +44,36 @@ type Query = Record<string, string | string[] | undefined>;
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
 
+type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
+
+/** Whether the user holds any of these; every check reads the request's one copy of their grants. */
+async function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Promise<boolean> {
+    const held = await Promise.all(keys.map((key) => host.session.sessionCan(user, own(key))));
+    return held.includes(true);
+}
+
+/**
+ * Who may open the app, and whether as a manager. Any hospitality permission
+ * opens it: `hospitality.use` and `hospitality.manage` grant every finer one,
+ * so a role stored before the split opens exactly what it did. A manager is
+ * whoever holds anything `hospitality.manage` grants.
+ */
+async function access(): Promise<{ user: SessionUser; manager: boolean }> {
+    const user = await host.session.requireUser();
+    const [floor, manager] = await Promise.all([holdsAny(user, BY_USE), holdsAny(user, BY_MANAGE)]);
+    // Sends away whoever holds none, the way the coarse check always did.
+    if (!floor && !manager) await host.session.requirePermission(own("hospitality.use"));
+    return { user, manager };
+}
+
 export const dynamic = "force-dynamic";
 
 export default async function HospitalityPage({ params, searchParams }: { params: Promise<Record<string, string | string[]>>; searchParams?: Promise<Query> }) {
     // Only who is asking and what they may open: everything else is the screen's
-    // to fetch in the browser. Both checks run at once - the manager one no
-    // longer waits for the first to answer (BUG-0203); the `use` one still
-    // decides, as it sends away anybody who fails it before anything is drawn.
-    const [user, manager, raw, t, query] = await Promise.all([
-        host.session.requirePermission(own("hospitality.use")),
-        host.session.requireUser().then((user) => host.session.sessionCan(user, own("hospitality.manage"))),
+    // to fetch in the browser. The access checks run at once (BUG-0203) and send
+    // away anybody who holds nothing here before anything is drawn.
+    const [{ user, manager }, raw, t, query] = await Promise.all([
+        access(),
         params.then((all) => all.path),
         hospitalityT(),
         searchParams ?? Promise.resolve<Query>({})

@@ -58,7 +58,32 @@
             },
             "permissions": [
                 "hospitality.use",
-                "hospitality.manage"
+                "hospitality.manage",
+                "hospitality.menu.read",
+                "hospitality.menu.availability",
+                "hospitality.orders.read",
+                "hospitality.orders.write",
+                "hospitality.payments.write",
+                "hospitality.refunds",
+                "hospitality.clock",
+                "hospitality.reservations.read",
+                "hospitality.reservations.write",
+                "hospitality.customers.read",
+                "hospitality.customers.write",
+                "hospitality.printing.jobs",
+                "hospitality.venues.read",
+                "hospitality.menu.write",
+                "hospitality.cash.read",
+                "hospitality.cash.write",
+                "hospitality.reports.read",
+                "hospitality.staff.read",
+                "hospitality.staff.write",
+                "hospitality.customers.manage",
+                "hospitality.stock.read",
+                "hospitality.stock.write",
+                "hospitality.floor.write",
+                "hospitality.settings.read",
+                "hospitality.settings.write"
             ],
             "permissionDefs": [
                 {
@@ -70,7 +95,8 @@
                     "hint": {
                         "en-US": "Read the menu, take orders and payments, and use the till.",
                         "es-ES": "Ver la carta, tomar comandas y cobros, y usar la caja."
-                    }
+                    },
+                    "legacy": true
                 },
                 {
                     "key": "hospitality.manage",
@@ -85,6 +111,413 @@
                     "implies": [
                         "hospitality.use"
                     ],
+                    "writes": true,
+                    "legacy": true
+                },
+                {
+                    "key": "hospitality.menu.read",
+                    "label": {
+                        "en-US": "View the menu",
+                        "es-ES": "Ver la carta"
+                    },
+                    "hint": {
+                        "en-US": "See products, prices and categories.",
+                        "es-ES": "Ver productos, precios y categorías."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ]
+                },
+                {
+                    "key": "hospitality.menu.availability",
+                    "label": {
+                        "en-US": "Mark dishes sold out",
+                        "es-ES": "Marcar platos agotados"
+                    },
+                    "hint": {
+                        "en-US": "Switch a product on or off for the day.",
+                        "es-ES": "Activar o desactivar un producto en el día."
+                    },
+                    "implies": [
+                        "hospitality.menu.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.orders.read",
+                    "label": {
+                        "en-US": "View orders",
+                        "es-ES": "Ver comandas"
+                    },
+                    "hint": {
+                        "en-US": "See open orders, the kitchen and the floor.",
+                        "es-ES": "Ver comandas abiertas, la cocina y la sala."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ]
+                },
+                {
+                    "key": "hospitality.orders.write",
+                    "label": {
+                        "en-US": "Take orders",
+                        "es-ES": "Tomar comandas"
+                    },
+                    "hint": {
+                        "en-US": "Open tables, add lines and send them to the kitchen.",
+                        "es-ES": "Abrir mesas, añadir líneas y enviarlas a cocina."
+                    },
+                    "implies": [
+                        "hospitality.orders.read",
+                        "hospitality.menu.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.payments.write",
+                    "label": {
+                        "en-US": "Take payments",
+                        "es-ES": "Cobrar"
+                    },
+                    "hint": {
+                        "en-US": "Charge bills, split them and issue invoices.",
+                        "es-ES": "Cobrar cuentas, dividirlas y emitir facturas."
+                    },
+                    "implies": [
+                        "hospitality.orders.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.refunds",
+                    "label": {
+                        "en-US": "Refund, void and discount",
+                        "es-ES": "Devolver, anular y descontar"
+                    },
+                    "hint": {
+                        "en-US": "Refund paid bills, void orders, reopen them and apply discounts.",
+                        "es-ES": "Devolver cuentas cobradas, anular comandas, reabrirlas y aplicar descuentos."
+                    },
+                    "implies": [
+                        "hospitality.orders.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "dangerous": true,
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.clock",
+                    "label": {
+                        "en-US": "Clock in and out",
+                        "es-ES": "Fichar"
+                    },
+                    "hint": {
+                        "en-US": "Record the holder's own shifts on the time clock.",
+                        "es-ES": "Registrar los propios turnos en el fichaje."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.reservations.read",
+                    "label": {
+                        "en-US": "View reservations",
+                        "es-ES": "Ver reservas"
+                    },
+                    "hint": {
+                        "en-US": "See bookings and the waitlist.",
+                        "es-ES": "Ver reservas y lista de espera."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ]
+                },
+                {
+                    "key": "hospitality.reservations.write",
+                    "label": {
+                        "en-US": "Manage reservations",
+                        "es-ES": "Gestionar reservas"
+                    },
+                    "hint": {
+                        "en-US": "Book, seat and cancel guests and the waitlist.",
+                        "es-ES": "Reservar, sentar y cancelar clientes y lista de espera."
+                    },
+                    "implies": [
+                        "hospitality.reservations.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.customers.read",
+                    "label": {
+                        "en-US": "Look up customers",
+                        "es-ES": "Buscar clientes"
+                    },
+                    "hint": {
+                        "en-US": "Find a customer to attach to an order.",
+                        "es-ES": "Buscar un cliente para asignarlo a una comanda."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ]
+                },
+                {
+                    "key": "hospitality.customers.write",
+                    "label": {
+                        "en-US": "Add customers to orders",
+                        "es-ES": "Añadir clientes a comandas"
+                    },
+                    "hint": {
+                        "en-US": "Create customers and add loyalty points at the till.",
+                        "es-ES": "Crear clientes y sumar puntos de fidelidad en caja."
+                    },
+                    "implies": [
+                        "hospitality.customers.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.printing.jobs",
+                    "label": {
+                        "en-US": "Run print jobs",
+                        "es-ES": "Imprimir tickets"
+                    },
+                    "hint": {
+                        "en-US": "Let a device pick up and print tickets.",
+                        "es-ES": "Permitir que un dispositivo recoja e imprima tickets."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.venues.read",
+                    "label": {
+                        "en-US": "View venues",
+                        "es-ES": "Ver locales"
+                    },
+                    "hint": {
+                        "en-US": "See the venues and pick one.",
+                        "es-ES": "Ver los locales y elegir uno."
+                    },
+                    "grantedBy": [
+                        "hospitality.use"
+                    ]
+                },
+                {
+                    "key": "hospitality.menu.write",
+                    "label": {
+                        "en-US": "Edit the menu",
+                        "es-ES": "Editar la carta"
+                    },
+                    "hint": {
+                        "en-US": "Change products, prices, modifiers and imports.",
+                        "es-ES": "Cambiar productos, precios, modificadores e importaciones."
+                    },
+                    "implies": [
+                        "hospitality.menu.read",
+                        "hospitality.menu.availability"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.cash.read",
+                    "label": {
+                        "en-US": "View the till",
+                        "es-ES": "Ver la caja"
+                    },
+                    "hint": {
+                        "en-US": "See shifts, cash movements and closed days.",
+                        "es-ES": "Ver turnos, movimientos de caja y cierres."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ]
+                },
+                {
+                    "key": "hospitality.cash.write",
+                    "label": {
+                        "en-US": "Run the till",
+                        "es-ES": "Llevar la caja"
+                    },
+                    "hint": {
+                        "en-US": "Open and close shifts, move cash and open the drawer.",
+                        "es-ES": "Abrir y cerrar turnos, mover efectivo y abrir el cajón."
+                    },
+                    "implies": [
+                        "hospitality.cash.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "dangerous": true,
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.reports.read",
+                    "label": {
+                        "en-US": "View reports",
+                        "es-ES": "Ver informes"
+                    },
+                    "hint": {
+                        "en-US": "Read sales, invoices and the time-clock month.",
+                        "es-ES": "Ver ventas, facturas y el mes del fichaje."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ]
+                },
+                {
+                    "key": "hospitality.staff.read",
+                    "label": {
+                        "en-US": "View staff",
+                        "es-ES": "Ver el personal"
+                    },
+                    "hint": {
+                        "en-US": "See managers, servers and who is on duty.",
+                        "es-ES": "Ver encargados, camareros y quién está de turno."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ]
+                },
+                {
+                    "key": "hospitality.staff.write",
+                    "label": {
+                        "en-US": "Manage staff",
+                        "es-ES": "Gestionar el personal"
+                    },
+                    "hint": {
+                        "en-US": "Change staff, assign servers and edit shifts.",
+                        "es-ES": "Cambiar el personal, asignar camareros y editar turnos."
+                    },
+                    "implies": [
+                        "hospitality.staff.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.customers.manage",
+                    "label": {
+                        "en-US": "Manage customers and gift cards",
+                        "es-ES": "Gestionar clientes y tarjetas regalo"
+                    },
+                    "hint": {
+                        "en-US": "Edit customers, the loyalty program and gift cards.",
+                        "es-ES": "Editar clientes, el programa de fidelidad y las tarjetas regalo."
+                    },
+                    "implies": [
+                        "hospitality.customers.write"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.stock.read",
+                    "label": {
+                        "en-US": "View stock",
+                        "es-ES": "Ver el stock"
+                    },
+                    "hint": {
+                        "en-US": "See stock, recipes, counts and purchases.",
+                        "es-ES": "Ver stock, recetas, recuentos y compras."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ]
+                },
+                {
+                    "key": "hospitality.stock.write",
+                    "label": {
+                        "en-US": "Manage stock",
+                        "es-ES": "Gestionar el stock"
+                    },
+                    "hint": {
+                        "en-US": "Record movements, counts, recipes and purchases.",
+                        "es-ES": "Registrar movimientos, recuentos, recetas y compras."
+                    },
+                    "implies": [
+                        "hospitality.stock.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.floor.write",
+                    "label": {
+                        "en-US": "Edit the floor",
+                        "es-ES": "Editar la sala"
+                    },
+                    "hint": {
+                        "en-US": "Change rooms, tables and floor plans.",
+                        "es-ES": "Cambiar salas, mesas y planos."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "hospitality.settings.read",
+                    "label": {
+                        "en-US": "View settings",
+                        "es-ES": "Ver los ajustes"
+                    },
+                    "hint": {
+                        "en-US": "See devices, stations, printing and venue settings.",
+                        "es-ES": "Ver dispositivos, estaciones, impresión y ajustes del local."
+                    },
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ]
+                },
+                {
+                    "key": "hospitality.settings.write",
+                    "label": {
+                        "en-US": "Change settings",
+                        "es-ES": "Cambiar los ajustes"
+                    },
+                    "hint": {
+                        "en-US": "Change venues, devices, stations, taxes and payments.",
+                        "es-ES": "Cambiar locales, dispositivos, estaciones, impuestos y cobros."
+                    },
+                    "implies": [
+                        "hospitality.settings.read"
+                    ],
+                    "grantedBy": [
+                        "hospitality.manage"
+                    ],
+                    "dangerous": true,
                     "writes": true
                 }
             ],
@@ -92,7 +525,7 @@
             "events": [
                 {
                     "name": "hospitality.order-sent",
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.orders.write",
                     "label": {
                         "en-US": "Order sent to the kitchen",
                         "es-ES": "Comanda enviada a cocina"
@@ -105,7 +538,7 @@
                 },
                 {
                     "name": "hospitality.bill-paid",
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.payments.write",
                     "label": {
                         "en-US": "Bill paid",
                         "es-ES": "Cuenta cobrada"
@@ -119,7 +552,7 @@
                 },
                 {
                     "name": "hospitality.shift-closed",
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.payments.write",
                     "label": {
                         "en-US": "Z report closed",
                         "es-ES": "Cierre Z hecho"
@@ -134,7 +567,7 @@
                 },
                 {
                     "name": "hospitality.product-availability",
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.menu.availability",
                     "label": {
                         "en-US": "Product marked available or unavailable",
                         "es-ES": "Producto marcado disponible o agotado"
@@ -147,7 +580,7 @@
                 },
                 {
                     "name": "hospitality.table-waiting",
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.orders.read",
                     "label": {
                         "en-US": "Table waiting to be served",
                         "es-ES": "Mesa esperando a ser servida"
@@ -223,7 +656,7 @@
                         "en-US": "Take a product off the menu or put it back, everywhere or in one venue.",
                         "es-ES": "Quita un producto de la carta o vuelve a ponerlo, en todos los locales o en uno."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "fields": [
                         {
                             "key": "productId",
@@ -274,7 +707,7 @@
                         "en-US": "Fire what is still pending on an order: all of it, or one course.",
                         "es-ES": "Marcha lo pendiente de una comanda: todo, o un plato."
                     },
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.orders.write",
                     "fields": [
                         {
                             "key": "orderId",
@@ -310,7 +743,7 @@
                 "provides": [
                     {
                         "contract": "venue-ledger/1",
-                        "permission": "hospitality.manage"
+                        "permission": "hospitality.reports.read"
                     }
                 ],
                 "consumes": []
@@ -326,7 +759,7 @@
                         "en-US": "Lists the orders still open (not yet paid), newest first, in one venue or all: table, covers, total in cents, waiter and when it opened. Read only; it does not send, change or close anything.",
                         "es-ES": "Lista las comandas aún abiertas (sin cobrar), las más recientes primero, en un local o en todos: mesa, comensales, total en céntimos, camarero y hora de apertura. Solo lectura; no envía, cambia ni cierra nada."
                     },
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.orders.read",
                     "readOnly": true,
                     "fields": [
                         {
@@ -365,7 +798,7 @@
                         "en-US": "Says whether a product can be ordered right now, everywhere or in one venue (a venue's own setting wins). Read only; to change it use the automation step.",
                         "es-ES": "Dice si un producto se puede pedir ahora, en todos los locales o en uno (manda el ajuste del local). Solo lectura; para cambiarlo usa el paso de automatización."
                     },
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.menu.availability",
                     "readOnly": true,
                     "fields": [
                         {
@@ -406,7 +839,7 @@
                         "en-US": "Sales at one venue over a period, on the venue's own clock: sales, net after refunds, checks, covers, average check, tips, discounts, comps, offers, service charge, voids and refunds in cents, what the same stretch before made, and the best sellers. Read only.",
                         "es-ES": "Ventas de un local en un periodo, con la hora del local: ventas, neto tras devoluciones, tickets, cubiertos, ticket medio, bote, descuentos, invitaciones, ofertas, servicio, anulaciones y devoluciones en céntimos, lo del periodo anterior y lo más vendido. Solo lectura."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.reports.read",
                     "readOnly": true,
                     "fields": [
                         {
@@ -545,7 +978,7 @@
                         "en-US": "Starts importing another POS's export file (Maitre, Numier or a generic spreadsheet export as CSV) into a venue: its menu, stations, staff and customers. Say how many parts the file will be sent in (up to 40, 20000 characters each), then send them with hospitality_import_append. Changes nothing yet.",
                         "es-ES": "Empieza a importar el archivo exportado de otro TPV (Maitre, Numier o una hoja genérica en CSV) en un local: carta, estaciones, personal y clientes. Indica en cuántas partes se enviará (hasta 40, de 20000 caracteres) y envíalas con hospitality_import_append. Aún no cambia nada."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "readOnly": false,
                     "fields": [
                         {
@@ -621,7 +1054,7 @@
                         "en-US": "Sends the next part of the export file, index counted from 0. As text, split the file only at line breaks: each part but the last gets its line break back. Use base64 to send exact bytes. A part already received is ignored, so a retry is harmless.",
                         "es-ES": "Envía la siguiente parte del archivo, con el índice desde 0. Como texto, corta el archivo solo en saltos de línea: cada parte salvo la última recupera su salto. Usa base64 para enviar los bytes exactos. Una parte ya recibida se ignora, así que reintentar no hace daño."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "readOnly": false,
                     "fields": [
                         {
@@ -700,7 +1133,7 @@
                         "en-US": "Once every part arrived: how many products the import adds, how many look like ones the venue already sells, and the stations, staff, customers and unreadable rows it found, with the signature hospitality_import_commit sends back. Read only.",
                         "es-ES": "Con todas las partes recibidas: cuántos productos añade, cuántos se parecen a otros que el local ya vende, y las estaciones, personal, clientes y filas ilegibles que encontró, con la firma que hospitality_import_commit devuelve. Solo lectura."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "readOnly": true,
                     "fields": [
                         {
@@ -763,7 +1196,7 @@
                         "en-US": "Applies the previewed import with the same area and mappings and the preview's signature. Refused if the menu changed since the preview. Run again after it applied, it answers the same counts and creates nothing twice.",
                         "es-ES": "Aplica la importación revisada con la misma zona, correspondencias y la firma de la revisión. Se rechaza si la carta cambió desde la revisión. Repetida tras aplicarse, devuelve los mismos totales y no crea nada dos veces."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "readOnly": false,
                     "fields": [
                         {
@@ -851,7 +1284,7 @@
                         "en-US": "Removes what an applied import created, keeping anything used since (sold, assigned, edited). Answers how many were removed and kept.",
                         "es-ES": "Quita lo que creó una importación aplicada, salvo lo que se ha usado desde entonces (vendido, asignado, editado). Devuelve cuántos se quitaron y cuántos se mantuvieron."
                     },
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.menu.write",
                     "readOnly": false,
                     "destructive": true,
                     "fields": [
@@ -882,7 +1315,7 @@
                         "en-US": "product",
                         "es-ES": "producto"
                     },
-                    "permission": "hospitality.use"
+                    "permission": "hospitality.menu.read"
                 }
             ],
             "mcpResources": [
@@ -898,7 +1331,7 @@
                         "es-ES": "Cada categoría con sus productos: precio en céntimos, alérgenos y si se puede pedir."
                     },
                     "mimeType": "application/json",
-                    "permission": "hospitality.use"
+                    "permission": "hospitality.menu.read"
                 },
                 {
                     "name": "hospitality_order",
@@ -912,7 +1345,7 @@
                         "es-ES": "Una comanda con sus líneas: cantidad, precio en céntimos, pase, nota y estado de cada una."
                     },
                     "mimeType": "application/json",
-                    "permission": "hospitality.use"
+                    "permission": "hospitality.orders.read"
                 }
             ],
             "mcpPrompts": [
@@ -926,7 +1359,7 @@
                         "en-US": "Writes a short menu description for a dish, naming its allergens from the menu.",
                         "es-ES": "Escribe una descripción breve de un plato para la carta, con sus alérgenos según la carta."
                     },
-                    "permission": "hospitality.use",
+                    "permission": "hospitality.menu.read",
                     "arguments": [
                         {
                             "name": "dish",
@@ -1110,7 +1543,7 @@
                     "path": "/hospitality/till",
                     "icon": "CreditCard",
                     "group": "Sales",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.cash.read",
                     "keywords": [
                         {
                             "en-US": "till"
@@ -1136,7 +1569,7 @@
                     "path": "/hospitality/reports",
                     "icon": "ChartColumn",
                     "group": "Sales",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.reports.read",
                     "keywords": [
                         {
                             "en-US": "sales"
@@ -1154,7 +1587,7 @@
                     "path": "/hospitality/customers",
                     "icon": "Users",
                     "group": "Sales",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.customers.manage",
                     "keywords": [
                         {
                             "en-US": "regulars"
@@ -1200,7 +1633,7 @@
                     "path": "/hospitality/stock",
                     "icon": "Boxes",
                     "group": "Management",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.stock.read",
                     "keywords": [
                         {
                             "en-US": "inventory"
@@ -1247,7 +1680,7 @@
                     "path": "/hospitality/devices",
                     "icon": "TabletSmartphone",
                     "group": "Administration",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.settings.read",
                     "keywords": [
                         {
                             "en-US": "link a device"
@@ -1268,7 +1701,7 @@
                     "path": "/hospitality/settings",
                     "icon": "SlidersHorizontal",
                     "group": "Administration",
-                    "permission": "hospitality.manage",
+                    "permission": "hospitality.settings.read",
                     "keywords": [
                         {
                             "en-US": "venue"
@@ -1309,7 +1742,7 @@
                             },
                             "path": "/hospitality/settings",
                             "icon": "Store",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "name",
@@ -1330,7 +1763,7 @@
                             },
                             "path": "/hospitality/settings/device",
                             "icon": "MonitorSmartphone",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "view",
@@ -1349,7 +1782,7 @@
                             },
                             "path": "/hospitality/settings/taxes",
                             "icon": "Percent",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "tax",
@@ -1376,7 +1809,7 @@
                             },
                             "path": "/hospitality/settings/service",
                             "icon": "ConciergeBell",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "void reasons"
@@ -1393,7 +1826,7 @@
                             },
                             "path": "/hospitality/settings/rooms",
                             "icon": "LayoutGrid",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "dining room",
@@ -1415,7 +1848,7 @@
                             },
                             "path": "/hospitality/settings/stations",
                             "icon": "ChefHat",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "kitchen stations"
@@ -1432,7 +1865,7 @@
                             },
                             "path": "/hospitality/settings/extras",
                             "icon": "Layers",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "modifiers",
@@ -1455,7 +1888,7 @@
                             },
                             "path": "/hospitality/settings/payments",
                             "icon": "CreditCard",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "tips",
@@ -1477,7 +1910,7 @@
                             },
                             "path": "/hospitality/settings/invoicing",
                             "icon": "FileText",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "invoice",
@@ -1495,7 +1928,7 @@
                             },
                             "path": "/hospitality/settings/staff",
                             "icon": "Users",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.staff.read",
                             "keywords": [
                                 {
                                     "en-US": "waiters",
@@ -1516,7 +1949,7 @@
                             },
                             "path": "/hospitality/settings/printers",
                             "icon": "Printer",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "receipt printer"
@@ -1536,7 +1969,7 @@
                             },
                             "path": "/hospitality/settings/guests",
                             "icon": "QrCode",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "qr"
@@ -1557,7 +1990,7 @@
                             },
                             "path": "/hospitality/settings/gifts",
                             "icon": "Gift",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.settings.read",
                             "keywords": [
                                 {
                                     "en-US": "gift card",
@@ -1580,7 +2013,7 @@
                             },
                             "path": "/hospitality/settings/import",
                             "icon": "FileInput",
-                            "permission": "hospitality.manage",
+                            "permission": "hospitality.menu.write",
                             "keywords": [
                                 {
                                     "en-US": "import",
@@ -1609,7 +2042,7 @@
                         "en-US": "table",
                         "es-ES": "mesa"
                     },
-                    "permission": "hospitality.use"
+                    "permission": "hospitality.orders.write"
                 }
             ],
             "icon": "UtensilsCrossed",

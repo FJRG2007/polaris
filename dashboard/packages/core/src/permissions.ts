@@ -429,6 +429,8 @@ export interface AppPermissionDefinition {
     readonly grantedBy?: readonly string[];
     /** Hidden from pickers: kept only so grants stored with it still resolve. */
     readonly legacy?: boolean;
+    /** Moves money, removes records or changes how the app runs: pickers flag it. */
+    readonly dangerous?: boolean;
 }
 
 type AppPermissionRegistry = Map<string, { app: string; area: string; definitions: readonly AppPermissionDefinition[] }>;
@@ -615,6 +617,30 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
 export function grantingPermissions(required: string): readonly string[] {
     const broader = appDefinition(required)?.definition.grantedBy ?? [];
     return broader.length === 0 ? [required] : [required, ...broader];
+}
+
+/**
+ * The grants that open what a broader permission gates as a whole (an app's
+ * entry, its rail): itself, then every finer permission its app declared as
+ * granted by it, or by a sibling that implies it (`manage` implying `use`). A
+ * role built only from the finer ones still reaches the app.
+ */
+export function openingPermissions(broader: string): readonly string[] {
+    const entry = appDefinition(broader);
+    if (!entry) return [broader];
+    const definitions = appRegistry.get(entry.app)?.definitions ?? [];
+    const coarse = new Set([broader]);
+    // Siblings that imply it, however far down the chain.
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const definition of definitions) {
+            if (coarse.has(definition.key) || !definition.implies?.some((implied) => coarse.has(implied))) continue;
+            coarse.add(definition.key);
+            grew = true;
+        }
+    }
+    const finer = definitions.filter((definition) => definition.grantedBy?.some((key) => coarse.has(key)));
+    return [...new Set([...coarse, ...finer.map((definition) => definition.key)])];
 }
 
 /**
