@@ -74,9 +74,9 @@ describe("the spawn lines", () => {
         expect(shrinking.SET_WORLD_SPAWN).toMatch(/setworldspawn ~ ~ ~$/);
     });
 
-    it("moves the players already there, zeroes both respawn radius rules and lets the chunk go", () => {
+    it("zeroes both respawn radius rules, leaves players' own spawns alone and lets the chunk go", () => {
         const lines = shrinking.followUpLines();
-        expect(lines[0]).toMatch(/if loaded 0 0 0 .* spawnpoint @a ~ ~ ~$/);
+        expect(lines.some((line) => line.includes("spawnpoint"))).toBe(false);
         expect(lines).toContain("gamerule spawnRadius 0");
         expect(lines).toContain("gamerule respawn_radius 0");
         expect(lines.at(-1)).toBe(shrinking.RELEASE_CENTER);

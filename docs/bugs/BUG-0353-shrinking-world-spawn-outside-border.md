@@ -32,8 +32,8 @@ center.
   manual step.
 - On a running Java server it force-loads the chunk at 0,0, sets the world spawn
   to the surface there (`execute ... if loaded 0 0 0 positioned over
-  motion_blocking_no_leaves run setworldspawn ~ ~ ~`), moves the players already
-  online there, sets the respawn radius to 0 under both gamerule names
+  motion_blocking_no_leaves run setworldspawn ~ ~ ~`), leaves every player's own
+  spawn (a bed) alone, sets the respawn radius to 0 under both gamerule names
   (`spawnRadius` and `respawn_radius`, renamed in 1.21.11), and releases the
   chunk.
 - It is recorded in the install config (`shrinkingWorldSpawnReady`) only once

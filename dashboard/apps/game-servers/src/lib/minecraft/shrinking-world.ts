@@ -48,13 +48,13 @@ const AT_SURFACE =
 export const SET_WORLD_SPAWN = `${AT_SURFACE} setworldspawn ~ ~ ~`;
 
 /**
- * The rest, once the world spawn is in place: the players already on it, and a
- * respawn radius of 0. The rule was renamed in 1.21.11, so both names go; the
- * one a server does not know is one failed line.
+ * The rest, once the world spawn is in place: a respawn radius of 0. The rule
+ * was renamed in 1.21.11, so both names go; the one a server does not know is
+ * one failed line. No player's own spawn is touched: one without a bed already
+ * follows the world spawn, and one with a bed in a game under way keeps it.
  */
 export function followUpLines(): string[] {
     return [
-        `${AT_SURFACE} spawnpoint @a ~ ~ ~`,
         "gamerule spawnRadius 0",
         "gamerule respawn_radius 0",
         RELEASE_CENTER
