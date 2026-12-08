@@ -13,9 +13,16 @@ import type { RemoteDesktopsKey } from "../../messages";
 
 export type Outcome<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string };
 
+/**
+ * A refusal shown as written. `sentence` is one another app already wrote for
+ * a person (a feed's refusal); without it the message under `key` is shown.
+ */
 export class RemoteRefusal extends Error {
-    constructor(readonly key: RemoteDesktopsKey) {
-        super(key);
+    constructor(
+        readonly key: RemoteDesktopsKey,
+        readonly sentence?: string
+    ) {
+        super(sentence ?? key);
     }
 }
 
@@ -30,7 +37,8 @@ export async function outcome<T extends object>(
     try {
         return { ok: true, ...(await work(user)) };
     } catch (caught) {
-        if (caught instanceof RemoteRefusal) return { ok: false, error: (await remoteDesktopsT())(caught.key) };
+        if (caught instanceof RemoteRefusal)
+            return { ok: false, error: caught.sentence ?? (await remoteDesktopsT())(caught.key) };
         if (caught instanceof Error && /NEXT_(REDIRECT|NOT_FOUND)/.test(caught.message)) throw caught;
         console.error("polaris: a remote desktops action failed:", caught);
         return { ok: false, error: (await remoteDesktopsT())("errors.generic") };

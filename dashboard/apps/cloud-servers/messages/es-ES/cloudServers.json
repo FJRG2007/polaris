@@ -115,7 +115,10 @@
         "noResize": "Este proveedor no cambia el tamaño de los servidores desde su API.",
         "unknownSize": "Ese tamaño no se ofrece en esta región.",
         "confirmName": "El nombre escrito no coincide.",
-        "orgNotManaged": "Solo quien gestiona esa organización puede conectarle cuentas."
+        "orgNotManaged": "Solo quien gestiona esa organización puede conectarle cuentas.",
+        "missingPermission": "Esta cuenta de AWS no puede hacer eso. Dale a su clave el permiso {permission} y vuelve a intentarlo.",
+        "instanceNotFound": "AWS no tiene ninguna instancia con ese id en esta región.",
+        "powerInput": "Indica una cuenta, una región y un id de instancia (i-...)."
     },
     "hub": {
         "intro": "Cuentas en proveedores de nube donde se crean los servidores.",

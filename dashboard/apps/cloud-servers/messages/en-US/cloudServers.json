@@ -115,7 +115,10 @@
         "noResize": "This provider does not resize servers through its API.",
         "unknownSize": "That size is not offered in this region.",
         "confirmName": "The name typed does not match.",
-        "orgNotManaged": "Only people who manage that organization can connect accounts for it."
+        "orgNotManaged": "Only people who manage that organization can connect accounts for it.",
+        "missingPermission": "This AWS account is not allowed to do that. Give its access key the {permission} permission, then try again.",
+        "instanceNotFound": "AWS has no instance with that id in this region.",
+        "powerInput": "Name an account, a region and an instance id (i-...)."
     },
     "hub": {
         "intro": "Accounts at cloud providers that servers are created at.",

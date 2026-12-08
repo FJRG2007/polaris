@@ -75,6 +75,12 @@
                     "writes": true
                 }
             ],
+            "feeds": {
+                "provides": [],
+                "consumes": [
+                    "cloud-power/1"
+                ]
+            },
             "coreTables": true,
             "category": "Productivity",
             "icon": "Monitor",

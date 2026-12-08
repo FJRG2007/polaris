@@ -140,6 +140,9 @@ export interface ProviderAdapter {
     /** Null when the provider no longer has it. */
     get(ref: MachineRef): Promise<CloudMachine | null>;
     action(ref: MachineRef, action: PowerAction): Promise<void>;
+    /** The machines in a region that can be switched on or off, whoever created
+     *  them; one bounded page. Absent where nothing links to existing machines. */
+    listMachines?(region: string): Promise<readonly CloudMachine[]>;
     /** Absent where the provider's API has no resize. */
     resize?(ref: MachineRef, size: string): Promise<void>;
     destroy(ref: MachineRef): Promise<void>;
