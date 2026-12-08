@@ -14,12 +14,15 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readTenders, TENDER_PREFIX } from "../model/tenders";
 import { DRAWER_METHODS, readCashDrawer, type CashDrawer } from "../model/cash-drawer";
+import { readCustomerScreen, type CustomerScreen } from "../model/customer-screen";
 import { readLogoRasters, type LogoRasters } from "../model/logo-raster";
 import { readTemplates, type TemplateKind, type TicketTemplate, type TicketTemplates } from "../model/ticket-templates";
 
 export interface CashSettings {
     readonly drawer: CashDrawer;
     readonly voidApproval: boolean;
+    /** The customer screen beside a till: whether one is used and what it shows. */
+    readonly customerScreen: CustomerScreen;
     readonly templates: TicketTemplates;
     /** Every way to pay the venue takes, built-in first, then its own tenders (not archived). */
     readonly methods: { method: string; name: string | null; inDrawer: boolean }[];
@@ -41,13 +44,14 @@ export interface CashSettings {
 export async function readCashSettings(venueId: string): Promise<CashSettings> {
     const row = await prisma.hospitalityVenue.findUnique({
         where: { id: venueId },
-        select: { cashDrawer: true, voidApproval: true, ticketTemplates: true, tenders: true, name: true, businessName: true, taxId: true, address: true, phone: true, logo: true, logoRaster: true, footer: true, currency: true, country: true }
+        select: { cashDrawer: true, voidApproval: true, customerScreen: true, ticketTemplates: true, tenders: true, name: true, businessName: true, taxId: true, address: true, phone: true, logo: true, logoRaster: true, footer: true, currency: true, country: true }
     });
     if (!row) throw new HospitalityRefusal("orders.gone");
     const tenders = readTenders(row.tenders).filter((x) => !x.archived);
     return {
         drawer: readCashDrawer(row.cashDrawer),
         voidApproval: row.voidApproval,
+        customerScreen: readCustomerScreen(row.customerScreen),
         templates: readTemplates(row.ticketTemplates),
         methods: [
             ...DRAWER_METHODS.map((method) => ({ method, name: null, inDrawer: method === "cash" })),
@@ -84,6 +88,13 @@ export function saveCashDrawer(venueId: string, drawer: CashDrawer, actor: Actor
 
 export function setVoidApproval(venueId: string, on: boolean, actor: Actor): Promise<void> {
     return changeVenue(venueId, actor, "venue.voidApproval", { voidApproval: on }, { on });
+}
+
+/** The customer screen's setting; a screen showing now follows it at once. */
+export async function saveCustomerScreen(venueId: string, customerScreen: CustomerScreen, actor: Actor): Promise<void> {
+    const value = customerScreen as unknown as Prisma.InputJsonValue;
+    await changeVenue(venueId, actor, "venue.customerScreen", { customerScreen: value }, { customerScreen });
+    publishHospitalityChange({ venueId, actorId: actor.id, topic: "display" });
 }
 
 /** One kind's template; the others are kept as they were. */

@@ -158,7 +158,7 @@
         "@polaris-app/calendar": "0.1.0",
         "@polaris-app/cloud-servers": "0.1.0",
         "@polaris-app/crm": "0.1.0",
-        "@polaris-app/game-servers": "0.1.3",
+        "@polaris-app/game-servers": "0.1.5",
         "@polaris-app/places": "0.1.0",
         "@polaris-app/finance": "0.1.0",
         "@polaris-app/remote-desktops": "0.1.0",

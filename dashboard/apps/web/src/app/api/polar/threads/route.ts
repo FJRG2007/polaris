@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { THREAD_VIEWS } from "@/lib/polar/shared";
 import { listPolarThreads, polarSidebar } from "@/lib/polar/threads";
 
@@ -32,6 +33,6 @@ export async function GET(request: Request): Promise<Response> {
     const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
     const { cursor, view, project } = query.data;
-    if (!view && !cursor) return NextResponse.json(await polarSidebar(user.id));
+    if (!view && !cursor) return NextResponse.json(await polarSidebar(user.id, await polarShelfOrg(user)));
     return NextResponse.json(await listPolarThreads(user.id, cursor, view ?? "recent", project));
 }

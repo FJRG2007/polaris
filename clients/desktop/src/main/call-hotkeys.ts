@@ -71,6 +71,11 @@ export function holdsCall(contents: WebContents): boolean {
     return holder === contents && !contents.isDestroyed();
 }
 
+/** Whether any page here is in a call (`holdsCall`, for whichever page it is). */
+export function anyCallHeld(): boolean {
+    return holder !== null && !holder.isDestroyed();
+}
+
 /**
  * Hold one key system-wide for `press`. Answers the way to let it go, or null
  * when another program already holds it.

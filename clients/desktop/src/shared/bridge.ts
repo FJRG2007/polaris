@@ -409,6 +409,10 @@ export interface PolarisDesktop {
     /** Ask for a newer version of this app now and say what was found. Newer
      *  than `installUpdate`: a page feature-detects it. */
     checkForUpdates?(): Promise<UpdateCheck>;
+    /** The page has work a restart would lose (an upload, an unsaved draft),
+     *  or no longer does: an update never applies on its own meanwhile.
+     *  Forgotten when the page is replaced. Absent from older apps. */
+    reportBusy?(busy: boolean): Promise<void>;
     /** The operating system's key store for the chat account key's device
      *  lock: one base64url envelope in, one sealed value out, bound to this
      *  server; null for anything it cannot do. Absent from older apps, whose
@@ -602,6 +606,8 @@ export interface Preferences {
     readonly launcherClipboardPersists: boolean;
     /** Where a web search from the launcher goes. */
     readonly launcherEngine: SearchEngine;
+    /** A newer version installs itself: at launch, and once the app is left alone. */
+    readonly updateAutomatically: boolean;
     readonly version: string;
 }
 
@@ -629,7 +635,8 @@ export const PREFERENCE_TOGGLES = [
     "launcherGameMode",
     "overlayQuickActions",
     "overlayClickable",
-    "voiceWidgetPinned"
+    "voiceWidgetPinned",
+    "updateAutomatically"
 ] as const;
 
 export type PreferenceToggle = (typeof PREFERENCE_TOGGLES)[number];
@@ -1014,6 +1021,7 @@ export const CHANNELS = {
     vpnStatus: "desktop:vpn-status",
     vpnJoin: "desktop:vpn-join",
     offerUpdate: "desktop:offer-update",
+    reportBusy: "desktop:report-busy",
     overlayStroke: "desktop:overlay-stroke",
     connectState: "local:connect-state",
     connectSubmit: "local:connect-submit",

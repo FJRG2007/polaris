@@ -49,7 +49,7 @@ vi.mock("@polaris/db", async (original) => {
     };
 });
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (db.cookie ? { value: db.cookie } : undefined) }) }));
-vi.mock("@polaris/app-host", () => ({ host: { session: { requirePermission: db.requirePermission }, workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null } } }));
+vi.mock("@polaris/app-host", () => ({ host: { session: { requirePermission: db.requirePermission }, workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null, activeAccount: async () => null } } }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 
 const { readReport, readReports, readAllVenues, LIST_CAP } = await import("@polaris-app/hospitality/src/lib/reports");

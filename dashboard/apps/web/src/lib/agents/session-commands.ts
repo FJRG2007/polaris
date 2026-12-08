@@ -1812,7 +1812,9 @@ const FIRST_RUN_FILE = "$(printenv TMPDIR || echo /tmp)/polaris-first-run.json";
  * the agent files they read in a checkout (`sessionAgentFiles`):
  * `.opencode/agent/` for OpenCode, `.claude/agents/` for Claude Code. A file
  * the repository already has there is never written over, and what is added
- * is listed in `.git/info/exclude`, so it is never committed.
+ * is listed in `.git/info/exclude`, so it is never committed. Also carries the
+ * per-task subagent definitions, which a workspace with no repository needs too,
+ * so it runs without one and only touches the exclude file of a real checkout.
  */
 export const REPO_AGENTS_PROGRAM = [
     "const fs = require(\"fs\"), path = require(\"path\");",
@@ -1826,7 +1828,7 @@ export const REPO_AGENTS_PROGRAM = [
     "  fs.writeFileSync(target, text, { flag: \"wx\" });",
     "  added.push(\"/\" + rel);",
     "}",
-    "if (added.length > 0) {",
+    "if (added.length > 0 && fs.existsSync(path.join(process.cwd(), \".git\"))) {",
     "  const exclude = path.join(process.cwd(), \".git\", \"info\", \"exclude\");",
     "  fs.mkdirSync(path.dirname(exclude), { recursive: true });",
     "  fs.appendFileSync(exclude, [\"\", ...added, \"\"].join(String.fromCharCode(10)));",
@@ -1834,7 +1836,7 @@ export const REPO_AGENTS_PROGRAM = [
 ].join("\n");
 
 export const REPO_AGENTS = [
-    'if [ -n "$POLARIS_REPO_AGENTS" ] && [ -n "$GITHUB_REPOSITORY" ]; then',
+    'if [ -n "$POLARIS_REPO_AGENTS" ]; then',
     '  printf %s "$POLARIS_REPO_AGENTS" | base64 -d > "$POLARIS_STATE_DIR/repo-agents.json"',
     `  printf %s ${Buffer.from(REPO_AGENTS_PROGRAM, "utf8").toString("base64")} | base64 -d > "$POLARIS_STATE_DIR/repo-agents.js"`,
     '  (cd "$POLARIS_WORKDIR" && as_agent "node \\"$POLARIS_STATE_DIR/repo-agents.js\\" \\"$POLARIS_STATE_DIR/repo-agents.json\\"") || echo "polaris: the agents in .polaris/agents could not be handed to the agent"',

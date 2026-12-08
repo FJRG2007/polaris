@@ -253,6 +253,17 @@ export async function gameServersOutOfReach(): Promise<string[]> {
         .map((install) => install.name);
 }
 
+/** The NAS locations the instance's game server rule may name: the ones a host
+ *  can mount, by name. Bounded - a picker never holds more than this. */
+export async function nasLocations(): Promise<{ id: string; name: string }[]> {
+    return prisma.storageConnection.findMany({
+        where: { kind: { in: [...HOST_MOUNTABLE_KINDS] } },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+        take: 200
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Starting a parked service
 // ---------------------------------------------------------------------------

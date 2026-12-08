@@ -17,6 +17,8 @@ import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { normalizeZoneName } from "@polaris/deploy";
 import { GAMES, routesByHostname } from "@polaris/core";
+import { isAppInstalled } from "@/lib/apps/install-presence";
+import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
 import { CLOUD_MAX_GAMES, cloudGameSchema, type CloudGame } from "./contract";
 
 /** Installs read at most per pass. Far past the allowance, so a fleet with stopped
@@ -26,6 +28,13 @@ const SCAN_LIMIT = 200;
 /** The catalog ids whose clients resolve SRV records (Java, not Bedrock). */
 export function javaCatalogIds(): string[] {
     return GAMES.flatMap((game) => game.serverCatalogIds).filter(routesByHostname);
+}
+
+/** Whether the Game servers app is installed, so the Cloud card speaks of game
+ *  servers only where there can be any. Publishing does not ask: with the app
+ *  gone there is nothing to publish, and an empty list clears what was sent. */
+export async function gamesAppInstalled(): Promise<boolean> {
+    return isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false);
 }
 
 export interface GameInstall {

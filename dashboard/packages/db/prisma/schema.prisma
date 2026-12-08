@@ -9343,11 +9343,15 @@ model AgentRepo {
     runs        AgentRun[]
     sessions    AgentSession[]
     sessionSchedules AgentSessionSchedule[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
     @@index([poolId])
+    @@index([orgId])
 }
 
 // What repositories inherit, decided once instead of on every repository.
@@ -19000,8 +19004,12 @@ model PolarSkill {
     source       String   @default("custom")
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
+    @@index([orgId])
 }
 
 // An edit layered over a skill Polaris does not own the text of - a built-in
@@ -19065,9 +19073,13 @@ model PolarAgent {
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
     @@index([shared])
+    @@index([orgId])
 }
 
 // A subagent a Polar chat turn started (`lib/polar/subagents`): a child run of
@@ -19146,8 +19158,12 @@ model PolarProject {
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
     memories     PolarMemory[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@index([ownerId, updatedAt(sort: Desc)])
+    @@index([orgId])
 }
 
 // One note Polar remembers about its person, in Claude Code's memory shape: a
@@ -21590,6 +21606,9 @@ model HospitalityVenue {
     // Where the cash drawer is and what a payment does (model/cash-drawer): { mode, printerId,
     // methods: { cash: { drawer, receipt, invoice } } }. Null: wired to the till printer, cash opens it.
     cashDrawer        Json?
+    // The customer screen beside a till (model/customer-screen): { enabled, paying, thanks, receiptQr, idle }.
+    // Null: on, everything shown.
+    customerScreen    Json?
     // Voiding what the kitchen already has asks a manager's PIN (true) or only the reason (false).
     // Venues that existed before the setting were migrated to true (they always asked); new ones start false.
     voidApproval      Boolean @default(false)
@@ -22785,6 +22804,7 @@ model RemoteComputer {
     routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
     sessionPreferences RemoteSessionPreference[]
+    power        RemoteComputerPower?
 
     // One per order and filter the list pages by.
     @@index([name])
@@ -22794,6 +22814,37 @@ model RemoteComputer {
     @@index([createdById])
     @@index([pathId])
     @@index([orgId, name])
+}
+
+// A computer that is a cloud instance Polaris may switch on and off: started
+// when someone connects, and (opted in) stopped once nobody has been connected
+// for `idleMinutes`. The provider app answers through the `cloud-power/1` feed,
+// so `accountId` is that app's id, not a foreign key here.
+model RemoteComputerPower {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    computerId   String    @unique @db.Uuid
+    computer     RemoteComputer @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    // The app that provides the feed, e.g. cloud-servers.
+    providerApp  String
+    accountId    String    @db.Uuid
+    region       String
+    instanceId   String
+    // Whose access the background stop acts with: the person who linked it.
+    linkedById   String    @db.Uuid
+    stopWhenIdle Boolean   @default(false)
+    idleMinutes  Int       @default(15)
+    // When the idle stop is due; null while anybody is connected or none is set.
+    stopDueAt    DateTime?
+    // The lease of the pass that is stopping it, so two passes never both do.
+    claimedUntil DateTime?
+    // running | off | transitioning | unknown, and the address, as last read.
+    lastState    String?
+    lastAddress  String?
+    lastCheckedAt DateTime?
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@index([stopDueAt])
 }
 
 // How this Polaris reaches computers it cannot dial directly: an SSH jump host

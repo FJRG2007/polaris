@@ -548,8 +548,8 @@
             },
             "ports": {
                 "title": "Puertos",
-                "description": "Los puertos que los servidores de juegos y las llamadas necesitan abiertos en tu router, y si responden.",
-                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Los servidores de juegos y las llamadas muestran aquí sus puertos cuando lo necesiten."
+                "description": "Los puertos que las llamadas necesitan abiertos en tu router, y si responden.",
+                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Las llamadas muestran aquí sus puertos cuando lo necesiten."
             },
             "certificates": {
                 "title": "Certificados",
@@ -4580,23 +4580,6 @@
             "originShared": "Otro volumen sigue usando el original, así que solo se puede conservar."
         },
         "policy": {
-            "title": "Hosting juegos",
-            "description": "Dónde guardan sus mundos los servidores de juego.",
-            "default": "Servidores nuevos",
-            "defaultHint": "Se aplica a los servidores que se creen a partir de ahora. Los que ya existen se quedan donde están hasta que alguien elija.",
-            "server": "Este servidor",
-            "park": "{nas} mientras está apagado (funciona aquí)",
-            "nas": "Siempre en {nas}",
-            "ownersChoose": "Los dueños eligen dónde se guardan sus servidores",
-            "ownersChooseOn": "Cada dueño elige en los Ajustes de su servidor, entre las ubicaciones permitidas abajo.",
-            "ownersChooseOff": "Todos los servidores de juego siguen el valor por defecto. Cada uno se mueve allí la próxima vez que se apague, nunca mientras funciona.",
-            "allowed": "Ubicaciones permitidas",
-            "noNas": "Añade arriba una ubicación NAS para ofrecérsela a los servidores de juego.",
-            "save": "Guardar",
-            "saved": "Guardado",
-            "invalid": "No se pudo guardar. Recarga y vuelve a intentarlo.",
-            "needsNas": "Elige qué NAS usa el valor por defecto.",
-            "outOfReach": "{count, plural, one {El dueño de este servidor de juego no tiene ese NAS, así que se queda donde está: {servers}} other {Los dueños de estos servidores de juego no tienen ese NAS, así que se quedan donde están: {servers}}}",
             "refused": {
                 "missing": "Este servicio ya no existe.",
                 "notDeployed": "Despliega primero este servicio; todavía no hay nada que guardar.",
@@ -4604,7 +4587,7 @@
                 "sameLocation": "Ya está ahí.",
                 "notOffered": "Esa ubicación no está disponible para este servicio.",
                 "swarm": "Los servicios de un swarm todavía no se pueden mover desde aquí.",
-                "locked": "Los servidores de juego siguen el valor por defecto mientras sus dueños no pueden elegir.",
+                "locked": "Los servidores siguen el valor por defecto de la app de juegos mientras sus dueños no eligen.",
                 "notParkable": "Solo para servicios que guardan sus datos en un único volumen.",
                 "noVolumes": "Este servicio no guarda archivos propios."
             }

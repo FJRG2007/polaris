@@ -21,6 +21,7 @@ import { useSearchParams } from "next/navigation";
 import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
+import type { StaffMode } from "../model/staff-mode";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
 import { ChefHat, Gauge, Link2, Loader2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction } from "../actions/devices";
@@ -49,6 +50,9 @@ const WAIT_POLL_MS = 2_000;
 /** How long a code stays good: past this the device will not come, and the list stops waiting. */
 const WAIT_MAX_MS = 5 * 60_000;
 
+/** The roles a staff member works on, so the list says how each asks who is serving. */
+const STAFFED: ReadonlySet<DeviceRole> = new Set(["handheld", "pos"]);
+
 const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor, kiosk: TabletSmartphone };
 
 export function DevicesScreen() {
@@ -56,6 +60,8 @@ export function DevicesScreen() {
     const toast = useToast();
     const format = useHospitalityFormat();
     const [venueId, setVenueId] = useState<string | null | undefined>(undefined);
+    // How the venue asks who is serving, and whether it uses a customer screen at all (off: not offered when linking).
+    const [venue, setVenue] = useState<{ staffMode: StaffMode; customerScreen: boolean } | null>(null);
     const [devices, setDevices] = useState<DeviceView[] | undefined>(undefined);
     // Arrived from the QR a device shows: its code is already in the field, and the caret waits on the name.
     const scanned = codeFromLink(useSearchParams()?.get("code"));
@@ -68,6 +74,9 @@ export function DevicesScreen() {
         nameField.current?.focus();
     }, [scanned]);
     const [role, setRole] = useState<DeviceRole>(DEFAULT_DEVICE_ROLE);
+    useEffect(() => {
+        if (role === "customer" && venue?.customerScreen === false) setRole(DEFAULT_DEVICE_ROLE);
+    }, [role, venue]);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
@@ -81,6 +90,8 @@ export function DevicesScreen() {
         unwrap(() => readMenuAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.menu.venueId);
+                const current = answer.menu.venues.find((v) => v.id === answer.menu.venueId);
+                setVenue(current ? { staffMode: current.staffMode, customerScreen: current.customerScreen?.enabled !== false } : null);
                 setFailed(null);
                 if (!answer.menu.venueId) return setDevices([]);
                 return unwrap(() => listDevicesAction({ venueId: answer.menu.venueId }), t("errors.loadFailed")).then((x) => setDevices(x.devices));
@@ -100,7 +111,9 @@ export function DevicesScreen() {
         if (waiting && devices?.some((d) => !waiting.known.has(d.id))) setWaiting(null);
     }, [devices, waiting]);
 
-    const roleOptions = DEVICE_ROLES.map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
+    // A venue without a customer screen is not offered one; a device already linked as one keeps it until changed.
+    const roleOptions = (current?: DeviceRole) =>
+        DEVICE_ROLES.filter((r) => r !== "customer" || venue?.customerScreen !== false || r === current).map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
     const seen = (at: string | null) => (at ? format.dateTime(at) : t("devices.neverSeen"));
     const ready = code.trim().length > 0 && name.trim().length > 0 && !linking;
 
@@ -168,7 +181,7 @@ export function DevicesScreen() {
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.role")}</span>
-                        <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions} />
+                        <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions()} />
                     </label>
                     <Button className={TOUCH} data-primary-action disabled={!ready || !venueId} onClick={link}>
                         <Link2 aria-hidden /> {t("devices.link")}
@@ -241,16 +254,17 @@ export function DevicesScreen() {
                                                                 {limitsText(d)}
                                                             </button>
                                                         ) : null}
+                                                        {venue && STAFFED.has(d.role) ? <p className={cn(HINT, "truncate")}>{t("devices.staffMode", { mode: t(`staff.modes.${venue.staffMode}`) })}</p> : null}
                                                         {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
                                                         <div className="mt-1 w-40 max-w-full sm:hidden">
-                                                            <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                            <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions(d.role)} />
                                                         </div>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="hidden px-3 py-2 sm:table-cell">
                                                 <div className="w-40">
-                                                    <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                    <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions(d.role)} />
                                                 </div>
                                             </td>
                                             <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">

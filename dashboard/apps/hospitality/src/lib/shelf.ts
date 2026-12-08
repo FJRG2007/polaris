@@ -14,8 +14,9 @@
 
 import type { Actor } from "./audit";
 import { host } from "@polaris/app-host";
-import type { Prisma } from "@polaris/db";
+import { HospitalityRefusal } from "./outcome";
 import { hasOrgPermission } from "@polaris/core";
+import { prisma, type Prisma } from "@polaris/db";
 
 export interface VenueShelf {
     /** The open organization, or null for the personal shelf. */
@@ -64,4 +65,58 @@ export function stampOrg(shelf: VenueShelf | null): string | null {
 export function mayAssign(shelf: VenueShelf | null, orgId: string | null): boolean {
     if (orgId === null) return true;
     return !!shelf && shelf.member && shelf.canManage && shelf.orgId === orgId;
+}
+
+/**
+ * The shelf of a caller known only by user id - an API key, an MCP client, a
+ * feed read. They carry no open workspace, so this is the personal shelf: the
+ * venues that belong to no organization. An account that may not act gets the
+ * personal shelf too - never the unscoped one a device has.
+ */
+export async function shelfForUser(userId: string): Promise<VenueShelf> {
+    const personal: VenueShelf = { orgId: null, orgName: "", member: true, canManage: true };
+    const account = await host.workspaceScope.activeAccount(userId);
+    if (!account) return personal;
+    return (await openVenueShelf({ id: account.id, name: account.name ?? "", isAdmin: account.isAdmin === true })) ?? personal;
+}
+
+/** Whether one venue is on this shelf; a device's null shelf passes every venue. */
+export async function venueIsOnShelf(shelf: VenueShelf | null, venueId: string): Promise<boolean> {
+    if (!shelf) return true;
+    const found = await prisma.hospitalityVenue.findFirst({ where: { id: venueId, ...venueShelfWhere(shelf) }, select: { id: true } });
+    return found !== null;
+}
+
+/**
+ * Refuses a venue opened by id that the open workspace does not list - another
+ * organization's - as if it did not exist. A venue with no organization stays
+ * reachable from every shelf; a device is already held to its own venue.
+ */
+export async function venueOnShelf(actor: Actor, venueId: string): Promise<void> {
+    if (actor.device) return;
+    if (!(await venueIsOnShelf(await openVenueShelf(actor), venueId))) throw new HospitalityRefusal("orders.gone");
+}
+
+/** The most venues one shelf's id list carries into a filter. */
+const SHELF_VENUES_MAX = 5_000;
+
+/**
+ * The ids of the venues on this shelf, for a read of rows that carry only a
+ * `venueId` (orders, invoices). Null for a device's shelf: no filter at all.
+ */
+export async function shelfVenueIds(shelf: VenueShelf | null): Promise<string[] | null> {
+    if (!shelf) return null;
+    const rows = await prisma.hospitalityVenue.findMany({ where: venueShelfWhere(shelf), select: { id: true }, take: SHELF_VENUES_MAX });
+    return rows.map((row) => row.id);
+}
+
+/**
+ * The filter for rows that carry a `venueId`, read for a caller known by user
+ * id: the venue asked for when it is on their shelf, else every venue on it. A
+ * venue off the shelf - another organization's - matches nothing.
+ */
+export async function venueFilter(venueId: string | null, userId: string): Promise<{ venueId: string | { in: string[] } }> {
+    const shelf = await shelfForUser(userId);
+    if (venueId) return { venueId: (await venueIsOnShelf(shelf, venueId)) ? venueId : { in: [] } };
+    return { venueId: { in: (await shelfVenueIds(shelf)) ?? [] } };
 }

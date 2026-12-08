@@ -91,7 +91,7 @@ import type {
 import type { CrmShelf, CrmShelfPerson } from "@/lib/crm-host";
 import type { CloudEnrollment } from "@/lib/cloud-servers-host";
 import type { AppStorageView } from "@/lib/storage-moves/app-storage";
-import type { StorageChoice } from "@/lib/storage-moves/placement";
+import type { StorageChoice, StoragePolicy } from "@/lib/storage-moves/placement";
 
 /** A service that is loaded when it is first called, so it always answers later. */
 type Later<F> = F extends (...args: infer A) => infer R
@@ -377,7 +377,11 @@ export const serverHost = {
     },
     appStorage: {
         appStorageView: later(load.appStorage, "appStorageView"),
-        chooseAppStorage: later(load.appStorage, "chooseAppStorage")
+        chooseAppStorage: later(load.appStorage, "chooseAppStorage"),
+        readPolicy: later(load.appStorage, "readPolicy"),
+        writePolicy: later(load.appStorage, "writePolicy"),
+        gameServersOutOfReach: later(load.appStorage, "gameServersOutOfReach"),
+        nasLocations: later(load.appStorage, "nasLocations")
     },
     auditService: {
         recordAudit: later(load.auditService, "recordAudit")
@@ -841,6 +845,7 @@ declare module "@polaris/app-host" {
         SourceResource: SourceResource;
         StagedArtifact: StagedArtifact;
         StorageChoice: StorageChoice;
+        StoragePolicy: StoragePolicy;
         TargetRow: TargetRow;
     }
 }

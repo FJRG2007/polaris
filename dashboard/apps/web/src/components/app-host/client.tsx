@@ -152,6 +152,29 @@ const GameRooms = dynamic(
     () => import("@/components/arcade/game-rooms").then((module) => module.GameRooms),
     { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> }
 );
+/** The ports the game servers answer on, for the app's settings page: the
+ *  port policy, the host ranges and the reachability of every server. It reads
+ *  the edge and the hosts, which only that page should pay for. */
+const GamePortsCard = dynamic(
+    () =>
+        Promise.all([
+            import("@/app/(app)/admin/domains/game-ports-card"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Card = module.GamePortsCard;
+            return function GamePortsCardWithWords(props: ComponentProps<typeof Card>) {
+                return (
+                    <i18n.ClientMessages
+                        namespaces={["admin"]}
+                        fallback={<Skeleton className="h-48 w-full" />}
+                    >
+                        <Card {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
+);
 /** How many public rooms each game has open, for the library's cards. */
 const publicRoomCounts = () =>
     import("@/app/(app)/chat/room-actions").then((module) => module.publicRoomCounts());
@@ -278,6 +301,7 @@ const shareInstallAction = (...args: Parameters<AccessActions["shareInstallActio
 export const clientHost = {
     accessShareDialog: { ShareDialog },
     accountInput: { AccountInput },
+    adminGamePorts: { GamePortsCard },
     arcadeInvite: { GameInviteDialog, gameInviteAccess },
     arcadeRooms: { GameRooms, publicRoomCounts },
     appAppsInstalledIdAccessActions: {

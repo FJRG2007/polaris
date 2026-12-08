@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { catalogSkill } from "@/lib/polar/skills/catalog";
+import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import {
     SKILL_LIMIT,
     skillInputSchema,
@@ -33,9 +34,11 @@ function isUniqueViolation(error: unknown): boolean {
     return (error as { code?: unknown })?.code === "P2002";
 }
 
-export async function listSkills(ownerId: string): Promise<SkillView[]> {
+export async function listSkills(ownerId: string, org?: PolarOrg): Promise<SkillView[]> {
+    const scope = polarScope(org);
+    if (!scope) return [];
     return prisma.polarSkill.findMany({
-        where: { ownerId },
+        where: { ownerId, ...scope },
         select: SELECT,
         orderBy: { createdAt: "asc" },
         take: SKILL_LIMIT
@@ -44,10 +47,13 @@ export async function listSkills(ownerId: string): Promise<SkillView[]> {
 
 /** What a chat turn lists: the enabled ones, without their ids. */
 export async function enabledSkills(
-    ownerId: string
+    ownerId: string,
+    org?: PolarOrg
 ): Promise<Pick<SkillInput, "name" | "description" | "instructions">[]> {
+    const scope = polarScope(org);
+    if (!scope) return [];
     return prisma.polarSkill.findMany({
-        where: { ownerId, enabled: true },
+        where: { ownerId, ...scope, enabled: true },
         select: { name: true, description: true, instructions: true },
         orderBy: { createdAt: "asc" },
         take: SKILL_LIMIT
@@ -75,10 +81,14 @@ export async function agentSkills(
 export async function createSkill(
     ownerId: string,
     raw: unknown,
-    source = "custom"
+    source = "custom",
+    org?: PolarOrg
 ): Promise<SkillView | SkillRefusal> {
+    const scope = polarScope(org);
+    if (!scope) return "not_found";
     const input = skillInputSchema.safeParse(raw);
     if (!input.success) return "invalid";
+    // Names stay unique per person across every shelf: the index says so.
     const held = await prisma.polarSkill.findMany({
         where: { ownerId },
         select: { name: true },
@@ -88,7 +98,7 @@ export async function createSkill(
     if (held.some((entry) => entry.name === input.data.name)) return "duplicate";
     try {
         return await prisma.polarSkill.create({
-            data: { ownerId, ...input.data, source },
+            data: { ownerId, ...scope, ...input.data, source },
             select: SELECT
         });
     } catch (error) {
@@ -101,28 +111,32 @@ export async function createSkill(
 /** Adds a built-in skill as the person's own copy. */
 export async function addCatalogSkill(
     ownerId: string,
-    id: string
+    id: string,
+    org?: PolarOrg
 ): Promise<SkillView | SkillRefusal> {
     const found = catalogSkill(id);
     if (!found) return "not_found";
     return createSkill(
         ownerId,
         { name: found.name, description: found.description, instructions: found.instructions },
-        found.id
+        found.id,
+        org
     );
 }
 
 export async function updateSkill(
     ownerId: string,
     id: string,
-    raw: unknown
+    raw: unknown,
+    org?: PolarOrg
 ): Promise<SkillView | SkillRefusal> {
-    if (!uuidSchema.safeParse(id).success) return "not_found";
+    const scope = polarScope(org);
+    if (!scope || !uuidSchema.safeParse(id).success) return "not_found";
     const input = skillInputSchema.safeParse(raw);
     if (!input.success) return "invalid";
     try {
         const { count } = await prisma.polarSkill.updateMany({
-            where: { id, ownerId },
+            where: { id, ownerId, ...scope },
             data: input.data
         });
         if (count === 0) return "not_found";
@@ -130,25 +144,28 @@ export async function updateSkill(
         if (isUniqueViolation(error)) return "duplicate";
         throw error;
     }
-    const saved = await prisma.polarSkill.findFirst({ where: { id, ownerId }, select: SELECT });
+    const saved = await prisma.polarSkill.findFirst({ where: { id, ownerId, ...scope }, select: SELECT });
     return saved ?? "not_found";
 }
 
 export async function setSkillEnabled(
     ownerId: string,
     id: string,
-    enabled: boolean
+    enabled: boolean,
+    org?: PolarOrg
 ): Promise<boolean> {
-    if (!uuidSchema.safeParse(id).success) return false;
+    const scope = polarScope(org);
+    if (!scope || !uuidSchema.safeParse(id).success) return false;
     const { count } = await prisma.polarSkill.updateMany({
-        where: { id, ownerId },
+        where: { id, ownerId, ...scope },
         data: { enabled }
     });
     return count > 0;
 }
 
-export async function deleteSkill(ownerId: string, id: string): Promise<boolean> {
-    if (!uuidSchema.safeParse(id).success) return false;
-    const { count } = await prisma.polarSkill.deleteMany({ where: { id, ownerId } });
+export async function deleteSkill(ownerId: string, id: string, org?: PolarOrg): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope || !uuidSchema.safeParse(id).success) return false;
+    const { count } = await prisma.polarSkill.deleteMany({ where: { id, ownerId, ...scope } });
     return count > 0;
 }

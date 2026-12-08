@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { lineTotal, orderTotals } from "./pricing";
 import { changeOf, type PrintOrder } from "./order-tickets";
+import { DEFAULT_CUSTOMER_SCREEN, type CustomerScreen } from "./customer-screen";
 
 const id = z.string().uuid();
 
@@ -90,6 +91,8 @@ export interface DisplayInput {
     readonly amount: number | null;
     /** The receipt's address, asked only once the check is paid. */
     readonly link: string | null;
+    /** What the venue lets the screen show (model/customer-screen); absent: everything. */
+    readonly show?: CustomerScreen;
     readonly now?: number;
 }
 
@@ -97,10 +100,13 @@ export interface DisplayInput {
 export function displayView(input: DisplayInput): DisplayView {
     const { venueName, currency, order } = input;
     const now = input.now ?? Date.now();
+    const show = input.show ?? DEFAULT_CUSTOMER_SCREEN;
     const state = displayState(order, now);
-    if (!order || state === "idle") {
-        const logo = input.logo?.trim();
-        const footer = input.footer?.trim();
+    // A part the venue switched off shows what the screen shows between checks instead.
+    const hidden = !show.enabled || (state === "paying" && !show.paying) || (state === "paid" && !show.thanks);
+    if (!order || state === "idle" || hidden) {
+        const logo = show.idle ? input.logo?.trim() : "";
+        const footer = show.idle ? input.footer?.trim() : "";
         return { state: "idle", venueName, ...(logo ? { logo } : {}), ...(footer ? { footer } : {}) };
     }
     // A set menu's dishes are on its own line, as on the bill.
@@ -125,7 +131,7 @@ export function displayView(input: DisplayInput): DisplayView {
         currency,
         total: total + tip,
         change: changeOf(order.payments),
-        link: input.link,
+        link: show.receiptQr ? input.link : null,
         until: new Date((order.closedAt?.getTime() ?? now) + THANKS_MS).toISOString()
     };
 }
