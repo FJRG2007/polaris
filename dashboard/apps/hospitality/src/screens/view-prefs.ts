@@ -18,11 +18,14 @@ export type HospitalityMode = "standard" | "basic";
 export type TouchPref = "auto" | "on" | "off";
 /** The address a linked device works on: the one it was opened from, or the venue's local network. */
 export type ConnectionPref = "opened" | "lan";
+/** Whether the line saying what each screen is for shows beside the tabs. */
+export type HintsPref = "on" | "off";
 
 const MODE_KEY = "hospitality:mode";
 const TOUCH_KEY = "hospitality:touch";
 const CONNECTION_KEY = "hospitality:connection";
-const KEYS = [MODE_KEY, TOUCH_KEY, CONNECTION_KEY];
+const HINTS_KEY = "hospitality:hints";
+const KEYS = [MODE_KEY, TOUCH_KEY, CONNECTION_KEY, HINTS_KEY];
 const COARSE = "(any-pointer: coarse)";
 
 const memory = new Map<string, string>();
@@ -70,6 +73,7 @@ function subscribe(listener: () => void) {
 const MODES = ["standard", "basic"] as const;
 const TOUCHES = ["auto", "on", "off"] as const;
 const CONNECTIONS = ["opened", "lan"] as const;
+const HINTS = ["on", "off"] as const;
 
 /** The view chosen on this device. */
 export function useHospitalityMode(): [HospitalityMode, (mode: HospitalityMode) => void] {
@@ -87,6 +91,12 @@ export function useTouchPref(): [TouchPref, (pref: TouchPref) => void] {
 export function useConnectionPref(): [ConnectionPref, (pref: ConnectionPref) => void] {
     const pref = useSyncExternalStore(subscribe, () => read(CONNECTION_KEY, CONNECTIONS, "opened"), () => "opened" as const);
     return [pref, (next) => write(CONNECTION_KEY, next)];
+}
+
+/** The screen tips on this device: shown until somebody hides them, then hidden for good (BUG-0346). */
+export function useHintsPref(): [HintsPref, (pref: HintsPref) => void] {
+    const pref = useSyncExternalStore(subscribe, () => read(HINTS_KEY, HINTS, "on"), () => "on" as const);
+    return [pref, (next) => write(HINTS_KEY, next)];
 }
 
 /** Whether this screen reads as a touch screen: a coarse pointer, or any touch points at all (a touch PC with a mouse). */

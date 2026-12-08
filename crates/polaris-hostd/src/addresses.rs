@@ -56,11 +56,15 @@ pub fn parse_fib_trie(text: &str) -> Vec<String> {
 pub fn parse_if_inet6(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines() {
-        let Some(hex) = line.split_whitespace().next() else { continue };
+        let Some(hex) = line.split_whitespace().next() else {
+            continue;
+        };
         if hex.len() != 32 {
             continue;
         }
-        let Ok(bits) = u128::from_str_radix(hex, 16) else { continue };
+        let Ok(bits) = u128::from_str_radix(hex, 16) else {
+            continue;
+        };
         let address = Ipv6Addr::from(bits);
         let text = address.to_string();
         if !address.is_loopback() && !out.contains(&text) {

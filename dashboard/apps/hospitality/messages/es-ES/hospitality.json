@@ -2123,7 +2123,12 @@
         "connection": "Dirección",
         "connectionOpened": "Al abrir",
         "connectionLan": "Red local",
-        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde."
+        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde.",
+        "hints": "Consejos",
+        "hintsOn": "Visibles",
+        "hintsOff": "Ocultos",
+        "hintsHint": "Una línea junto a las pestañas que dice para qué es cada pantalla.",
+        "hideHint": "Ocultar consejos"
     },
     "hint": {
         "service": "Toca una mesa para tomar nota",

@@ -73,6 +73,52 @@ describe("copyText", () => {
         expect(document.body.innerHTML).not.toContain("vault-password");
     });
 
+    it("copies from inside an open dialog whose focus trap pulls focus back", async () => {
+        setClipboard(undefined);
+        const dialog = document.createElement("div");
+        dialog.setAttribute("role", "dialog");
+        const button = document.createElement("button");
+        dialog.appendChild(button);
+        document.body.appendChild(dialog);
+        button.focus();
+        // What a modal focus trap does: focus outside the dialog goes straight back.
+        const trap = (event: FocusEvent) => {
+            if (!dialog.contains(event.target as Node)) button.focus();
+        };
+        document.addEventListener("focusin", trap);
+        let selected = "";
+        setExecCommand(() => {
+            const field = document.activeElement;
+            selected = field instanceof HTMLTextAreaElement ? field.value : "";
+            return true;
+        });
+        try {
+            await expect(copyText("http://pos.example.test:3000")).resolves.toBe(true);
+            expect(selected).toBe("http://pos.example.test:3000");
+            expect(document.querySelector("textarea")).toBeNull();
+            expect(document.activeElement).toBe(button);
+        } finally {
+            document.removeEventListener("focusin", trap);
+        }
+    });
+
+    it("claims no copy when focus never reaches the hidden textarea", async () => {
+        setClipboard(undefined);
+        const outside = document.createElement("button");
+        document.body.appendChild(outside);
+        const steal = () => outside.focus();
+        document.addEventListener("focusin", steal);
+        const exec = setExecCommand(true);
+        const unsubscribe = onManualCopy(() => undefined);
+        try {
+            await expect(copyText("value")).resolves.toBe(false);
+            expect(exec).not.toHaveBeenCalled();
+        } finally {
+            unsubscribe();
+            document.removeEventListener("focusin", steal);
+        }
+    });
+
     it("falls back to the textarea when writeText is refused", async () => {
         setClipboard({ writeText: () => Promise.reject(new DOMException("no", "NotAllowedError")) } as unknown as Clipboard);
         setExecCommand(true);

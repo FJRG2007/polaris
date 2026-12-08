@@ -41,7 +41,8 @@ export function PdaTabs(props: { pane: PdaPane; onPane: (pane: PdaPane) => void;
         refs.current[next]?.focus();
     };
     return (
-        <div data-pda-tabs role="tablist" aria-label={t("pda.tabs")} className="grid shrink-0 grid-cols-3 gap-1 border-b bg-background p-1 sm:hidden">
+        // A light track in the dashboard's segmented style: the open tab lifted on it, no rule under it.
+        <div data-pda-tabs role="tablist" aria-label={t("pda.tabs")} className="mx-3 mt-2 grid shrink-0 grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:hidden">
             {PANES.map((pane, index) => {
                 const Icon = PANE_ICON[pane];
                 const selected = props.pane === pane;
@@ -57,14 +58,14 @@ export function PdaTabs(props: { pane: PdaPane; onPane: (pane: PdaPane) => void;
                         onClick={() => props.onPane(pane)}
                         onKeyDown={(e) => onKey(e, index)}
                         className={cn(
-                            "flex min-w-0 items-center justify-center gap-1.5 rounded-lg max-sm:min-h-12 px-1 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                            selected ? "bg-foreground text-background" : "text-foreground hover:bg-muted"
+                            "flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-1 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11",
+                            selected ? "border-border-strong bg-background text-foreground shadow-sm" : "border-transparent text-muted-foreground hover:text-foreground"
                         )}
                     >
                         <Icon className="size-5 shrink-0" aria-hidden />
                         <span className="min-w-0 truncate">{t(`pda.${pane}`)}</span>
                         {pane === "order" && props.count > 0 ? (
-                            <span className={cn("shrink-0 rounded-full px-1.5 text-xs tabular-nums", selected ? "bg-background text-foreground" : "bg-foreground text-background")} data-pda-count>
+                            <span className={cn("shrink-0 rounded-full px-1.5 text-xs tabular-nums", selected ? "bg-primary text-primary-foreground" : "bg-foreground/10 text-foreground")} data-pda-count>
                                 {props.count}
                             </span>
                         ) : null}

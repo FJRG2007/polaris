@@ -242,7 +242,9 @@ export function ActivitySharingCard({
                             <span className="min-w-0 flex-1">
                                 <span className={cn(settingType.hint, "block uppercase tracking-[0.04em]")}>
                                     {playing
-                                        ? t("activity.registered.nowPlaying")
+                                        ? playing.kind === "app"
+                                            ? t("activity.registered.nowUsing")
+                                            : t("activity.registered.nowPlaying")
                                         : t("activity.registered.noneDetected")}
                                 </span>
                                 <span

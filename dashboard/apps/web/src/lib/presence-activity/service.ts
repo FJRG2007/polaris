@@ -31,9 +31,36 @@ import { MAX_PLAYERS, PASS_TTL_MS } from "@/lib/chat/call-activity";
 import { isGameAway } from "@/lib/chat/game-away";
 import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./settings";
 import { artRefOfReport, warmPicture } from "./game-art";
-import { artRoute } from "./game-art-sources";
+import { activityKindOf, artRoute, refOfArtRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
 import { genericGameNameSql } from "./generic-games-sql";
+
+/**
+ * What each running game's store says it is, read from the picture cache that
+ * reporting it already filled: one query for every row, never a call to Steam.
+ */
+async function gameKindsOf(
+    rows: readonly { source: string; imageUrl: string | null }[]
+): Promise<Map<string, string | null>> {
+    const refs = [
+        ...new Set(
+            rows
+                .filter((row) => row.source === "game")
+                .map((row) => refOfArtRoute(row.imageUrl))
+                .filter((ref): ref is string => ref !== null)
+        )
+    ];
+    if (refs.length === 0) return new Map();
+    const kept = await prisma.gameArt
+        .findMany({ where: { ref: { in: refs } }, select: { ref: true, kind: true } })
+        .catch(() => []);
+    return new Map(kept.map((row) => [row.ref, row.kind]));
+}
+
+function kindOf(kinds: ReadonlyMap<string, string | null>, imageUrl: string | null) {
+    const ref = refOfArtRoute(imageUrl);
+    return activityKindOf(ref, ref ? kinds.get(ref) : null);
+}
 
 /** The sources that are stored here rather than looked up. */
 export type StoredSource = Extract<core.ActivitySource, "spotify" | "game">;
@@ -343,6 +370,7 @@ export async function activitiesFor(
         ).catch(() => new Map<string, core.ActivityView>())
     ]);
     for (const [userId, view] of together) push(answer, userId, view);
+    const kinds = await gameKindsOf(rows);
 
     for (const row of rows) {
         const source = row.source as core.ActivitySource;
@@ -361,7 +389,8 @@ export async function activitiesFor(
             imageUrl: row.imageUrl,
             linkUrl: row.linkUrl,
             startedAt: row.startedAt.toISOString(),
-            endsAt: row.endsAt?.toISOString() ?? null
+            endsAt: row.endsAt?.toISOString() ?? null,
+            ...(source === "game" && kindOf(kinds, row.imageUrl) === "app" ? { kind: "app" as const } : {})
         });
     }
     for (const [userId, visit] of playing) {
