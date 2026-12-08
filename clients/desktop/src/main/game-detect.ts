@@ -31,7 +31,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
-import { isGenericGameName } from "@polaris/core/generic-game-names";
+import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
 
 /** How often the process list is read. */
 export const CHECK_MS = 15_000;
@@ -296,6 +296,13 @@ function storeGameOf(path: string, folders: readonly StoreGame[]): StoreGame | n
     return folders.find((game) => file.startsWith(`${game.folder}\\`)) ?? null;
 }
 
+/** Whether a program's path runs through one of the Minecraft launcher's Java runtime folders. */
+export function inMojangRuntime(path: string | undefined): boolean {
+    if (!path) return false;
+    const folders = path.toLowerCase().split(/[\\/]/);
+    return folders.some((folder) => MOJANG_RUNTIME_FOLDERS.includes(folder));
+}
+
 /**
  * The game running, out of these programs, or null.
  *
@@ -337,10 +344,14 @@ export function matchGame(
     // process whose sound the device plugin moves to the Games knob.
     const java = seen.find((entry) => entry.minecraft === true && JAVA_PROGRAMS.has(programKey(entry.name)));
     if (java) return { key: programKey(java.name), name: "Minecraft" };
+    // The same Java, run from the official launcher's own runtime folder: it
+    // is Minecraft even when no command line or title could be read.
+    const bundled = seen.find((entry) => JAVA_PROGRAMS.has(programKey(entry.name)) && inMojangRuntime(entry.path));
+    if (bundled) return { key: programKey(bundled.name), name: "Minecraft" };
     if (folders.length === 0) return null;
     for (const entry of seen) {
         const game = entry.path ? storeGameOf(entry.path, folders) : null;
-        if (game) return { key: programKey(entry.name), name: game.name, ...(game.store ? { store: game.store } : {}) };
+        if (game) return { key: programKey(entry.name), name: canonicalGameName(game.name), ...(game.store ? { store: game.store } : {}) };
     }
     return null;
 }

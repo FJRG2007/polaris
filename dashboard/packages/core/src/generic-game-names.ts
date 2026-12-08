@@ -22,7 +22,7 @@ export const GENERIC_GAME_NAMES: readonly string[] = [
     "dist", "out", "game", "games", "client", "launcher", "app", "apps", "application", "program", "programs", "data",
     "content", "common", "engine", "runtime", "player", "main", "default", "current", "latest", "lib", "libs",
     // Runtimes and hosts many programs run on.
-    "java", "javaw", "jdk", "jre", "openjdk", "node", "nodejs", "deno", "bun", "python", "pythonw", "py", "pyw",
+    "java", "javaw", "jdk", "jre", "jre-legacy", "openjdk", "node", "nodejs", "deno", "bun", "python", "pythonw", "py", "pyw",
     "electron", "unity", "unityplayer", "ue4", "ue5", "unrealengine", "dotnet", "wine", "proton",
     "cmd", "conhost", "powershell", "pwsh", "explorer", "rundll32", "svchost", "dllhost"
 ];
@@ -32,7 +32,31 @@ export const GENERIC_GAME_NAMES: readonly string[] = [
  * `node22`. Written so PostgreSQL reads it the same (`~`), which is how stored
  * rows are found by it.
  */
-export const VERSIONED_RUNTIME_PATTERN = "^(jdk|jre|openjdk|java|javaw|python|pythonw|node|nodejs|electron|dotnet|ue)[-_ .]?[0-9][a-z0-9._-]*$";
+export const VERSIONED_RUNTIME_PATTERN =
+    "^(jdk|jre|openjdk|java|javaw|python|pythonw|node|nodejs|electron|dotnet|ue)[-_ .]?[0-9][a-z0-9._-]*$|^java-runtime-(alpha|beta|gamma|gamma-snapshot|delta|epsilon)$";
+
+/**
+ * The folders the official Minecraft launcher keeps the Java runtimes it
+ * downloads in (`runtime/<name>/.../javaw.exe`), from its runtime manifest. A
+ * program running from one is Minecraft; the folder is never a game's name.
+ */
+export const MOJANG_RUNTIME_FOLDERS: readonly string[] = [
+    "java-runtime-alpha", "java-runtime-beta", "java-runtime-gamma", "java-runtime-gamma-snapshot",
+    "java-runtime-delta", "java-runtime-epsilon", "jre-legacy"
+];
+
+/**
+ * The same game under two names: the internal folder or product name a program
+ * path gives it, and the name people know it by. Keys are lowercase.
+ */
+const GAME_ALIASES: Readonly<Record<string, string>> = {
+    fortnitegame: "Fortnite"
+};
+
+/** A game's one display name: the known name for an alias, else the name as given. */
+export function canonicalGameName(name: string): string {
+    return GAME_ALIASES[name.trim().toLowerCase()] ?? name;
+}
 
 const GENERIC = new Set(GENERIC_GAME_NAMES);
 const VERSIONED = new RegExp(VERSIONED_RUNTIME_PATTERN);

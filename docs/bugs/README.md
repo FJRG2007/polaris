@@ -351,4 +351,4 @@ row by hand when its status changes.
 | BUG-0361 | A daemon or driver restart told everybody the UPS was unreachable | Servers (UPS) | Fixed, watching | dashboard/apps/web/src/lib/ups/ups-events.ts, dashboard/apps/web/src/lib/ups/ups-service.ts, dashboard/packages/db/prisma/schema.prisma, dashboard/packages/db/prisma/migrations/20290214000700_ups_comm_notice/migration.sql | 2026-12-08 |
 | BUG-0362 | The venue picker flashed a skeleton on every Hospitality screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/venue-picker.tsx | 2026-12-08 |
 | BUG-0363 | Polar could not answer with an Amazon Bedrock key that AWS accepts | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/cloud-models.ts | 2026-12-08 |
-| BUG-0364 | The activity history listed Fortnite twice and a Java folder as a game | Presence, desktop game detection | Open (cause found, fix not written yet) | clients/desktop/src/main/known-games.ts | 2026-12-08 |
+| BUG-0364 | The activity history listed Fortnite twice and a Java folder as a game | Presence, desktop game detection | Fixed, watching | clients/desktop/src/main/known-games.ts | 2026-12-08 |
