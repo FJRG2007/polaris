@@ -16,7 +16,7 @@
 
 import { apiUser } from "@/lib/api-session";
 import { requireApiKey } from "@/lib/api-key-auth";
-import { siteHost } from "@/lib/site-logo/site";
+import { siteHost } from "@polaris/core/site-host";
 import { deadline } from "@/lib/concurrency-gate";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { findSiteLogo, heldSiteLogo, HUNT_BUDGET_MS, logoResponse } from "@/lib/site-logo/fetch";

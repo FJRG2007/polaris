@@ -120,6 +120,43 @@ export function flagEvents(before: string | null, now: string): UpsEventKind[] {
     return events;
 }
 
+/**
+ * How long a UPS stays on battery before anybody is told. Mains that drop for
+ * a few seconds - a breaker, a generator switching over, a flicker the UPS
+ * rode out - are logged as ONBATT and ONLINE but tell nobody.
+ */
+export const ONBATT_NOTIFY_AFTER_MS = 60_000;
+
+/**
+ * Whether this pass tells anybody about going on battery, and whether it keeps
+ * the "back online" that closes a blip nobody was told about to the log.
+ * `heldAt` is when the ONBATT not told yet happened; `urgent` is anything in
+ * the same pass that cannot wait (low battery, a shutdown), which tells it
+ * at once.
+ */
+export function onBatteryNotice(input: {
+    heldAt: number | null;
+    kinds: readonly UpsEventKind[];
+    onBattery: boolean;
+    urgent: boolean;
+    now: number;
+}): { heldAt: number | null; notify: boolean; quietOnline: boolean } {
+    const { heldAt, kinds, onBattery, urgent, now } = input;
+    if (kinds.includes("ONBATT")) {
+        return urgent
+            ? { heldAt: null, notify: true, quietOnline: false }
+            : { heldAt: now, notify: false, quietOnline: false };
+    }
+    if (heldAt === null) return { heldAt: null, notify: false, quietOnline: false };
+    if (urgent || now - heldAt >= ONBATT_NOTIFY_AFTER_MS) {
+        return { heldAt: null, notify: true, quietOnline: false };
+    }
+    if (!onBattery || kinds.includes("ONLINE")) {
+        return { heldAt: null, notify: false, quietOnline: true };
+    }
+    return { heldAt, notify: false, quietOnline: false };
+}
+
 /** How long a UPS may stay quiet before COMMBAD becomes NOCOMM. */
 export const NOCOMM_AFTER_MS = 5 * 60_000;
 
