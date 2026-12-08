@@ -337,3 +337,4 @@ row by hand when its status changes.
 | BUG-0346 | Hospitality's screen tip sat beside the Device button like a step still to do | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/view-menu.tsx, dashboard/apps/hospitality/src/screens/view-prefs.ts | 2026-12-08 |
 | BUG-0351 | Polar had no game server tools, and asked which server on a server's own page | Polar | Fixed | dashboard/apps/web/src/lib/app-extensions/registry.ts, dashboard/apps/web/src/app/(app)/apps/installed/[id]/installed-screen.tsx, dashboard/apps/web/src/lib/polar/screen.ts, dashboard/apps/web/src/lib/polar/tool-relevance.ts, dashboard/apps/web/src/lib/polar/prompt.ts | 2026-12-08 |
 | BUG-0352 | - | - | - | - | - |
+| BUG-0349 | Minecraft: Java Edition was not picked up as a game, so the Stream 100 "Games" knob ignored it | Desktop, Stream 100 device plugin | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-12-08 |
