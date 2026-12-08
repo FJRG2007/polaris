@@ -403,7 +403,8 @@ export async function POST(request: Request): Promise<Response> {
         body.data.projectId,
         body.data.temporary,
         body.data.code ?? null,
-        agent?.id ?? null
+        agent?.id ?? null,
+        org
     );
     if (!owned) return refuse("not_found", 404);
     // The stored kind decides, whatever this request said.

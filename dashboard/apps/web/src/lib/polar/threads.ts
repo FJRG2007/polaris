@@ -321,7 +321,9 @@ export async function ensurePolarThread(
     temporary = false,
     code: PolarCodeTask | null = null,
     /** The custom agent a new chat starts with, already read as this person's. */
-    agentId: string | null = null
+    agentId: string | null = null,
+    /** The open workspace's shelf: a new chat is filed only into a project on it. */
+    org?: PolarOrg
 ): Promise<{ temporary: boolean; projectId: string | null } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
@@ -344,7 +346,7 @@ export async function ensurePolarThread(
         return { temporary: existing.temporary, projectId: existing.projectId ?? null };
     }
     const inProject =
-        !temporary && projectId && (await ownsProject(userId, projectId)) ? projectId : null;
+        !temporary && projectId && (await ownsProject(userId, projectId, org)) ? projectId : null;
     await prisma.polarThread.create({
         data: {
             id,
