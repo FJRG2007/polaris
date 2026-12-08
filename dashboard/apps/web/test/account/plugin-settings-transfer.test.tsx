@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { readPluginManifest, readPluginSettingValues } from "@polaris/core/device-plugins";
+import { readPluginManifest, readPluginSettingValues, type PluginPageRequest } from "@polaris/core/device-plugins";
 
 vi.mock("@/components/i18n/i18n-provider", () => ({
     useLocale: () => "en-US",
@@ -33,7 +33,7 @@ vi.mock("@/components/file-picker/use-choose-files", () => ({
 const toasts = vi.hoisted(() => ({ shown: [] as { title: string; actions?: { run?: () => Promise<string | null> }[] }[] }));
 vi.mock("@polaris/ui", async (importOriginal) => ({ ...(await importOriginal<object>()), useToast: () => ({ show: (toast: { title: string }) => toasts.shown.push(toast) }) }));
 
-const { PluginSettingsTransfer } = await import("@/app/(app)/account/plugins/plugin-settings-transfer");
+const { PluginSettingsTransfer, pageCarry } = await import("@/app/(app)/account/plugins/plugin-settings-transfer");
 const { settingsFile } = await import("@/lib/device-plugin-settings-file");
 
 const manifest = readPluginManifest(JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")))!;
@@ -69,6 +69,7 @@ function pick(file: File) {
 }
 
 const SOURCE = "Hercules Stream Control";
+const onPages = vi.fn(async (_request: PluginPageRequest): Promise<string | null> => null);
 
 afterEach(() => {
     cleanup();
@@ -76,13 +77,15 @@ afterEach(() => {
     picked.files = [];
     picked.accept.length = 0;
     vi.unstubAllGlobals();
+    onPages.mockReset();
+    onPages.mockImplementation(async () => null);
 });
 
 describe("importing settings", () => {
     it("previews a Stream Control file, applies only on Import, says what is left behind, and undoes it", async () => {
         const bridge = bridgeWith(false);
         const onChange = vi.fn();
-        render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} />);
+        render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} onPages={onPages} />);
         const ini = ["[General]", "Token=fixture-token", "[Device_SN_0000000000000000]", "pages\\page_0\\pageContent\\1\\knobDescriptor=@Variant()"].join("\n");
         pick(new File([ini], "Stream Control.ini"));
         await screen.findByText("plugins.transfer.previewIntro");
@@ -95,31 +98,36 @@ describe("importing settings", () => {
         expect(screen.getByText("plugins.transfer.pagesKept:2,3")).toBeTruthy();
         expect(screen.getByText(/plugins\.transfer\.droppedControl:1,.*Boom/)).toBeTruthy();
         expect(screen.getByText(/plugins\.transfer\.droppedControl:3,.*Music/)).toBeTruthy();
+        // The file's second page is added before its values, so they have a page to land on.
+        expect(screen.getByText("plugins.transfer.pagesAdded:1")).toBeTruthy();
         fireEvent.click(screen.getByText("plugins.transfer.apply"));
-        expect(onChange).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(onPages.mock.calls.map(([request]) => request)).toEqual([{ op: "page-add" }]);
         const applied = onChange.mock.calls[0]![0] as Record<string, unknown>;
         expect(applied).toMatchObject({ knob2: "apps", programs: "2: Example Browser", button1: "device:discord.mute", "button1@2": "device:page.previous" });
         expect("streamSecret" in applied).toBe(false);
         fireEvent.click(screen.getByText("plugins.transfer.undo"));
+        // Undo puts back the values on the page that was there, and removes the page the import added.
+        await waitFor(() => expect(onPages).toHaveBeenLastCalledWith({ op: "page-delete", page: 2 }));
         expect(onChange).toHaveBeenLastCalledWith({
             knob2: values.knob2,
             knob2Name: values.knob2Name,
             programs: values.programs,
             button1: values.button1,
-            button4: values.button4,
-            "button1@2": null
+            button4: values.button4
         });
         expect(screen.queryByText("plugins.transfer.undo")).toBeNull();
     });
 
     it("reads its own export back, and refuses a file that is not settings, with no preview", async () => {
         const onChange = vi.fn();
-        render(<PluginSettingsTransfer bridge={bridgeWith(false) as never} manifest={manifest} values={values} onChange={onChange} />);
+        render(<PluginSettingsTransfer bridge={bridgeWith(false) as never} manifest={manifest} values={values} onChange={onChange} onPages={onPages} />);
         const { text } = settingsFile(manifest, { ...values, knob1: "music" });
         pick(new File([text], "hercules-stream100-settings.json"));
         await screen.findByText("plugins.transfer.previewIntro");
         fireEvent.click(screen.getByText("plugins.transfer.apply"));
-        expect(onChange).toHaveBeenCalledWith({ knob1: "music" });
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith({ knob1: "music" }));
+        expect(onPages).not.toHaveBeenCalled();
         pick(new File(["hello"], "notes.txt"));
         await waitFor(() => expect(toasts.shown.map((toast) => toast.title)).toContain("plugins.transfer.error.notSettings"));
     });
@@ -127,7 +135,7 @@ describe("importing settings", () => {
     it("offers Stream Control's settings on this computer, and an app too old to read a file says to update", async () => {
         const bridge = bridgeWith(true);
         const onChange = vi.fn();
-        render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} />);
+        render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} onPages={onPages} />);
         // One Import button: once the source is found on this computer it opens a menu of both.
         const user = userEvent.setup();
         await waitFor(() => expect(screen.getByRole("button", { name: /plugins\.transfer\.import/ }).getAttribute("aria-haspopup")).toBe("menu"));
@@ -138,7 +146,7 @@ describe("importing settings", () => {
         fireEvent.click(screen.getByText("plugins.transfer.cancel"));
         expect(onChange).not.toHaveBeenCalled();
         cleanup();
-        render(<PluginSettingsTransfer bridge={{ official: vi.fn(async () => null) } as never} manifest={manifest} values={values} onChange={onChange} />);
+        render(<PluginSettingsTransfer bridge={{ official: vi.fn(async () => null) } as never} manifest={manifest} values={values} onChange={onChange} onPages={onPages} />);
         expect(screen.queryByText(`plugins.transfer.fromSource:${SOURCE}`)).toBeNull();
         // Not found on this computer: where the source keeps its file is said instead.
         expect(screen.getByText(/^plugins\.transfer\.sourcePath:Hercules Stream Control,%APPDATA%/)).toBeTruthy();
@@ -147,11 +155,49 @@ describe("importing settings", () => {
     });
 });
 
+describe("pages a file brings", () => {
+    it("adds the pages past the ones in use with their names, renames the ones it names differently, and never removes one", () => {
+        const current = { ...values, "@pages": 2, "@name@1": "Main" };
+        expect(pageCarry(current, null)).toEqual({ add: [], renames: [] });
+        expect(pageCarry(current, { count: 4, names: { 1: "Main", 2: "Games", 4: "Music" } })).toEqual({
+            add: [null, "Music"],
+            renames: [{ page: 2, name: "Games", before: null }]
+        });
+        // A file with fewer pages leaves the extra ones in use as they are.
+        expect(pageCarry(current, { count: 1, names: { 1: "Work" } })).toEqual({ add: [], renames: [{ page: 1, name: "Work", before: "Main" }] });
+        // Never past the ceiling.
+        expect(pageCarry(current, { count: 50, names: {} }).add).toHaveLength(8);
+    });
+
+    it("renames a page from the file, and when adding a page fails, takes back the ones it added and changes no value", async () => {
+        const onChange = vi.fn();
+        render(<PluginSettingsTransfer bridge={bridgeWith(false) as never} manifest={manifest} values={values} onChange={onChange} onPages={onPages} />);
+        const named = settingsFile(manifest, { ...values, "@pages": 3, "@name@1": "Desk", "@name@3": "Stream", "button1@3": "device:page.previous" }).text;
+        pick(new File([named], "hercules-stream100-settings.json"));
+        await screen.findByText("plugins.transfer.previewIntro");
+        expect(screen.getByText("plugins.transfer.pagesAdded:2")).toBeTruthy();
+        expect(screen.getByText("plugins.transfer.pagesRenamed:1")).toBeTruthy();
+        onPages.mockImplementation(async (request) => (request.op === "page-add" && onPages.mock.calls.length > 1 ? "No room for another page" : null));
+        fireEvent.click(screen.getByText("plugins.transfer.apply"));
+        await waitFor(() => expect(toasts.shown.map((toast) => toast.title)).toContain("No room for another page"));
+        expect(onPages.mock.calls.map(([request]) => request)).toEqual([{ op: "page-add" }, { op: "page-add", name: "Stream" }, { op: "page-delete", page: 2 }]);
+        expect(onChange).not.toHaveBeenCalled();
+        // The preview stays, so Import can be tried again.
+        expect(screen.getByText("plugins.transfer.apply")).toBeTruthy();
+        onPages.mockReset();
+        onPages.mockImplementation(async () => null);
+        fireEvent.click(screen.getByText("plugins.transfer.apply"));
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(onPages.mock.calls.map(([request]) => request)).toEqual([{ op: "page-add" }, { op: "page-add", name: "Stream" }, { op: "page-rename", page: 1, name: "Desk" }]);
+        expect(onChange.mock.calls[0]![0]).toMatchObject({ "button1@3": "device:page.previous" });
+    });
+});
+
 describe("a plugin with no import source", () => {
     it("names no other app, never asks the desktop app, and takes only Polaris' own files", async () => {
         const bridge = bridgeWith(true);
         const plain = { ...manifest, importSource: undefined };
-        render(<PluginSettingsTransfer bridge={bridge as never} manifest={plain} values={values} onChange={vi.fn()} />);
+        render(<PluginSettingsTransfer bridge={bridge as never} manifest={plain} values={values} onChange={vi.fn()} onPages={onPages} />);
         pick(new File(["[Device_SN_1]\n"], "settings.ini"));
         await waitFor(() => expect(toasts.shown.map((toast) => toast.title)).toContain("plugins.transfer.error.notSettings"));
         expect(picked.accept).toEqual([".json,application/json"]);
@@ -164,7 +210,7 @@ describe("exporting settings", () => {
     it("downloads a file without the password", async () => {
         const blobs: Blob[] = [];
         vi.stubGlobal("URL", { ...URL, createObjectURL: (blob: Blob) => (blobs.push(blob), "blob:settings"), revokeObjectURL: () => undefined });
-        render(<PluginSettingsTransfer bridge={bridgeWith(false) as never} manifest={manifest} values={values} onChange={vi.fn()} />);
+        render(<PluginSettingsTransfer bridge={bridgeWith(false) as never} manifest={manifest} values={values} onChange={vi.fn()} onPages={onPages} />);
         fireEvent.click(screen.getByText("plugins.transfer.export"));
         const text = await blobs[0]!.text();
         expect(JSON.parse(text)).toMatchObject({ format: "polaris-device-profile", plugin: "hercules-stream100" });
