@@ -24,9 +24,9 @@ import { join } from "node:path";
 import { pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";
 import { HOST_UPDATE_ACCESS_PATH, hostsRoute, readSettingsProbe, readUpdateAccess, settingsRoute, type HostPageOutcome, type LocalSettingsState, type SettingsPlace, type SettingsProbe } from "@/shared/settings-route";
 import { openTvInstall } from "./tv-install";
-import { registerIpc } from "./ipc";
+import { anyPageBusy, registerIpc } from "./ipc";
 import { runner } from "./runner";
-import { holdsCall, releaseCallHotkeys } from "./call-hotkeys";
+import { anyCallHeld, holdsCall, releaseCallHotkeys } from "./call-hotkeys";
 import * as launcher from "./launcher";
 import { closeVoiceWidget, refreshVoiceWidget, setVoiceWidgetGame } from "./voice-widget";
 import { DEEP_LINK_SCHEME, deepLinkIn, readDeepLink } from "@/shared/deep-link";
@@ -43,9 +43,13 @@ import { forgetIpAccess, ipAccessEntries, keepIpAccess } from "./ip-access-store
 import { domainReplySchema, domainToOffer, IP_ACCESS_PATH, ipAccessHeaderFor, ipAccessPinScope, parseAccessLink, redeemReplySchema, type AccessLink } from "@/shared/access-link";
 import { dropApiKey } from "./key-flow";
 import { pushRunning } from "./push-local";
-import { watchForUpdates, type FirstCheck, type Update } from "./updates";
+import { keepHiddenOnRestart, RESTART_HIDDEN_ARG, trace, watchForUpdates, type FirstCheck, type Update } from "./updates";
+import { decideAtLaunch } from "./launch-update";
+import { openLaunchSplash } from "./launch-splash";
+import { safeToApply } from "./idle-apply";
+import { remoteDesktopsOpen } from "./remote-desktop-gateway";
 import { openBeforeChecking } from "./open-first";
-import { UpdateReadyState } from "./update-ready";
+import { RESTART_BEFORE_OPENING_MS, UpdateReadyState } from "./update-ready";
 import { CHANNELS, type AddressCheck, type HostStatus, type Outcome } from "@/shared/bridge";
 import { allowPermission } from "./permissions";
 import { installBluetoothChooser, installDeviceChoosers } from "./receipt-printers-electron";
@@ -53,7 +57,7 @@ import * as hostTransfer from "./host-transfer";
 import { handledSquirrelEvent } from "./squirrel";
 import { learnServedIcon, restoreAppIcon } from "./app-icon";
 import { closeOnceShown } from "./window-front";
-import { installScreenShare } from "./screen-share";
+import { installScreenShare, sharedSource } from "./screen-share";
 import { installTray } from "./tray";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
 import { serverAddressSchema } from "@/shared/server-address";
@@ -1237,7 +1241,7 @@ function start(): void {
     // read once, before anything can restart again; handed to the pages once.
     loadRelaunch();
     startedByLogin = startedAtLogin(process.argv);
-    startHidden = startedByLogin && settings.toggle("startMinimized");
+    startHidden = startedByLogin && (settings.toggle("startMinimized") || process.argv.includes(RESTART_HIDDEN_ARG));
 
     registerPluginViewScheme();
     app.on("browser-window-created", (_event, window) => hideMenuBar(window));
@@ -1375,6 +1379,7 @@ function start(): void {
                     launcherClipboardKeep: settings.launcherClipboardKeep(),
                     launcherClipboardPersists: launcher.clipboardPersists(),
                     launcherEngine: settings.launcherEngine(),
+                    updateAutomatically: settings.toggle("updateAutomatically"),
                     version: app.getVersion()
                 };
             },
@@ -1495,6 +1500,7 @@ function start(): void {
          * was with nothing on screen.
          */
         const restartFromApp = (update: Update) => () => {
+            keepHiddenOnRestart(false);
             const outcome = updates.install();
             if (outcome.ok) return;
             showNotice({
@@ -1504,28 +1510,101 @@ function start(): void {
                 onClick: restartFromApp(update)
             });
         };
+        /** While a start waits on its update, what was found is announced once the window is up. */
+        let launching = false;
+        let pendingAnnounce: Update | null = null;
+        const onFound = (found: Update) => {
+            updates.found(found);
+            // What the menu and the notice press: never a throw out of a click.
+            const update: Update = found.restart ? { ...found, restart: restartFromApp(found) } : found;
+            menuUpdate = {
+                version: update.version,
+                open: () => openDownloads(update),
+                ...(update.restart ? { restart: update.restart } : {})
+            };
+            refreshMenu();
+            if (launching) pendingAnnounce = update;
+            else announce(update);
+        };
         app.on("activate", () => {
+            if (launching) return;
             // A window kept in the tray is still a window: the Dock brings it back.
             if (main && !main.isDestroyed() && !main.isVisible()) showPolaris();
             else if (BrowserWindow.getAllWindows().length === 0) showOpening();
         });
-        // The app opens at once; the release check answers in the background.
-        updateWatch = openBeforeChecking({
-            open: showOpening,
-            check: () =>
-                watchForUpdates((found) => {
-                    updates.found(found);
-                    // What the menu and the notice press: never a throw out of a click.
-                    const update: Update = found.restart ? { ...found, restart: restartFromApp(found) } : found;
-                    menuUpdate = {
-                        version: update.version,
-                        open: () => openDownloads(update),
-                        ...(update.restart ? { restart: update.restart } : {})
-                    };
-                    refreshMenu();
-                    announce(update);
-                }, notInstalled)
-        });
+        if (!settings.toggle("updateAutomatically")) {
+            // The app opens at once; the release check answers in the background.
+            updateWatch = openBeforeChecking({ open: showOpening, check: () => watchForUpdates(onFound, notInstalled) });
+        } else {
+            // A newer version installs before anything opens; at login, without a splash.
+            launching = true;
+            const silent = startHidden;
+            const splash = silent ? null : openLaunchSplash();
+            let opened = false;
+            const openCurrent = () => {
+                if (opened) return;
+                opened = true;
+                launching = false;
+                keepHiddenOnRestart(false);
+                showOpening();
+                splash?.close();
+                const pending = pendingAnnounce;
+                pendingAnnounce = null;
+                if (pending) announce(pending);
+            };
+            const watch = watchForUpdates(onFound, notInstalled);
+            updateWatch = watch;
+            decideAtLaunch({
+                installing: watch.installing,
+                installed: watch.installed,
+                onPhase: (phase) => {
+                    splash?.show(phase);
+                    trace("launch-phase", { phase: phase.kind, silent });
+                }
+            })
+                .then((decision) => {
+                    trace("launch-decision", { decision, silent });
+                    if (decision !== "restart") return openCurrent();
+                    keepHiddenOnRestart(silent);
+                    if (!updates.install().ok) {
+                        trace("launch-restart-failed");
+                        return openCurrent();
+                    }
+                    // A restart that never ended this process (a canceled quit) still opens the app.
+                    setTimeout(openCurrent, RESTART_BEFORE_OPENING_MS);
+                })
+                .catch((error: unknown) => {
+                    console.error("[update]", error);
+                    trace("launch-error");
+                    openCurrent();
+                });
+        }
+        /**
+         * A downloaded update applies by itself once no window has been on
+         * screen for a while and nothing would be cut: a call, a shared
+         * screen, a remote desktop, a push, or a page with a draft or upload.
+         */
+        let lastActiveAt = Date.now();
+        setInterval(() => {
+            const looked = BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && (window.isFocused() || (window.isVisible() && !window.isMinimized())));
+            if (looked || launching) lastActiveAt = Date.now();
+            if (!settings.toggle("updateAutomatically")) return;
+            const apply = safeToApply({
+                now: Date.now(),
+                lastActiveAt,
+                ready: updates.current() !== null,
+                call: anyCallHeld(),
+                sharing: sharedSource() !== null,
+                remoteDesktop: remoteDesktopsOpen() > 0,
+                pushing: pushRunning(),
+                pageBusy: anyPageBusy()
+            });
+            if (!apply) return;
+            trace("idle-apply");
+            // Nobody was looking: it comes back the way it was, in the tray.
+            keepHiddenOnRestart(true);
+            if (!updates.install().ok) keepHiddenOnRestart(false);
+        }, 60_000).unref();
     });
 
     app.on("second-instance", (_event, argv) => {
