@@ -10,8 +10,10 @@
  * checks the same things again before it writes.
  */
 
+import { z } from "zod";
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, Check, Copy, Plus, RefreshCw, Undo2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Camera, Check, Copy, Plus, RefreshCw, Undo2, Upload, X } from "lucide-react";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, cn, useToast } from "@polaris/ui";
 import {
     applyBulkPriceAction,
@@ -29,6 +31,7 @@ import { BULK_KINDS, previewBulkChange, ROUNDING_RULES, type BulkChange, type Ro
 type BulkKind = (typeof BULK_KINDS)[number];
 import * as imp from "../model/catalog-import";
 import { unwrap, useHospitalityT } from "./i18n";
+import { readMenuText } from "../model/menu-photo";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 
 type Money = (cents: number) => string;
@@ -305,6 +308,52 @@ const IMPORT_ACCEPT = ".csv,text/csv,.xlsx,application/vnd.openxmlformats-office
 const { useChooseFiles } = hostUi.filePicker;
 const REQUIRED: readonly imp.ImportField[] = ["name", "category", "price"];
 const MAX_ROWS = 5000;
+const MENU_PHOTOS = "/api/hospitality/menu-photos";
+const MAX_PHOTOS = 20;
+
+/** Where a photo is read from; the server only knows the spreadsheet sources. */
+type ImportMode = imp.ImportSource | "photos";
+
+type PhotoError =
+    | "notConfigured"
+    | "unsupported"
+    | "tooLarge"
+    | "unreadable"
+    | "limit"
+    | "rateLimited"
+    | "providerAuth"
+    | "providerError"
+    | "busy"
+    | "forbidden";
+
+/** The reader's refusal codes, as the keys of their sentences. */
+const PHOTO_ERRORS: Record<string, PhotoError> = {
+    "not-configured": "notConfigured",
+    unsupported: "unsupported",
+    "too-large": "tooLarge",
+    unreadable: "unreadable",
+    limit: "limit",
+    "rate-limited": "rateLimited",
+    "provider-auth": "providerAuth",
+    "provider-error": "providerError",
+    busy: "busy",
+    forbidden: "forbidden"
+};
+
+const photoAnswer = z.object({ text: z.string() }).or(z.object({ error: z.string() }));
+
+/** Reads one photo into text, or throws the key of the sentence that says why not. */
+async function readMenuPhoto(photo: File): Promise<string> {
+    const response = await fetch(MENU_PHOTOS, {
+        method: "POST",
+        body: photo,
+        headers: { "content-type": photo.type || "application/octet-stream" }
+    });
+    const parsed = photoAnswer.safeParse(await response.json().catch(() => null));
+    if (parsed.success && "text" in parsed.data) return parsed.data.text;
+    const code = parsed.success && "error" in parsed.data ? parsed.data.error : "provider-error";
+    throw new Error(PHOTO_ERRORS[code] ?? "providerError");
+}
 
 const STATUS_BADGE: Record<imp.PlanStatus, { variant: "success" | "primary" | "neutral" | "warning"; icon: ReactNode }> = {
     create: { variant: "success", icon: <Plus aria-hidden className="size-3.5" /> },
@@ -327,20 +376,69 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
     const toast = useToast();
     const [choose, picker] = useChooseFiles();
     const [step, setStep] = useState<"file" | "columns" | "review" | "done">("file");
-    const [source, setSource] = useState<imp.ImportSource>("auto");
+    const [source, setSource] = useState<ImportMode>("auto");
     const [file, setFile] = useState("");
     const [rows, setRows] = useState<string[][] | null>(null);
     const [mapping, setMapping] = useState<imp.ColumnMapping>({});
     const [choices, setChoices] = useState<Map<number, imp.ReviewChoice>>(new Map());
     const [pending, setPending] = useState(false);
     const [report, setReport] = useState<imp.ImportReport | null>(null);
+    const [photoRead, setPhotoRead] = useState<imp.ImportRead | null>(null);
+    const [canReadPhotos, setCanReadPhotos] = useState<boolean | null>(null);
+    const [reading, setReading] = useState<{ n: number; total: number } | null>(null);
 
+    const photos = source === "photos";
+    const sheet: imp.ImportSource = photos ? "generic" : source;
     const headers = rows?.[0] ?? [];
-    const key = rows ? imp.mappingKey(source, headers) : "";
+    const key = rows ? imp.mappingKey(sheet, headers) : "";
     const missing = REQUIRED.filter((f) => typeof mapping[f] !== "number");
     const products = useMemo(() => toMenuProducts(props.menu.products), [props.menu.products]);
     const categoryName = (id: string) => props.menu.categories.find((c: CategoryView) => c.id === id)?.name ?? "";
-    const read = useMemo(() => (rows && step !== "file" ? imp.readImportRows(rows, mapping, source) : null), [rows, mapping, source, step]);
+    const read = useMemo(() => {
+        if (step === "file") return null;
+        if (photos) return photoRead;
+        return rows ? imp.readImportRows(rows, mapping, sheet) : null;
+    }, [rows, mapping, sheet, step, photos, photoRead]);
+
+    // Whether a vision model is set up is only asked once photos are picked as the source.
+    useEffect(() => {
+        if (!photos || canReadPhotos !== null) return;
+        fetch(MENU_PHOTOS)
+            .then((response) => response.json())
+            .then((answer: unknown) => setCanReadPhotos(z.object({ images: z.boolean() }).safeParse(answer).data?.images ?? false))
+            .catch(() => setCanReadPhotos(false));
+    }, [photos, canReadPhotos]);
+
+    const readPhotos = async (picked: File[]) => {
+        if (picked.length === 0) return;
+        if (picked.length > MAX_PHOTOS) return void toast.show({ title: t("import.photos.tooMany", { max: MAX_PHOTOS }) });
+        const texts: string[] = [];
+        try {
+            for (const [index, photo] of picked.entries()) {
+                setReading({ n: index + 1, total: picked.length });
+                texts.push(await readMenuPhoto(photo));
+            }
+        } catch (caught) {
+            // A dropped connection throws the browser's own message, which is no sentence of ours.
+            const message = caught instanceof Error ? caught.message : "";
+            const why = Object.values(PHOTO_ERRORS).find((key) => key === message) ?? "providerError";
+            if (why === "notConfigured") setCanReadPhotos(false);
+            return void toast.show({ title: t("import.photos.failed", { n: texts.length + 1 }), body: t(`import.photos.errors.${why}`) });
+        } finally {
+            setReading(null);
+        }
+        const labels = {
+            category: t("import.photos.labels.category"),
+            size: t("import.photos.labels.size"),
+            variant: t("import.photos.labels.variant")
+        };
+        const result = readMenuText(texts.join("\n\n"), labels);
+        if (result.rows.length === 0) return void toast.show({ title: t("import.photos.none") });
+        setPhotoRead(result);
+        setFile(t("import.photos.count", { count: picked.length }));
+        setChoices(new Map());
+        setStep("review");
+    };
     const plan = useMemo(() => (read ? imp.planImport(read.rows, products, props.menu.categories) : []), [read, products, props.menu.categories]);
     const review = plan.filter((p) => p.status === "review");
     const undecided = review.filter((p) => !choices.has(p.row.row)).length;
@@ -352,11 +450,11 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
         if (parsed.length - 1 > MAX_ROWS) return void toast.show({ title: t("import.tooMany", { max: MAX_ROWS }) });
         const head = parsed[0] ?? [];
         setRows(parsed);
-        setMapping(imp.guessMapping(head, source));
+        setMapping(imp.guessMapping(head, sheet));
         setChoices(new Map());
         setStep("columns");
         // A match kept from an earlier file with the same headers wins over the guess.
-        unwrap(() => readImportMappingAction({ key: imp.mappingKey(source, head) }), t("errors.loadFailed"))
+        unwrap(() => readImportMappingAction({ key: imp.mappingKey(sheet, head) }), t("errors.loadFailed"))
             .then((answer) => answer.columns && setMapping((m) => ({ ...m, ...(answer.columns as imp.ColumnMapping) })))
             .catch(() => undefined);
     };
@@ -367,10 +465,11 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
         unwrap(
             () =>
                 applyImportAction({
-                    source,
+                    source: sheet,
                     rows: read.rows,
                     choices: [...choices.entries()].map(([row, choice]) => ({ row, choice })),
-                    mapping: { key, columns: mapping }
+                    // A photo has no columns, so there is no match to keep for the next file.
+                    mapping: photos ? null : { key, columns: mapping }
                 }),
             t("errors.saveFailed")
         )
@@ -400,11 +499,39 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
                             <Label text={t("import.source")}>
                                 <Select
                                     value={source}
-                                    onValueChange={(s) => setSource(s as imp.ImportSource)}
-                                    options={imp.IMPORT_SOURCES.map((s) => ({ value: s, label: t(`import.sources.${s}`) }))}
+                                    onValueChange={(s) => setSource(s as ImportMode)}
+                                    options={[...imp.IMPORT_SOURCES, "photos" as const].map((s) => ({ value: s, label: t(`import.sources.${s}`) }))}
                                 />
                             </Label>
                             <p className="text-sm text-foreground">{t(`import.about.${source}`)}</p>
+                            {photos ? (
+                                <>
+                                    {canReadPhotos === false ? (
+                                        <p className="text-sm text-muted-foreground">
+                                            {t("import.photos.notConfigured")}{" "}
+                                            <Link href="/admin/apps/polar/settings/providers" className="text-foreground underline underline-offset-2">
+                                                {t("import.photos.openPolar")}
+                                            </Link>
+                                        </p>
+                                    ) : null}
+                                    <Button
+                                        variant="outline"
+                                        className={cn("self-start", (canReadPhotos !== true || reading) && "opacity-60")}
+                                        aria-disabled={canReadPhotos !== true || reading !== null}
+                                        onClick={() => {
+                                            if (canReadPhotos !== true || reading) return;
+                                            void choose({ accept: "image/*", multiple: true, title: t("import.title") }).then(readPhotos);
+                                        }}
+                                    >
+                                        <Camera aria-hidden /> {t("import.photos.choose")}
+                                    </Button>
+                                    {reading ? (
+                                        <p role="status" className="text-sm text-muted-foreground">
+                                            {t("import.photos.reading", { n: reading.n, total: reading.total })}
+                                        </p>
+                                    ) : null}
+                                </>
+                            ) : (
                             <Button
                                 variant="outline"
                                 className="self-start"
@@ -419,6 +546,7 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
                             >
                                 <Upload aria-hidden /> {t("import.choose")}
                             </Button>
+                            )}
                             {picker}
                         </>
                     ) : null}
@@ -529,7 +657,7 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
                         <Button onClick={props.onClose}>{t("actions.close")}</Button>
                     ) : (
                         <>
-                            <Button variant="ghost" onClick={step === "file" ? props.onClose : () => setStep(step === "review" ? "columns" : "file")}>
+                            <Button variant="ghost" onClick={step === "file" ? props.onClose : () => setStep(step === "review" && !photos ? "columns" : "file")}>
                                 {step === "file" ? t("actions.cancel") : t("import.back")}
                             </Button>
                             {step === "columns" ? (

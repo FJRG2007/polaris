@@ -172,6 +172,7 @@
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
         "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
         "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket.",
+        "setsHint": "Every product in this category offers these, after its own groups.",
         "icon": "Icon",
         "icons": {
             "utensils": "Food",
@@ -294,7 +295,8 @@
             "lightspeed": "Lightspeed",
             "loyverse": "Loyverse",
             "odoo": "Odoo",
-            "generic": "Other spreadsheet"
+            "generic": "Other spreadsheet",
+            "photos": "Photos of the printed menu"
         },
         "about": {
             "auto": "The columns are recognized from their names. You can change any of them in the next step.",
@@ -307,7 +309,8 @@
             "lightspeed": "Items export from the Back Office. Only rows of type Item are products; taxes come from accounting groups, so 10 % is used.",
             "loyverse": "Items > Export. Each variant becomes a product; taxes are read from the Tax columns.",
             "odoo": "Export the products with name, sales price, category, barcode and customer taxes.",
-            "generic": "Any CSV or Excel with one product per row. Match the columns in the next step."
+            "generic": "Any CSV or Excel with one product per row. Match the columns in the next step.",
+            "photos": "Take a photo of each page. Sections become categories, sizes and variants become choices, and taxes use the 10 % default."
         },
         "step": {
             "file": "Import menu",
@@ -368,6 +371,33 @@
             "updated": "{count, plural, one {# updated} other {# updated}}",
             "unchanged": "{count, plural, one {# already up to date} other {# already up to date}}",
             "categories": "{count, plural, one {# new category} other {# new categories}}"
+        },
+        "photos": {
+            "choose": "Choose photos",
+            "reading": "Reading photo {n} of {total}...",
+            "count": "{count, plural, one {# photo} other {# photos}}",
+            "none": "No products with a price were found in those photos.",
+            "failed": "Photo {n} could not be read.",
+            "tooMany": "Pick up to {max} photos at a time.",
+            "notConfigured": "Reading photos needs a vision model in Polar.",
+            "openPolar": "Open Polar settings",
+            "labels": {
+                "category": "Menu",
+                "size": "Size",
+                "variant": "Choice"
+            },
+            "errors": {
+                "notConfigured": "No vision model is set up in Polar.",
+                "unsupported": "That file is not a photo that can be read.",
+                "tooLarge": "The photo is over 10 MB. Take it again at a lower size.",
+                "unreadable": "No text was found. Try a sharper, well-lit photo.",
+                "limit": "The reading limit was reached. Try again later.",
+                "rateLimited": "The model is busy. Try again in a minute.",
+                "providerAuth": "The model provider refused the key. Check it in Polar.",
+                "providerError": "The model provider failed. Try again.",
+                "busy": "Another photo is still being read.",
+                "forbidden": "You need permission to manage the menu."
+            }
         }
     },
     "allergens": {
@@ -3404,6 +3434,7 @@
         "deleteTitle": "Delete {name}?",
         "deleteBody": "Products using it lose these options. Lines already taken keep them.",
         "used": "On {count} products",
+        "usedCategories": "On {count} products and {categories} categories",
         "groups": "{count} groups",
         "soldOutTitle": "Sold out options",
         "soldOutHint": "Turn off an option you ran out of. It comes back when you turn it on.",
@@ -3764,6 +3795,9 @@
         "backOn": "Back on",
         "tax": "Tax",
         "hours": "Hours",
+        "sets": "Option groups",
+        "attach": "Add these groups",
+        "detach": "Take off these groups",
         "pick": "Pick {name}",
         "station": "Printer",
         "followCategory": "Each follows its category",
@@ -3775,7 +3809,8 @@
             "backOn": "Put back on sale",
             "tax": "Change the tax",
             "station": "Send to a printer or station",
-            "hours": "Change selling hours"
+            "hours": "Change selling hours",
+            "sets": "Add or take off shared groups"
         },
         "category": "Category",
         "taxClass": "Tax class",
@@ -3786,7 +3821,9 @@
         "undo": "Put back",
         "undone": "{count, plural, one {# item put back} other {# items put back}}",
         "categoryGone": "That category is no longer on the menu. Pick another.",
-        "venueOnly": "Only at {venue}."
+        "venueOnly": "Only at {venue}.",
+        "setGone": "That shared group is no longer on the menu. Pick another.",
+        "tooManySets": "A product takes up to 10 shared groups. Take one off first."
     },
     "duplicates": {
         "open": "Duplicates",
