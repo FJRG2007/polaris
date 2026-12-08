@@ -223,7 +223,9 @@ export async function printTicket(printerId: string, document: print.TicketDocum
     const key = z.string().min(1).max(200).parse(jobKey);
     const profile = await profileOf(printerId);
     if (!profile) return { ok: false, reason: "missing" };
-    return queueBytes(printerId, key, print.encodeFor(print.ticketToPrint(ticket, labels), profile));
+    const raster = ticket.logo?.[profile.paper];
+    const logo = raster ? { type: "image" as const, ...raster, align: "center" as const } : null;
+    return queueBytes(printerId, key, print.encodeFor(print.ticketToPrint(ticket, labels, logo), profile));
 }
 
 /**
