@@ -85,7 +85,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
 import { ActivityCard } from "./activity-card";
 import { activityIdIn } from "@/lib/chat/activity-card";
-import { GameInviteCard, GameServerCard } from "./game-server-card";
+import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
@@ -824,7 +824,12 @@ function sharesBlock(
  * must not take the tick away from the message above it.
  */
 function drawsTicks(message: ChatMessageView): boolean {
-    return message.kind !== "system" && !message.deleted && !gameInviteIn(message.body);
+    return (
+        message.kind !== "system" &&
+        !message.deleted &&
+        !gameInviteIn(message.body) &&
+        !gameServerIdIn(message.body)
+    );
 }
 
 /**
@@ -1134,8 +1139,11 @@ const Message = memo(function Message({
     // An invite to a game server, sent by whoever added this player: drawn as
     // the server's card in that person's own row, in place of its words.
     const invite = notice || message.deleted ? null : gameInviteIn(message.body);
+    // A game server the reader was let onto, sent by whoever did it: the same
+    // card, in that person's row.
+    const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
     const captionBelow =
-        !notice && !invite && !message.deleted && captionGoesBelow(captionPosition, message);
+        !notice && !invite && !access && !message.deleted && captionGoesBelow(captionPosition, message);
 
     // Somebody this reader has blocked. Folded away rather than dropped: a
     // conversation with gaps in it reads as messages that failed to load, and
@@ -1527,6 +1535,8 @@ const Message = memo(function Message({
                                 message={message}
                                 mine={message.authorId === viewerId}
                             />
+                        ) : access ? (
+                            <GameServerAccessCard serverId={access} message={message} />
                         ) : captionBelow ? null : (
                             bodyText
                         )}

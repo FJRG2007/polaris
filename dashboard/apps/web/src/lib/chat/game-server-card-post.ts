@@ -1,19 +1,20 @@
 /**
- * Telling somebody they were let onto a game server: the card in a direct
- * message with whoever let them in, and a line in their bell that opens it.
+ * Telling somebody they were let onto a game server: the card, as a direct
+ * message from whoever let them in. An ordinary message, so it is unread, bumps
+ * the conversation and alerts (toast, sound, badge) exactly as any direct
+ * message does - that is the one alert, so no bell line is added on top.
  *
  * Never at the cost of the grant. A person who is blocked, or who cannot be
- * messaged, still has their access; they simply get no message about it.
+ * messaged, still has their access; the send refuses them as it would refuse a
+ * message typed by hand, and they get nothing about it.
  */
 
 import * as messages from "./messages";
 import { openDirect } from "./chat-service";
-import { postNoticeBody } from "./notices";
-import { gameInviteMark, gameServerMark } from "./game-server-card";
 import { translatorFor } from "@/lib/i18n/translate";
 import { getUserLocale } from "@/lib/i18n/locale-service";
-import { createNotification } from "@/lib/notification-service";
 import { gameServerCardFacts } from "@/lib/app-extensions/registry";
+import { gameInviteMark, gameServerAccessMark } from "./game-server-card";
 
 export async function announceGameServerAccess(input: {
     readonly sharer: { readonly id: string; readonly name: string };
@@ -28,18 +29,12 @@ export async function announceGameServerAccess(input: {
         // Only a game server has an address to hand over; any other app shared
         // the same way is told about in the usual places.
         if (!(await gameServerCardFacts(input.ownerId, input.installedAppId))) return;
-        const channelId = await openDirect({ id: input.sharer.id }, [input.targetId]);
-        await postNoticeBody(channelId, gameServerMark(input.installedAppId), input.sharer.id);
+        const actor = { id: input.sharer.id };
         const t = translatorFor(await getUserLocale(input.targetId), "chat");
-        await createNotification({
-            userId: input.targetId,
-            type: "games.access",
-            title: t("gameServerCard.notification", {
-                name: input.sharer.name,
-                server: input.serverName
-            }),
-            href: `/chat/c/${channelId}`
-        });
+        const label = t("gameServerCard.accessLabel", { server: input.serverName });
+        const body = gameServerAccessMark(input.installedAppId, label);
+        const channelId = await openDirect(actor, [input.targetId]);
+        await messages.send(actor, { channelId, body, replyToId: null }, [], null);
     } catch (caught) {
         console.error("games: could not tell somebody about a server they were let onto", caught);
     }
