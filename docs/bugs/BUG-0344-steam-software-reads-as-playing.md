@@ -1,6 +1,6 @@
 # BUG-0344: Software from the Steam library shows as "Playing", like a game
 
-- Area: Presence
+- Area: Activity
 - Status: Fixed, watching
 - Reported: 2026-12-08, by the owner
 - Where: `dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts`, `dashboard/apps/web/src/lib/presence-activity/game-art.ts`, `dashboard/apps/web/src/lib/presence-activity/service.ts`, `dashboard/apps/web/src/components/activity-card.tsx`, `dashboard/packages/core/src/schemas/activity.ts`
