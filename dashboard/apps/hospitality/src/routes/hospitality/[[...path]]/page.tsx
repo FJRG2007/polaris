@@ -46,24 +46,30 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
 
-/** Whether the user holds any of these; every check reads the request's one copy of their grants. */
-async function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Promise<boolean> {
-    const held = await Promise.all(keys.map((key) => host.session.sessionCan(user, own(key))));
-    return held.includes(true);
+/**
+ * Whether the user holds any of these. The coarse key leads each list, so a
+ * role stored before the split answers on it; every check reads the request's
+ * one copy of their grants.
+ */
+function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Promise<boolean> {
+    return Promise.all(keys.map((key) => host.session.sessionCan(user, own(key)))).then((held) => held.includes(true));
 }
 
 /**
  * Who may open the app, and whether as a manager. Any hospitality permission
  * opens it: `hospitality.use` and `hospitality.manage` grant every finer one,
- * so a role stored before the split opens exactly what it did. A manager is
- * whoever holds anything `hospitality.manage` grants.
+ * so a role stored before the split opens exactly what it did, and a role given
+ * only finer keys opens it too. A manager is whoever holds `hospitality.manage`
+ * or anything it grants. Chained, not awaited: the page waits once, on
+ * everything at once (BUG-0203).
  */
-async function access(): Promise<{ user: SessionUser; manager: boolean }> {
-    const user = await host.session.requireUser();
-    const [floor, manager] = await Promise.all([holdsAny(user, BY_USE), holdsAny(user, BY_MANAGE)]);
-    // Sends away whoever holds none, the way the coarse check always did.
-    if (!floor && !manager) await host.session.requirePermission(own("hospitality.use"));
-    return { user, manager };
+function access(): Promise<{ user: SessionUser; manager: boolean }> {
+    return host.session.requireUser().then((user) =>
+        Promise.all([holdsAny(user, ["hospitality.use", ...BY_USE]), holdsAny(user, ["hospitality.manage", ...BY_MANAGE])]).then(([floor, manager]) =>
+            // Sends away whoever holds none, the way the coarse check always did.
+            floor || manager ? { user, manager } : host.session.requirePermission(own("hospitality.use")).then(() => ({ user, manager }))
+        )
+    );
 }
 
 export const dynamic = "force-dynamic";
