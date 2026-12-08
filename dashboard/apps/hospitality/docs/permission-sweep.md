@@ -8,8 +8,10 @@ key reaches exactly what it reached before - no more, no less.
 ## Rule
 
 - A finer key is required only where its parent was required before.
-- `implies` only links keys that share a parent, so no grant crosses from
-  `use` to `manage`.
+- `implies` links keys that share a parent, or a `manage` key to a `use` key
+  (`menu.write` -> `menu.read`, `menu.availability`; `customers.manage` ->
+  `customers.write`). `manage` implies `use`, so no stored grant gains
+  anything, and nothing crosses from `use` to `manage`.
 - `dangerous` marks keys the pickers flag: refunds, cash.write, settings.write.
 
 ## Map
@@ -41,9 +43,6 @@ Opening the app (nav and `/hospitality`) accepts any key of either parent
 
 ## Known gaps
 
-- `menu.write` (manage) does not imply `menu.read` (use): the parents differ,
-  and implying across them would widen a manage-only grant. A custom role that
-  should edit the menu needs both.
 - The manager screens still decide "manager" as "holds any manage key".
 
 ## Stale comments
