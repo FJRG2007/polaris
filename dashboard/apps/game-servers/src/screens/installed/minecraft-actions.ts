@@ -483,6 +483,9 @@ export interface InventoryReading {
     /** Stacks the server named that could not be read whole. Shown rather than
      *  quietly missing from the grid. */
     readonly unreadable?: number;
+    /** True when this is the snapshot because the server was too busy to answer
+     *  in time, not because the player is away. */
+    readonly busy?: boolean;
 }
 
 /**

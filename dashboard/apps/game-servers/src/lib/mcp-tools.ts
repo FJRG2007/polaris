@@ -199,11 +199,14 @@ const inventoryTool = () =>
                 live: inventory.live,
                 takenAt: inventory.takenAt,
                 items,
-                unreadable: inventory.unreadable ?? 0
+                unreadable: inventory.unreadable ?? 0,
+                busy: inventory.busy === true
             };
             const heading = inventory.live
                 ? `${input.player} is carrying, live:`
-                : `${input.player} is not on; the last copy Polaris kept, taken ${inventory.takenAt}:`;
+                : inventory.busy
+                  ? `The server was too busy to answer just now; the last copy Polaris kept of ${input.player}, taken ${inventory.takenAt} (read again in a moment for a live one):`
+                  : `${input.player} is not on; the last copy Polaris kept, taken ${inventory.takenAt}:`;
             const lines =
                 items.length > 0
                     ? items.map(
