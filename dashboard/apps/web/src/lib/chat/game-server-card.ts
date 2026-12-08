@@ -3,8 +3,9 @@
  * server: its name and game, the address to paste, Join where the game takes a
  * link, and how to join for somebody who has never done it.
  *
- * Built like the activity card: a `system` message whose body is only the
- * server's mark, so nothing about the server is stored on the message. What the
+ * Sent as an ordinary message from whoever shared the server, whose body is a
+ * link to the server's mark, so nothing about the server is stored on the
+ * message (older cards are `system` rows holding the bare mark). What the
  * card says is read again for every reader, and only for one who may still
  * reach the server - an address is never handed to somebody who lost access.
  *
@@ -17,15 +18,24 @@ const MARK_PREFIX = "polaris-game-server:";
 
 const serverIdSchema = z.string().uuid();
 
-/** The body of the card's message. */
+/** The body of the card's message as a line Polaris wrote. Read for the
+ *  `system` rows posted before the card became a message from the sharer. */
 export function gameServerMark(installedAppId: string): string {
     return `${MARK_PREFIX}${installedAppId}`;
 }
 
-/** The server a message body is the card of, or null for any other body. */
+/** The access card sent as a message from whoever shared the server: escaped
+ *  words in brackets, then the server's mark as the link's target. */
+const ACCESS_BODY = /^\[(?:[^\\\]]|\\.)+\]\(polaris-game-server:([0-9a-fA-F-]{36})\)$/;
+
+/** The server a message body is the card of, or null for any other body. Reads
+ *  both the bare mark and the link a sharer's message carries. */
 export function gameServerIdIn(body: string): string | null {
-    if (!body.startsWith(MARK_PREFIX)) return null;
-    const id = serverIdSchema.safeParse(body.slice(MARK_PREFIX.length));
+    const raw = body.startsWith(MARK_PREFIX)
+        ? body.slice(MARK_PREFIX.length)
+        : (ACCESS_BODY.exec(body.trim())?.[1] ?? null);
+    if (raw === null) return null;
+    const id = serverIdSchema.safeParse(raw);
     return id.success ? id.data : null;
 }
 
@@ -81,6 +91,21 @@ export function gameInviteMark(installedAppId: string, player: string, label = p
     const invite = inviteSchema.parse({ installedAppId, player });
     const words = escapeLabel(label) || escapeLabel(invite.player);
     return `[${words}](${INVITE_SCHEME}${invite.installedAppId}/${encodeURIComponent(invite.player)})`;
+}
+
+/**
+ * The body of the message that tells somebody they were let onto a server. An
+ * ordinary message from the sharer, like the player invite, so it counts as
+ * unread and alerts the way any direct message does; screens that show it as
+ * text read the label.
+ *
+ * @param label - In the reader's language. Never empty: falls back to "Game server".
+ * @throws When the id is not a server id.
+ */
+export function gameServerAccessMark(installedAppId: string, label: string): string {
+    const id = serverIdSchema.parse(installedAppId);
+    const words = escapeLabel(label) || "Game server";
+    return `[${words}](${MARK_PREFIX}${id})`;
 }
 
 /** The server and player a message body invites to, or null for any other body. */

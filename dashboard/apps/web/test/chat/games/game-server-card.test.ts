@@ -110,3 +110,28 @@ describe("the invite's mark", () => {
         expect(card.gameInviteIn(`[x](https://example.test/${SERVER}/demo)`)).toBeNull();
     });
 });
+
+describe("the access card sent by whoever shared the server", () => {
+    it("round-trips the server id, and the older bare mark is still read", () => {
+        expect(card.gameServerIdIn(card.gameServerAccessMark(SERVER, "You can play on lbr now"))).toBe(SERVER);
+        expect(card.gameServerIdIn(card.gameServerMark(SERVER))).toBe(SERVER);
+    });
+
+    it("reads as its words wherever a message is shown as text", () => {
+        const body = card.gameServerAccessMark(SERVER, "You can play on [lbr] now");
+        expect(plainExcerpt(body, 400)).toBe("You can play on [lbr] now");
+        expect(plainExcerpt(body, 400)).not.toContain("polaris-game-server");
+        expect(card.gameServerIdIn(body)).toBe(SERVER);
+    });
+
+    it("never has empty words, and refuses an id that is not a server", () => {
+        expect(card.gameServerAccessMark(SERVER, "  ")).toBe(`[Game server](polaris-game-server:${SERVER})`);
+        expect(() => card.gameServerAccessMark("../admin", "x")).toThrow();
+    });
+
+    it("is not an invite, and an access link around other text is not a card", () => {
+        expect(card.gameInviteIn(card.gameServerAccessMark(SERVER, "x"))).toBeNull();
+        expect(card.gameServerIdIn(`text [x](polaris-game-server:${SERVER})`)).toBeNull();
+        expect(card.gameServerIdIn("[x](polaris-game-server:not-a-uuid-at-all-not-a-uuid-at-all)")).toBeNull();
+    });
+});

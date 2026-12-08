@@ -2746,7 +2746,7 @@
         "noAddress": "La dirección aún no está lista.",
         "howToJoin": "Cómo entrar",
         "open": "Abrir en Polaris",
-        "notification": "{name} te añadió a {server}",
+        "accessLabel": "Ya puedes jugar en {server}",
         "invite": {
             "joinAs": "Entra como {player}",
             "inviteFor": "Invitación para {player}",
