@@ -542,7 +542,29 @@
         "ipTitle": "Your public IP changed",
         "ipBody": "Your connection's public address went from {previous} to {current}. Anything outside that points at the old one stops reaching you until it is updated.",
         "unreachableTitle": "Polaris is not reachable from outside",
-        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings."
+        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings.",
+        "speed": {
+            "slow": {
+                "downTitle": "Downloads are slow",
+                "downBody": "The last speed tests measured {value} down, against a usual {normal}.",
+                "upTitle": "Uploads are slow",
+                "upBody": "The last speed tests measured {value} up, against a usual {normal}.",
+                "latencyTitle": "The connection responds slowly",
+                "latencyBody": "The last speed tests measured {value} of latency, against a usual {normal}.",
+                "bufferbloatTitle": "The connection lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, against a usual {normal}."
+            },
+            "back": {
+                "downTitle": "Downloads are back to normal",
+                "downBody": "The last speed test measured {value} down, close to the usual {normal}.",
+                "upTitle": "Uploads are back to normal",
+                "upBody": "The last speed test measured {value} up, close to the usual {normal}.",
+                "latencyTitle": "Latency is back to normal",
+                "latencyBody": "The last speed test measured {value} of latency, close to the usual {normal}.",
+                "bufferbloatTitle": "The connection no longer lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, close to the usual {normal}."
+            }
+        }
     },
     "backupAccess": {
         "onTitle": "{domain} is on backup access",

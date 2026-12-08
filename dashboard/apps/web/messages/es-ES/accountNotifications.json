@@ -470,6 +470,14 @@
             "label": "Polaris no se ve desde fuera",
             "description": "El nombre público ya no apunta a tu conexión."
         },
+        "networkSpeedSlow": {
+            "label": "La conexión va lenta",
+            "description": "Las pruebas de velocidad salen muy por debajo de lo habitual en la línea."
+        },
+        "networkSpeedBack": {
+            "label": "La velocidad se recupera",
+            "description": "Las pruebas de velocidad vuelven a lo habitual en la línea."
+        },
         "integrationAttention": {
             "label": "Una integración necesita atención",
             "description": "Un servicio en el que alguien intentó conectar una cuenta ha rechazado la autorización."

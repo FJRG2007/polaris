@@ -966,6 +966,24 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.speedSlow",
+        group: "network",
+        label: "The connection gets slow",
+        description: "Speed tests keep coming out well below what the line usually gives.",
+        level: "warning",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedBack",
+        group: "network",
+        label: "The connection's speed recovers",
+        description: "Speed tests are back to what the line usually gives.",
+        level: "success",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",
