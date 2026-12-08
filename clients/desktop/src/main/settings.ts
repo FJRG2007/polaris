@@ -100,6 +100,9 @@ const settingsSchema = z.object({
     // On unless somebody turned it off: the widget stays on screen while it is
     // locked. Off, it shows only while unlocked, as Discord's unpinned widgets.
     voiceWidgetPinned: z.boolean().catch(true),
+    // On unless somebody turned it off: a newer version installs itself, at
+    // launch before the window opens and later once nobody is using the app.
+    updateAutomatically: z.boolean().catch(true),
     // The overlay's lock key in the dashboard's spelling; empty (and any file
     // from before it) keeps Shift+` in a game and Ctrl+Shift+` always.
     overlayLockBinding: z.string().max(40).catch(""),
@@ -162,6 +165,7 @@ const EMPTY: Settings = {
     overlayQuickActions: true,
     overlayClickable: false,
     voiceWidgetPinned: true,
+    updateAutomatically: true,
     overlayLockBinding: "",
     overlayOffGames: [],
     textSize: null,
@@ -302,7 +306,7 @@ export function rememberHardwareAcceleration(on: boolean): void {
 }
 
 /** The switches kept as they are and read when they matter. */
-export const TOGGLES = ["minimizeToTray", "startMinimized", "voiceWidget", "voiceWidgetGameOnly", "launcher", "launcherClipboard", "launcherGameMode", "overlayQuickActions", "overlayClickable", "voiceWidgetPinned"] as const;
+export const TOGGLES = ["minimizeToTray", "startMinimized", "voiceWidget", "voiceWidgetGameOnly", "launcher", "launcherClipboard", "launcherGameMode", "overlayQuickActions", "overlayClickable", "voiceWidgetPinned", "updateAutomatically"] as const;
 
 export type Toggle = (typeof TOGGLES)[number];
 

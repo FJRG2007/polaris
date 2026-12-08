@@ -49,8 +49,17 @@ export function probe(target: RemoteDesktopTarget, timeoutMs = PROBE_TIMEOUT_MS)
     });
 }
 
+/** Relays carrying a session now: an update never restarts under one. */
+let relaysOpen = 0;
+
+export function remoteDesktopsOpen(): number {
+    return relaysOpen;
+}
+
 /** Bytes both ways until either side ends, pausing the computer while the page falls behind. */
 export function relay(ws: WebSocket, remote: net.Socket, leftover?: Buffer): void {
+    relaysOpen++;
+    let counted = true;
     if (leftover?.length) remote.write(leftover);
     (ws as unknown as { _socket?: net.Socket; })._socket?.setNoDelay(true);
     remote.setNoDelay(true);
@@ -70,6 +79,8 @@ export function relay(ws: WebSocket, remote: net.Socket, leftover?: Buffer): voi
     });
     ws.on("message", (data: RawData) => remote.write(toBuffer(data)));
     const end = () => {
+        if (counted) relaysOpen--;
+        counted = false;
         remote.destroy();
         if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close(1000);
     };
