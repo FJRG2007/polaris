@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: vi.fn(async () => ({ orgId: null })), orgAccess: vi.fn(async () => null) },
         session: {
             requireUser: vi.fn(async () => ({ id: "alice", isAdmin: false })),
             requirePermission: vi.fn(async () => ({ id: "alice", isAdmin: false })),
@@ -56,9 +57,12 @@ vi.mock("@polaris/app-host", () => ({
 vi.mock("@polaris/db", () => {
     const matches = (row: Row, where: Row = {}): boolean =>
         Object.entries(where).every(([key, value]) => {
+            if (key === "AND") return (value as Row[]).every((one) => matches(row, one));
+            // A relation filter on the saved login's computer, as Prisma reads it.
+            if (key === "computer") return matches(state.computers.get(row.computerId as string) ?? {}, value as Row);
             if (value && typeof value === "object" && "in" in (value as Row)) return ((value as { in: unknown[] }).in).includes(row[key]);
             if (value && typeof value === "object" && "notIn" in (value as Row)) return !((value as { notIn: unknown[] }).notIn).includes(row[key]);
-            return row[key] === value;
+            return (row[key] ?? null) === value;
         });
     const byPair = (where: { computerId_userId: { computerId: string; userId: string } }) =>
         state.logins.find((row) => row.computerId === where.computerId_userId.computerId && row.userId === where.computerId_userId.userId);
@@ -219,7 +223,7 @@ describe("connecting with a saved login", () => {
         expect(list.computers[0]).toMatchObject({ id: PC, storedSignIn: true });
         expect(JSON.stringify(list)).not.toContain("s3cret");
         state.managers.add("alice");
-        expect(JSON.stringify(await computers.computerSettings(PC))).not.toContain("s3cret");
+        expect(JSON.stringify(await computers.computerSettings(ALICE, PC))).not.toContain("s3cret");
     });
 });
 

@@ -33,6 +33,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: vi.fn(async () => ({ orgId: null })), orgAccess: vi.fn(async () => null) },
         session: {
             requireUser: vi.fn(async () => ({ id: "u1", isAdmin: false })),
             requirePermission: vi.fn(async () => ({ id: "u1", isAdmin: false })),

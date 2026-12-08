@@ -278,6 +278,8 @@
         "notRdp": "No es un archivo de Escritorio remoto.",
         "addressMissing": "El archivo no tiene dirección de equipo.",
         "notFound": "Este equipo ya no está disponible para ti.",
+        "notMember": "Ya no formas parte de esta organización. Abre otro espacio de trabajo.",
+        "forbidden": "No puedes añadir ni cambiar equipos en este espacio de trabajo.",
         "loadFailed": "No se pudieron cargar los equipos.",
         "checkInput": "Revisa los campos marcados.",
         "generic": "Algo salió mal. Inténtalo de nuevo.",
