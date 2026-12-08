@@ -248,12 +248,17 @@ export interface ActivityView {
     /** Still in the game but away from it - its tab hidden or the window in
      *  the background for a while - so the card says "Idle", not a clock. */
     readonly idle?: boolean;
+    /** For a game: `app` when it is software Steam lists as an Application or
+     *  a Tool (Wallpaper Engine, SteamVR), so it reads "Using", not "Playing".
+     *  Absent means a game. */
+    readonly kind?: "game" | "app";
 }
 
-/** The one line a crowded row has room for: "Playing Hollow Knight", "Listening
- *  to <track>". */
-export function activityShortLine(activity: Pick<ActivityView, "source" | "name">): string {
+/** The one line a crowded row has room for: "Playing Hollow Knight", "Using
+ *  Wallpaper Engine", "Listening to <track>". */
+export function activityShortLine(activity: Pick<ActivityView, "source" | "name" | "kind">): string {
     if (activity.source === "spotify") return `Listening to ${activity.name}`;
+    if (activity.kind === "app") return `Using ${activity.name}`;
     return `Playing ${activity.name}`;
 }
 

@@ -305,3 +305,59 @@ export const ART_SINCE = new Date("2026-12-02T23:00:00.000Z");
 export function artRoute(ref: string): string {
     return `/api/activity/game-art/${encodeURIComponent(ref)}?v=${ART_VERSION}`;
 }
+
+const ART_ROUTE_PREFIX = "/api/activity/game-art/";
+
+/** The store id an `artRoute` address names, or null for any other address. */
+export function refOfArtRoute(url: string | null | undefined): string | null {
+    if (!url?.startsWith(ART_ROUTE_PREFIX)) return null;
+    const encoded = url.slice(ART_ROUTE_PREFIX.length).split("?")[0];
+    try {
+        const ref = decodeURIComponent(encoded);
+        return isArtRef(ref) ? ref : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Whether a running Steam app is a game, or software that only lives in the library. */
+export type SteamAppKind = "game" | "app";
+
+/**
+ * Well-known Steam software, named here so it reads as "Using" even before
+ * Steam has been asked, or when it cannot be. Every one of these is listed as
+ * an Application or a Tool in its PICS info.
+ */
+export const STEAM_SOFTWARE: ReadonlySet<string> = new Set([
+    "steam:431960", // Wallpaper Engine
+    "steam:250820", // SteamVR
+    "steam:1905180", // OBS Studio
+    "steam:629520", // Soundpad
+    "steam:365670", // Blender
+    "steam:431730", // Aseprite
+    "steam:1096900" // RPG Maker MZ
+]);
+
+/** PICS types that are not something one plays. */
+const SOFTWARE_TYPES = new Set(["application", "tool"]);
+
+/**
+ * What a Steam app's PICS info says it is: `app` for an Application or a Tool
+ * (Wallpaper Engine, SteamVR, a dedicated server), `game` for anything else it
+ * names (Game, Demo, Mod), and null when the answer does not name a type - so
+ * the caller can ask again later instead of keeping a guess.
+ */
+export function steamAppKind(ref: string, body: unknown): SteamAppKind | null {
+    if (STEAM_SOFTWARE.has(ref)) return "app";
+    if (!body || typeof body !== "object" || core.gameStoreOf(ref) !== "steam") return null;
+    const info = body as { data?: Record<string, { common?: { type?: unknown } } | undefined> };
+    const type = info.data?.[idOf(ref)]?.common?.type;
+    if (typeof type !== "string" || !type.trim()) return null;
+    return SOFTWARE_TYPES.has(type.trim().toLowerCase()) ? "app" : "game";
+}
+
+/** What a reported activity is, from the kept classification: a game unless known to be software. */
+export function activityKindOf(ref: string | null, kept: string | null | undefined): SteamAppKind {
+    if (ref && STEAM_SOFTWARE.has(ref)) return "app";
+    return kept === "app" ? "app" : "game";
+}
