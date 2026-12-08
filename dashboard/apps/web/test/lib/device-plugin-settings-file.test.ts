@@ -31,6 +31,19 @@ describe("export", () => {
         expect(readSettingsFile(text, "hercules-stream100")).toMatchObject({ kind: "polaris", values: { knob2: "apps" } });
     });
 
+    it("carries the pages: their count, names and each later page's own values", () => {
+        const values = { ...defaults, "@pages": 3, "@name@2": "Stream", "knob1@2": "apps", "button1@3": "device:page.previous" };
+        const { file, text } = settingsFile(manifest, values);
+        expect(file.values).toMatchObject({ "@pages": 3, "@name@2": "Stream", "knob1@2": "apps", "button1@3": "device:page.previous" });
+        const read = readSettingsFile(text, "hercules-stream100");
+        expect(read.kind).toBe("polaris");
+        // Read back onto a single page, it asks for the two pages it is missing, named, then their values.
+        const { changes, pages } = settingsChanges(manifest.settings, defaults, read.kind === "polaris" ? read.values : {});
+        expect(pages).toEqual({ count: 3, names: { 2: "Stream" } });
+        expect(changesPatch(changes, "after")).toEqual({ "knob1@2": "apps", "button1@3": "device:page.previous" });
+        expect(changes.map((change) => change.page)).toEqual([2, 3]);
+    });
+
     it("leaves the largest pictures out until the file fits", () => {
         const big = (size: number) => `data:image/png;base64,${"A".repeat(size)}`;
         const pictures: PluginManifest = {
@@ -79,5 +92,15 @@ describe("what an import changes", () => {
         expect(unfit).toBe(2);
         expect(changesPatch(changes, "after")).toEqual({ knob2: "apps", button4: "device:page.next", programs: "2: Brave Browser" });
         expect(changesPatch(changes, "before")).toEqual({ knob2: current.knob2, button4: current.button4, programs: "" });
+    });
+
+    it("reads a later page's value against what that page shows now, and ignores a page past the last one", () => {
+        const current = { ...defaults, "@pages": 2, "knob1@2": "music" };
+        const { changes, unfit, pages } = settingsChanges(manifest.settings, current, { "@pages": 2, "knob1@2": "music", "knob2@2": "apps", "knob3@2": "nope", "knob1@11": "apps" });
+        expect(changes).toEqual([expect.objectContaining({ key: "knob2@2", page: 2, before: defaults.knob2, after: "apps" })]);
+        expect(unfit).toBe(1);
+        expect(pages?.count).toBe(2);
+        // The file says nothing of a page's own value it leaves out, so the page keeps what it has.
+        expect(changes.some((change) => change.key === "knob1@2")).toBe(false);
     });
 });

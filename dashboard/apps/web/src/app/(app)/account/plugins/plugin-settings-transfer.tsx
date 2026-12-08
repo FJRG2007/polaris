@@ -291,7 +291,7 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                                     </ul>
                                 </section>
                             ) : null}
-                            {usesDiscord(Object.fromEntries(preview.changes.map((change) => [change.setting.key, change.after]))) ? <p className={settingType.hint}>{say(t, "discordHint")}</p> : null}
+                            {usesDiscord(Object.fromEntries(preview.changes.map((change) => [change.key, change.after]))) ? <p className={settingType.hint}>{say(t, "discordHint")}</p> : null}
                         </div>
                     ) : null}
                     <DialogFooter>

@@ -98,7 +98,7 @@ describe("importing settings", () => {
         fireEvent.click(screen.getByText("plugins.transfer.apply"));
         expect(onChange).toHaveBeenCalledTimes(1);
         const applied = onChange.mock.calls[0]![0] as Record<string, unknown>;
-        expect(applied).toMatchObject({ knob2: "apps", programs: "2: Example Browser", button1: "device:discord.mute", page2Button1: "device:page.previous" });
+        expect(applied).toMatchObject({ knob2: "apps", programs: "2: Example Browser", button1: "device:discord.mute", "button1@2": "device:page.previous" });
         expect("streamSecret" in applied).toBe(false);
         fireEvent.click(screen.getByText("plugins.transfer.undo"));
         expect(onChange).toHaveBeenLastCalledWith({
@@ -107,7 +107,7 @@ describe("importing settings", () => {
             programs: values.programs,
             button1: values.button1,
             button4: values.button4,
-            page2Button1: values.page2Button1
+            "button1@2": null
         });
         expect(screen.queryByText("plugins.transfer.undo")).toBeNull();
     });

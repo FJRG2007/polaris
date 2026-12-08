@@ -25,7 +25,8 @@ import {
     type PluginManifest,
     type PluginPermission,
     type PluginsSnapshot,
-    type InstalledPlugin
+    type InstalledPlugin,
+    type PluginPageRequest
 } from "@polaris/core/device-plugins";
 
 export type PluginsBridge = NonNullable<PolarisDesktop["plugins"]>;
@@ -431,6 +432,27 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
 }
 
 const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
+
+const pageAnswerSchema = z.union([
+    z.object({ ok: z.literal(true), page: z.number().int().min(1), values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.null()])) }),
+    z.object({ ok: z.literal(false), error: z.string() })
+]);
+
+/** Why a page change did not happen; `update` is an app too old to keep pages. */
+export type PluginPageFailure = "update" | "not-found" | "full" | "last" | "name" | "failed";
+export type PluginPageAnswer = { readonly ok: true; readonly page: number; readonly values: PluginSettingValues } | { readonly ok: false; readonly error: PluginPageFailure };
+
+/** Adds, renames, moves, copies or deletes one of a plugin's pages through the desktop app. */
+export async function changePluginPages(bridge: Pick<PluginsBridge, "profile"> | null, id: string, request: PluginPageRequest): Promise<PluginPageAnswer> {
+    if (!bridge?.profile) return { ok: false, error: "update" };
+    const answer = pageAnswerSchema.safeParse(await bridge.profile(id, request).catch(() => null));
+    if (!answer.success) return { ok: false, error: "failed" };
+    if (answer.data.ok) return answer.data;
+    const { error } = answer.data;
+    // An app from before pages reads the request as a profile request it does not know.
+    if (error === "bad-request") return { ok: false, error: "update" };
+    return { ok: false, error: error === "not-found" || error === "full" || error === "last" || error === "name" ? error : "failed" };
+}
 
 /** What the plugin's import source's file `text` becomes, read by the app: null when it holds no device, undefined from an app older than it or with no answer. */
 export async function parseOfficialFile(bridge: PluginsBridge | null, id: string, text: string): Promise<OfficialLook["imported"] | undefined> {
