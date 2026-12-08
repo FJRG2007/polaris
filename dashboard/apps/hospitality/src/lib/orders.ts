@@ -551,6 +551,31 @@ export async function readService(venueId: string): Promise<ServiceView> {
 }
 
 /**
+ * The linked device opening a check, refused once it already holds as many
+ * open checks as its admin allowed (`maxOpenTables`). Only a real device row
+ * counts: a guest's QR order or a public booking acts as a device too, with
+ * no row and no limit.
+ * @returns The device id to store on the check, or null for anyone else.
+ */
+async function deviceUnderLimit(tx: Prisma.TransactionClient, venueId: string, actor: Actor): Promise<string | null> {
+    if (!actor.device) return null;
+    // enigma: casts until the generated client carries maxOpenTables/deviceId.
+    const device: { id: string; maxOpenTables: number | null } | null = await (tx.hospitalityDevice as any).findFirst({
+        where: { id: actor.id, venueId, revokedAt: null },
+        select: { id: true, maxOpenTables: true }
+    });
+    if (!device) return null;
+    if (device.maxOpenTables !== null) {
+        const open: number = await (tx.hospitalityOrder as any).count({
+            where: { venueId, deviceId: device.id, status: { in: [...LIVE] } }
+        });
+        if (open >= device.maxOpenTables)
+            throw new HospitalityRefusal("devices.limits.openTablesReached", { max: device.maxOpenTables });
+    }
+    return device.id;
+}
+
+/**
  * Opens an order, or answers the one already open at that table: two waiters
  * tapping the same free table at once end up on the same order, not two.
  */
@@ -632,6 +657,7 @@ function createOrder(
         });
         // An archived venue sells nothing more; its history stays where it is.
         if (venue?.archivedAt) throw new HospitalityRefusal("venues.archived");
+        const device = await deviceUnderLimit(tx, input.venueId, actor);
         // A takeaway gets the venue's next number of the day. A replay of an open already stored
         // takes no number; two replays racing may skip one, never share one.
         // A brand is one of this venue's delivery-only areas; a table's check takes its room's area.
@@ -659,6 +685,8 @@ function createOrder(
                     id: input.id,
                     venueId: input.venueId,
                     tableId: input.tableId,
+                    // Which linked device opened it, so its open-tables limit counts it.
+                    ...({ deviceId: device } as object),
                     areaId,
                     label:
                         input.label ||

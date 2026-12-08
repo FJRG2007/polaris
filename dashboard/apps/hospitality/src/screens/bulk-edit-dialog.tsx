@@ -2,8 +2,9 @@
 
 /**
  * One change to the products picked on the menu: move them to a category,
- * mark them sold out or back on at this venue, set their tax class, or set
- * their selling hours. The products it touches are listed before anything is
+ * mark them sold out or back on at this venue, send them to another printer
+ * or station, set their tax class, or set their selling hours. The menu shows
+ * the change at once and takes it back if the server refuses it. The products it touches are listed before anything is
  * written; applied, the toast offers Undo, which puts back only what nobody
  * edited since. Prices have their own dialog (catalog-dialogs BulkPriceDialog),
  * opened on the same pick.
@@ -12,8 +13,8 @@
 import { TOUCH } from "./touch";
 import { useState } from "react";
 import { Undo2 } from "lucide-react";
-import { Field } from "./menu-screen";
-import type { MenuView } from "../lib/catalog";
+import { Field, routeOptions } from "./menu-screen";
+import type { MenuView, ProductView } from "../lib/catalog";
 import { unwrap, useHospitalityT } from "./i18n";
 import { ScheduleField } from "./schedule-field";
 import type { Schedule } from "../model/availability";
@@ -21,7 +22,13 @@ import { TAX_CLASSES, type TaxClass } from "../model/tax-presets";
 import { bulkEditAction, undoBulkEditAction } from "../actions/catalog";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, cn, useToast } from "@polaris/ui";
 
-export type BulkEditMode = "move" | "soldOut" | "backOn" | "tax" | "hours";
+export type BulkEditMode = "move" | "soldOut" | "backOn" | "station" | "tax" | "hours";
+
+/** What the menu shows for the picked products until the server answers. */
+export type BulkPatch = Partial<Pick<ProductView, "categoryId" | "available" | "station" | "taxClass" | "schedule">>;
+
+/** The station choice "each follows its category" (no station of its own): never a route key. */
+const FOLLOW = "follow";
 
 /** The tax-class choice "each keeps its own rate" (no class): never a class name. */
 const OWN_RATE = "own";
@@ -32,6 +39,8 @@ export function BulkEditDialog(props: {
     picked: ReadonlySet<string>;
     onClose: () => void;
     onSaved: () => void;
+    /** Shows the change on the menu before the server answers; returns what takes it back. */
+    onOptimistic?: (ids: readonly string[], patch: BulkPatch) => () => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -40,6 +49,7 @@ export function BulkEditDialog(props: {
     const [categoryId, setCategoryId] = useState("");
     const [taxClass, setTaxClass] = useState<string>(OWN_RATE);
     const [schedule, setSchedule] = useState<Schedule | null>(null);
+    const [station, setStation] = useState<string>(FOLLOW);
     const [pending, setPending] = useState(false);
     const ready = !pending && products.length > 0 && (props.mode !== "move" || categoryId !== "");
 
@@ -51,10 +61,28 @@ export function BulkEditDialog(props: {
             case "soldOut":
             case "backOn":
                 return { ids, available: props.mode === "backOn", venueId: props.menu.venueId };
+            case "station":
+                return { ids, station: station === FOLLOW ? null : station };
             case "tax":
                 return { ids, taxClass: taxClass === OWN_RATE ? null : (taxClass as TaxClass) };
             case "hours":
                 return { ids, schedule };
+        }
+    };
+
+    const patch = (): BulkPatch => {
+        switch (props.mode) {
+            case "move":
+                return { categoryId };
+            case "soldOut":
+            case "backOn":
+                return { available: props.mode === "backOn" };
+            case "station":
+                return { station: station === FOLLOW ? null : station };
+            case "tax":
+                return { taxClass: taxClass === OWN_RATE ? null : (taxClass as TaxClass) };
+            case "hours":
+                return { schedule };
         }
     };
 
@@ -67,10 +95,12 @@ export function BulkEditDialog(props: {
     const apply = () => {
         if (!ready) return;
         setPending(true);
-        unwrap(() => bulkEditAction(body()), t("errors.saveFailed"))
+        const request = body();
+        const rollback = props.onOptimistic?.(request.ids, patch()) ?? (() => {});
+        props.onClose();
+        unwrap(() => bulkEditAction(request), t("errors.saveFailed"))
             .then((answer) => {
                 props.onSaved();
-                props.onClose();
                 toast.show({
                     title: t("bulkEdit.applied", { count: answer.changed }),
                     life: 15_000,
@@ -87,8 +117,10 @@ export function BulkEditDialog(props: {
                     ]
                 });
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
-            .finally(() => setPending(false));
+            .catch((caught: Error) => {
+                rollback();
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
     };
 
     return (
@@ -105,6 +137,15 @@ export function BulkEditDialog(props: {
                                 onValueChange={setCategoryId}
                                 placeholder={t("bulkEdit.category")}
                                 options={props.menu.categories.map((c) => ({ value: c.id, label: c.name }))}
+                            />
+                        </Field>
+                    ) : null}
+                    {props.mode === "station" ? (
+                        <Field label={t("bulkEdit.station")}>
+                            <Select
+                                value={station}
+                                onValueChange={setStation}
+                                options={[{ value: FOLLOW, label: t("bulkEdit.followCategory") }, ...routeOptions(t, props.menu.stations ?? [], null)]}
                             />
                         </Field>
                     ) : null}

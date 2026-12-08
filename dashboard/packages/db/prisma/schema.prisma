@@ -20963,6 +20963,8 @@ model HospitalityOrder {
     waiterName String    @default("")
     // The staff profile tapped on a shared device, when there was one.
     staffId    String?   @db.Uuid
+    // The linked device that opened it (its per-device limits count it); null: a person or an older row.
+    deviceId   String?   @db.Uuid
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
@@ -21029,6 +21031,7 @@ model HospitalityOrder {
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
     @@index([customerId, status])
+    @@index([venueId, deviceId, status])
 }
 
 model HospitalityOrderLine {
@@ -21531,6 +21534,10 @@ model HospitalityDevice {
     // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
     staffId     String?   @db.Uuid
     staffSince  DateTime?
+    // Admin limits for this device; null: no limit. Open tables it may hold at
+    // once, and the largest discount it may give, in basis points of the order.
+    maxOpenTables Int?
+    maxDiscountBp Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 

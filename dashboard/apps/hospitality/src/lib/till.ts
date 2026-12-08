@@ -296,6 +296,23 @@ export async function markLines(
 }
 
 /**
+ * A linked device's own discount ceiling (`maxDiscountBp`, set by its admin),
+ * checked before any approval: no approver lifts it, since it limits what this
+ * device may enter at all. Only a real device row has one.
+ */
+async function withinDeviceDiscount(venueId: string, actor: Actor, share: number): Promise<void> {
+    if (!actor.device) return;
+    // enigma: cast until the generated client carries maxDiscountBp.
+    const device: { maxDiscountBp: number | null } | null = await (prisma.hospitalityDevice as any).findFirst({
+        where: { id: actor.id, venueId, revokedAt: null },
+        select: { maxDiscountBp: true }
+    });
+    const max = device?.maxDiscountBp ?? null;
+    if (max !== null && share > max)
+        throw new HospitalityRefusal("devices.limits.discountOver", { max: String(max / 100) });
+}
+
+/**
  * A discount on the whole order or on one line; `discount: null` removes it.
  * Above what the waiters may give alone, someone whose role covers it approves
  * (model/discount-limits); who did is on the record.
@@ -354,11 +371,9 @@ export async function setDiscount(
             where: { id: order.venueId },
             select: { discountLimits: true }
         });
-        approvedBy = await approve(
-            order.venueId,
-            discountShare(value, base),
-            readLimits(venue?.discountLimits)
-        );
+        const share = discountShare(value, base);
+        await withinDeviceDiscount(order.venueId, actor, share);
+        approvedBy = await approve(order.venueId, share, readLimits(venue?.discountLimits));
     }
     const discount = value ? ({ ...value } as Prisma.InputJsonValue) : Prisma.DbNull;
     await prisma.$transaction(async (tx) => {

@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Printer, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -71,7 +71,7 @@ import { chosenVenue } from "./venue-choice";
 import { PricingDialog } from "./pricing-panel";
 import { ScheduleField, scheduleText } from "./schedule-field";
 import { CategoryIcon } from "./category-icon";
-import { BulkEditDialog, type BulkEditMode } from "./bulk-edit-dialog";
+import { BulkEditDialog, type BulkEditMode, type BulkPatch } from "./bulk-edit-dialog";
 import { DuplicatesDialog, MenuTransferDialog, VenueCopyDialog, useDuplicateGroups } from "./catalog-tools";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
@@ -151,6 +151,23 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             if (!next.delete(id)) next.add(id);
             return next;
         });
+    /** Picks every listed product of a section, or lets them all go when every one is already picked. */
+    const toggleSection = (ids: readonly string[]) =>
+        setPicked((set) => {
+            const next = new Set(set ?? []);
+            const all = ids.every((id) => next.has(id));
+            for (const id of ids) if (all) next.delete(id); else next.add(id);
+            return next;
+        });
+    /** Shows a bulk change on the menu at once; the returned function puts the products back as they were. */
+    const applyOptimistic = (ids: readonly string[], patch: BulkPatch) => {
+        const touched = new Set(ids);
+        const old = new Map((menu?.products ?? []).filter((p) => touched.has(p.id)).map((p) => [p.id, p]));
+        setMenu((m) => m && { ...m, products: m.products.map((p) => (touched.has(p.id) ? { ...p, ...patch } : p)) });
+        return () => {
+            setMenu((m) => m && { ...m, products: m.products.map((p) => old.get(p.id) ?? p) });
+        };
+    };
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"))
@@ -400,6 +417,20 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <CategoryIcon name={categoryOf.get(section.id)?.icon} className="size-3.5" />
                                             </span>
                                             <span className="truncate" title={section.name}>{section.name}</span>
+                                            {picked && section.products.length > 0 ? (
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className={cn("ms-auto shrink-0", TOUCH)}
+                                                    aria-pressed={section.products.every((p) => picked.has(p.id))}
+                                                    onClick={() => toggleSection(section.products.map((p) => p.id))}
+                                                >
+                                                    {section.products.every((p) => picked.has(p.id)) ? <SquareCheck aria-hidden /> : <Square aria-hidden />}
+                                                    <span className="truncate">
+                                                        {section.products.every((p) => picked.has(p.id)) ? t("bulkEdit.unpickCategory") : t("bulkEdit.pickCategory")}
+                                                    </span>
+                                                </Button>
+                                            ) : null}
                                         </h2>
                                     ) : null}
                                     {categoryOf.get(section.id)?.schedule ? (
@@ -492,6 +523,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("move")}><FolderInput aria-hidden /> {t("bulkEdit.move")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("soldOut")}><Ban aria-hidden /> {t("bulkEdit.soldOut")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("backOn")}><Check aria-hidden /> {t("bulkEdit.backOn")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("station")}><Printer aria-hidden /> {t("bulkEdit.station")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("tax")}><Landmark aria-hidden /> {t("bulkEdit.tax")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("hours")}><Clock aria-hidden /> {t("bulkEdit.hours")}</Button>
                         </>
@@ -502,7 +534,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             {bulk === "prices" && picked && menu ? (
                 <BulkPriceDialog menu={menu} money={money} productIds={picked} onClose={() => setBulk(null)} onSaved={load} />
             ) : bulk && bulk !== "prices" && picked && menu ? (
-                <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} />
+                <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} onOptimistic={applyOptimistic} />
             ) : null}
             {tool === "duplicates" && menu ? <DuplicatesDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
             {tool === "copy" && menu ? <VenueCopyDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
@@ -934,7 +966,7 @@ const FOLLOW = "follow";
  * of the venue's own stations by name ("Pizza oven"). A route only the menu
  * uses (typed in an import) stays listed while it is chosen.
  */
-function routeOptions(t: ReturnType<typeof useHospitalityT>, stations: readonly StationChoice[], current: string | null) {
+export function routeOptions(t: ReturnType<typeof useHospitalityT>, stations: readonly StationChoice[], current: string | null) {
     const own = stations.filter((s) => s.kind === "other");
     const options = [
         { value: "kitchen", label: t("stations.kitchen") },
