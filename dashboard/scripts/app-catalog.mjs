@@ -104,6 +104,9 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         mcpPrompts: about.mcpPrompts ?? [],
         launcherCommands: about.launcherCommands ?? [],
         ...(about.provides ? { provides: about.provides } : {}),
+        // What the app reads from or answers for another app (app-feeds.ts);
+        // left out, the dashboard registers no feed for it.
+        ...(about.feeds ? { feeds: about.feeds } : {}),
         ...(about.settingsAt ? { settingsAt: about.settingsAt } : {}),
         // Shell metadata (BUG-0228): how the dashboard draws the app, read from here
         // rather than written into the dashboard for each app.
