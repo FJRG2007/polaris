@@ -14,9 +14,10 @@
 //!
 //! Only names under the private prefix are ever created, and the only other thing
 //! done to one is attaching Polaris's own containers to it - the dashboard (found
-//! by the `polaris.role=edge` label the stack gives it) and the edge and guard of
-//! the same compose project - so the data browser can still open a database that
-//! has left the shared network, and the edge can still dial a service by name.
+//! by the `polaris.role=edge` label the stack gives it) and the edge, the guard
+//! and the remote desktop gateway of the same compose project - so the data
+//! browser can still open a database that has left the shared network, and the
+//! edge and the gateway can still dial a service by name.
 //! Nothing an app sends can name any other container or any other network.
 //!
 //! Three more kinds carry a service's private names (`<name>.polaris.internal`
@@ -282,8 +283,49 @@ fn create(name: &str, swarm: bool) -> Result<(), String> {
 
 /// The services of Polaris's own stack that have to reach what is on a private
 /// network: the dashboard (its data browser opens databases by name), the edge
-/// that routes to services with no published port, and the guard in front of it.
-const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard"];
+/// that routes to services with no published port, the guard in front of it, and
+/// the remote desktop gateway, which dials a desktop by the same names the
+/// dashboard would.
+const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard", GATEWAY_SERVICE];
+
+/// The compose service of the remote desktop gateway. It carries the
+/// `polaris.role=edge` label too - the edge only routes containers that do - so it
+/// is the one edge-labeled container that is never the dashboard.
+const GATEWAY_SERVICE: &str = "desktop-gateway";
+
+/// The edge-labeled containers, the dashboard first.
+///
+/// Since the gateway carries the same label, `ps` can list it before the
+/// dashboard, and whichever comes first is the one a sealed network is joined by
+/// and the one whose compose project names the rest of the stack. So each id is
+/// paired with its compose service and the gateway is moved behind everything
+/// else, keeping the order otherwise; an id whose service could not be read stays
+/// where it was, since an install predating the gateway labels only its dashboard.
+fn dashboard_first(edge: Vec<(String, String)>) -> Vec<String> {
+    let (gateways, others): (Vec<_>, Vec<_>) = edge
+        .into_iter()
+        .partition(|(_, service)| service == GATEWAY_SERVICE);
+    others
+        .into_iter()
+        .chain(gateways)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// The compose service a container belongs to, or empty when it has none.
+fn compose_service(id: &str) -> String {
+    let (ok, service) = docker(&[
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{index .Config.Labels \"com.docker.compose.service\"}}".to_string(),
+        id.to_string(),
+    ]);
+    if ok {
+        service.trim().to_string()
+    } else {
+        String::new()
+    }
+}
 
 /// Container ids as `docker ps -q` prints them, and nothing else.
 fn ids_of(printed: &str) -> Vec<String> {
@@ -317,7 +359,20 @@ fn stack_container_ids() -> Vec<String> {
     if !ok {
         return Vec::new();
     }
-    let mut ids = ids_of(&printed);
+    let edge = ids_of(&printed);
+    // One edge-labeled container is the common case and needs no reading.
+    let mut ids = if edge.len() > 1 {
+        let labeled = edge
+            .into_iter()
+            .map(|id| {
+                let service = compose_service(&id);
+                (id, service)
+            })
+            .collect();
+        dashboard_first(labeled)
+    } else {
+        edge
+    };
     let Some(dashboard) = ids.first().cloned() else {
         return ids;
     };
@@ -352,8 +407,9 @@ fn stack_container_ids() -> Vec<String> {
 }
 
 /// The dashboard alone, out of the stack's containers: `stack_container_ids` puts
-/// it first (the container labeled `polaris.role=edge`), before the edge and the
-/// guard. The only one a sealed network is ever joined by.
+/// it first (the edge-labeled container that is not the desktop gateway), before
+/// the edge, the guard and the gateway. The only one a sealed network is ever
+/// joined by.
 fn dashboard_only(stack: &[String]) -> Vec<String> {
     stack.first().cloned().into_iter().collect()
 }
@@ -577,6 +633,20 @@ mod tests {
         ];
         assert_eq!(dashboard_only(&stack), vec!["dashboard".to_string()]);
         assert!(dashboard_only(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_desktop_gateway_is_never_taken_for_the_dashboard() {
+        let pair = |id: &str, service: &str| (id.to_string(), service.to_string());
+        // Listed first, the gateway would be the one a sealed network is joined by.
+        let ordered = dashboard_first(vec![pair("gw", "desktop-gateway"), pair("dash", "web")]);
+        assert_eq!(ordered, vec!["dash".to_string(), "gw".to_string()]);
+        assert_eq!(dashboard_only(&ordered), vec!["dash".to_string()]);
+        // An unreadable service keeps its place, and so does an order already right.
+        let ordered = dashboard_first(vec![pair("dash", ""), pair("gw", "desktop-gateway")]);
+        assert_eq!(ordered, vec!["dash".to_string(), "gw".to_string()]);
+        assert!(dashboard_first(Vec::new()).is_empty());
+        assert!(STACK_SERVICES.contains(&GATEWAY_SERVICE));
     }
 
     #[test]
