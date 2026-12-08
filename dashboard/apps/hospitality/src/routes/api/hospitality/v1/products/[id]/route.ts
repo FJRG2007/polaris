@@ -37,7 +37,7 @@ export const PATCH = apiRoute({ scope: "hospitality.use", weight: "write" }, asy
     if (input.price !== undefined || (input.available !== undefined && input.venueId === null)) need(call.caller, "hospitality.manage");
     const product = await prisma.hospitalityProduct.findUnique({ where: { id: id.data }, select: { id: true, price: true } });
     if (!product) notFound();
-    if (input.venueId && !(await venueExists(input.venueId))) notFound();
+    if (input.venueId && !(await venueExists(input.venueId, call.caller.userId))) notFound();
     // The price first: it is the half that can be refused, and nothing is changed then.
     if (input.price !== undefined) {
         const seen = input.expectedPrice ?? product.price;

@@ -26,6 +26,7 @@ import { HospitalityRefusal } from "./outcome";
 import { checkStaffPin } from "./staff";
 import { publishHospitalityChange } from "./live";
 import { audit, ownVenue, type Actor } from "./audit";
+import { openVenueShelf, venueShelfWhere } from "./shelf";
 import { venueZone } from "../model/availability";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import {
@@ -76,8 +77,10 @@ const VENUE_SELECT = { id: true, name: true, businessName: true, taxId: true, co
 /** The venue whoever is acting may clock at: a device's own, or the one asked for (else the first). */
 export async function clockVenue(actor: Actor, venueId: string | null, readerZone?: string | null): Promise<ClockVenue | null> {
     const wanted = actor.device ? (actor.venueId ?? null) : venueId;
-    const own = wanted ? await prisma.hospitalityVenue.findUnique({ where: { id: wanted }, select: VENUE_SELECT }) : null;
-    const row = own ?? (actor.device ? null : await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null }, select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    // A person clocks only at a venue of the open workspace; a device's shelf is its own venue.
+    const shelf = venueShelfWhere(await openVenueShelf(actor));
+    const own = wanted ? await prisma.hospitalityVenue.findFirst({ where: { id: wanted, ...shelf }, select: VENUE_SELECT }) : null;
+    const row = own ?? (actor.device ? null : await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null, ...shelf }, select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
     if (!row) return null;
     ownVenue(actor, row.id);
     return {

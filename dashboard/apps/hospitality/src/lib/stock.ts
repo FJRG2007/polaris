@@ -34,6 +34,7 @@ import { publishHospitalityChange } from "./live";
 import { tellStockLow } from "./manager-alerts";
 import * as events from "./events";
 import { audit, type Actor } from "./audit";
+import { openVenueShelf, venueOnShelf, venueShelfWhere } from "./shelf";
 import { modifierGroupSchema } from "../model/schemas";
 import { compatible, costOf, fromBase, readUnit, roundQuantity, type StockUnit } from "../model/stock-units";
 import {
@@ -71,8 +72,8 @@ export async function stockVenue(venueId: string | null, shelf: Prisma.Hospitali
     return row ? { id: row.id, name: row.name, currency: row.currency, pricesIncludeTax: row.pricesIncludeTax, autoSoldOut: row.stockAutoSoldOut } : null;
 }
 
-async function venueOrRefuse(venueId: string | null): Promise<StockVenue> {
-    const venue = await stockVenue(venueId);
+async function venueOrRefuse(venueId: string | null, actor: Actor): Promise<StockVenue> {
+    const venue = await stockVenue(venueId, venueShelfWhere(await openVenueShelf(actor)));
     if (!venue) throw new HospitalityRefusal("stock.noVenue");
     return venue;
 }
@@ -290,6 +291,7 @@ async function applyHolds(venueId: string, hold: readonly string[], lift: readon
 
 /** The venue's sold-out-by-stock switch. Turning it off puts back what it sold out; on, it checks every recipe now. */
 export async function setAutoSoldOut(venueId: string, on: boolean, actor: Actor): Promise<void> {
+    await venueOnShelf(actor, venueId);
     await prisma.hospitalityVenue.update({ where: { id: venueId }, data: { stockAutoSoldOut: on } });
     await audit(prisma, actor, { venueId, kind: "stock.autoSoldOut", payload: { on } });
     if (!on) {
@@ -352,8 +354,8 @@ async function lowItemIds(venueId: string): Promise<string[]> {
 }
 
 /** Items of the stock with their level at one venue: searched on the server, at most `take`. */
-export async function readItems(query: ItemQuery): Promise<StockItemsView | null> {
-    const venue = await stockVenue(query.venueId);
+export async function readItems(query: ItemQuery, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<StockItemsView | null> {
+    const venue = await stockVenue(query.venueId, shelf);
     if (!venue) return null;
     const lowIds = await lowItemIds(venue.id);
     const where: Prisma.HospitalityStockItemWhereInput = {
@@ -497,7 +499,7 @@ export async function searchProducts(q: string, take: number): Promise<Array<{ i
  * changes nothing the second time but the quantities, which it sets again.
  */
 export async function importItems(venueId: string, rows: readonly StockImportRow[], actor: Actor): Promise<{ added: number; updated: number }> {
-    const venue = await venueOrRefuse(venueId);
+    const venue = await venueOrRefuse(venueId, actor);
     const existing = await prisma.hospitalityStockItem.findMany({ where: { archivedAt: null }, select: { id: true, name: true, unit: true }, take: 20_000 });
     const key = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
     const byName = new Map(existing.map((e) => [key(e.name), e]));
@@ -540,7 +542,7 @@ export async function importItems(venueId: string, rows: readonly StockImportRow
 
 /** Waste, an adjustment or a purchase received outside an order. A retry with the same id records once. */
 export async function recordMovement(input: MovementInput, actor: Actor): Promise<void> {
-    await venueOrRefuse(input.venueId);
+    await venueOrRefuse(input.venueId, actor);
     const effect = await prisma.$transaction(async (tx) => {
         await lockStock(tx, input.venueId);
         if (await tx.hospitalityStockMovement.findUnique({ where: { id: input.id }, select: { id: true } })) return null;
@@ -576,8 +578,8 @@ export interface MovementView {
 }
 
 /** The ledger, newest first, a page at a time. */
-export async function readMovements(query: MovementQuery): Promise<{ venue: StockVenue; movements: MovementView[]; more: boolean } | null> {
-    const venue = await stockVenue(query.venueId);
+export async function readMovements(query: MovementQuery, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; movements: MovementView[]; more: boolean } | null> {
+    const venue = await stockVenue(query.venueId, shelf);
     if (!venue) return null;
     const rows = await prisma.hospitalityStockMovement.findMany({
         where: {
@@ -629,10 +631,10 @@ export interface RecipeView {
     readonly margin: number | null;
 }
 
-export async function readRecipe(productId: string, venueId: string | null): Promise<RecipeView> {
+export async function readRecipe(productId: string, venueId: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<RecipeView> {
     const [product, venue] = await Promise.all([
         prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true } }),
-        stockVenue(venueId)
+        stockVenue(venueId, shelf)
     ]);
     if (!product) throw new HospitalityRefusal("orders.gone");
     const [recipes, resaleItem, override] = await Promise.all([
@@ -698,8 +700,8 @@ export interface RecipeCostRow {
 }
 
 /** Every product's cost and margin at one venue's prices, searched on the server, at most `take`. */
-export async function recipeOverview(venueId: string | null, q: string, take: number): Promise<{ venue: StockVenue; rows: RecipeCostRow[]; more: boolean } | null> {
-    const venue = await stockVenue(venueId);
+export async function recipeOverview(venueId: string | null, q: string, take: number, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; rows: RecipeCostRow[]; more: boolean } | null> {
+    const venue = await stockVenue(venueId, shelf);
     if (!venue) return null;
     const products = await prisma.hospitalityProduct.findMany({
         where: q ? { name: { contains: q, mode: "insensitive" } } : {},
@@ -755,8 +757,8 @@ export interface CountSummary {
     readonly value: number;
 }
 
-export async function readCounts(venueId: string | null): Promise<{ venue: StockVenue; counts: CountSummary[]; categories: string[] } | null> {
-    const venue = await stockVenue(venueId);
+export async function readCounts(venueId: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; counts: CountSummary[]; categories: string[] } | null> {
+    const venue = await stockVenue(venueId, shelf);
     if (!venue) return null;
     const [counts, categories] = await Promise.all([
         prisma.hospitalityStockCount.findMany({ where: { venueId: venue.id }, orderBy: { createdAt: "desc" }, take: 30 }),
@@ -788,7 +790,7 @@ export async function readCounts(venueId: string | null): Promise<{ venue: Stock
 
 /** Opens a count sheet with every item of the category (or all); the same id again is the same sheet. */
 export async function startCount(input: { id: string; venueId: string; category: string }, actor: Actor): Promise<string> {
-    await venueOrRefuse(input.venueId);
+    await venueOrRefuse(input.venueId, actor);
     const existing = await prisma.hospitalityStockCount.findUnique({ where: { id: input.id }, select: { venueId: true } });
     if (existing) {
         if (existing.venueId !== input.venueId) throw new HospitalityRefusal("orders.gone");
