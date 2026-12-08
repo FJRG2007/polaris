@@ -3176,7 +3176,7 @@
                 "empty": "Aún no hay programas. Abre uno y aparecerá aquí.",
                 "unknown": "La app aún no informa de los programas abiertos. Añade uno por nombre.",
                 "full": "La lista está llena. Quita un programa antes.",
-                "typed": "Añadir programa por nombre",
+                "typed": "Añadir por nombre",
                 "sources": "Solo se listan los programas abiertos y los guardados."
             }
         },
