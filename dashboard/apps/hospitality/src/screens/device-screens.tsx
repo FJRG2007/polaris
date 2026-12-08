@@ -32,6 +32,8 @@ import { Button, Card, CardBody, CardHeader, Skeleton, ToastProvider } from "@po
 import { approveLink, displayUserCode } from "../model/device-link";
 import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
+import { DeviceRolePanel } from "./device-role-panel";
+import type { StaffMode } from "../model/staff-mode";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
 import { useDevicePageKept } from "./device-offline";
@@ -173,7 +175,7 @@ function readWork(works: readonly Work[]): Work {
 }
 
 /** A linked device: the first screen of its role at once, and a switch between that role's screens only. */
-export function DeviceWork(props: { name: string; role: DeviceRole }) {
+export function DeviceWork(props: { name: string; role: DeviceRole; staffMode: StaffMode; customerScreen: boolean }) {
     const t = useHospitalityT();
     const works = worksOf(props.role);
     const [work, setWork] = useState<Work>(works[0]!);
@@ -218,7 +220,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         {props.name} · {t(`devices.roles.${props.role}`)}
                     </span>
                 </nav>
-                <ViewMenu hint={t(`hint.${work}`)} device />
+                <ViewMenu hint={t(`hint.${work}`)} device extra={<DeviceRolePanel role={props.role} staffMode={props.staffMode} customerScreen={props.customerScreen} />} />
                 </div>
                 <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />
