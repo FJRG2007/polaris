@@ -15,7 +15,7 @@ import { audit, type Actor } from "./audit";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import type { ManagerInput, StaffEditInput, StaffInput } from "../model/order-schemas";
-import { asksPin, asksWho, readStaffMode, type StaffMode, type TakeOverInput } from "../model/staff-mode";
+import { DEFAULT_STAFF_IDLE_SECONDS, asksPin, asksWho, readIdleSeconds, readStaffMode, type StaffGateInput, type StaffMode, type TakeOverInput } from "../model/staff-mode";
 
 export interface ManagerView {
     readonly id: string;
@@ -161,14 +161,47 @@ export interface OnDutyView {
     readonly mode: StaffMode;
     readonly staff: ServerView[];
     readonly current: string | null;
+    /** Seconds untouched before a tap or pin device gives its person up; 0 never. */
+    readonly idleSeconds: number;
+    /** Whether a tap or pin device asks who is next after each send. */
+    readonly askAfterSend: boolean;
+}
+
+/** When a shared device gives its person up, as the venue set it, read total. */
+export interface StaffGateView {
+    readonly idleSeconds: number;
+    readonly askAfterSend: boolean;
+}
+
+export const DEFAULT_STAFF_GATE: StaffGateView = { idleSeconds: DEFAULT_STAFF_IDLE_SECONDS, askAfterSend: false };
+
+function gateOf(venue: { staffIdleSeconds: number | null; staffAskAfterSend: boolean } | null): StaffGateView {
+    return venue ? { idleSeconds: readIdleSeconds(venue.staffIdleSeconds), askAfterSend: venue.staffAskAfterSend === true } : DEFAULT_STAFF_GATE;
+}
+
+export async function readStaffGate(venueId: string): Promise<StaffGateView> {
+    return gateOf(await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { staffIdleSeconds: true, staffAskAfterSend: true } }));
 }
 
 export async function readOnDuty(actor: Actor): Promise<OnDutyView> {
-    if (!actor.device || !actor.venueId) return { mode: "none", staff: [], current: null };
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: actor.venueId }, select: { staffMode: true } });
+    if (!actor.device || !actor.venueId) return { mode: "none", staff: [], current: null, ...DEFAULT_STAFF_GATE };
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: actor.venueId }, select: { staffMode: true, staffIdleSeconds: true, staffAskAfterSend: true } });
     const mode = readStaffMode(venue?.staffMode);
-    if (!asksWho(mode)) return { mode, staff: [], current: null };
-    return { mode, staff: await readServers(actor.venueId), current: actor.staffId ?? null };
+    const gate = gateOf(venue);
+    if (!asksWho(mode)) return { mode, staff: [], current: null, ...gate };
+    return { mode, staff: await readServers(actor.venueId), current: actor.staffId ?? null, ...gate };
+}
+
+/** A manager's choice of when a shared device gives its person up, kept in the trail. */
+export async function saveStaffGate(input: StaffGateInput, actor: Actor): Promise<StaffGateView> {
+    const before = await readStaffGate(input.venueId);
+    const after: StaffGateView = { idleSeconds: input.idleSeconds, askAfterSend: input.askAfterSend };
+    if (before.idleSeconds === after.idleSeconds && before.askAfterSend === after.askAfterSend) return before;
+    await prisma.$transaction(async (tx) => {
+        await tx.hospitalityVenue.update({ where: { id: input.venueId }, data: { staffIdleSeconds: after.idleSeconds, staffAskAfterSend: after.askAfterSend } });
+        await audit(tx, actor, { venueId: input.venueId, kind: "staff.gate", payload: { before: { ...before }, after: { ...after } } });
+    });
+    return after;
 }
 
 /**

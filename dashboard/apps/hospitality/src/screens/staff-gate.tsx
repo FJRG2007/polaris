@@ -5,17 +5,21 @@
  * "none" (the default) it renders the service and nothing else. Otherwise the
  * service waits for a name: one tap on a big tile, and the PIN when the mode
  * asks for it. A slim bar then shows who is on the device, with Switch (and
- * Sign out in a shift). In tap and pin modes the device asks again after each
- * round reaches the kitchen.
+ * Sign out in a shift). In tap and pin modes the device stays with its person
+ * until it sits untouched for the venue's idle timeout (2 minutes unless set)
+ * or someone taps Switch; asking again after each send is the venue's opt-in.
  *
  * Fails open: a device that cannot read the list (offline, an older server)
- * keeps serving under its own name rather than stopping service.
+ * keeps serving under its own name rather than stopping service, and says so
+ * in a banner so nobody wonders why orders carry the device's name.
  *
  * enigma:allow-no-breach-check - a 4-8 digit staff PIN, not an account
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
+import Link from "next/link";
 import { TOUCH, TOUCH_TALL } from "./touch";
+import { settingsHref } from "../model/settings-sections";
 import { SWATCH } from "./swatch";
 import { Button, cn, useToast } from "@polaris/ui";
 import { PinPad, pinReady } from "./pin-pad";
@@ -24,15 +28,26 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, LogOut, UserRound, Users } from "lucide-react";
 import { goOffDutyAction, readOnDutyAction, takeOverAction } from "../actions/orders";
-import { ORDER_SENT_EVENT, asksAfterSend, asksPin, asksWho } from "../model/staff-mode";
+import { ORDER_SENT_EVENT, asksAfterSend, asksPin, asksWho, idleExpired, readIdleSeconds, signsOutAlone } from "../model/staff-mode";
 
 const CACHE = "on-duty";
+/** How often an idle device checks whether its person has walked away. */
+const IDLE_TICK_MS = 5000;
 
-export function StaffGate({ children }: { children: ReactNode }) {
+/** A cached duty from an older build may lack the gate fields: read them total. */
+function readCachedDuty(): OnDutyView | null {
+    const cached = readCache<OnDutyView>(CACHE);
+    if (!cached) return null;
+    return { ...cached, idleSeconds: readIdleSeconds(cached.idleSeconds), askAfterSend: cached.askAfterSend === true };
+}
+
+/** `manager` adds a way to Settings > Staff where the list is empty; devices pass none. */
+export function StaffGate({ children, manager = false }: { children: ReactNode; manager?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [duty, setDuty] = useState<OnDutyView | null>(() => readCache<OnDutyView>(CACHE));
+    const [duty, setDuty] = useState<OnDutyView | null>(readCachedDuty);
     const [picking, setPicking] = useState(false);
+    const [failed, setFailed] = useState(false);
     const remember = useCallback((next: OnDutyView) => {
         setDuty(next);
         writeCache(CACHE, next);
@@ -42,9 +57,12 @@ export function StaffGate({ children }: { children: ReactNode }) {
     const loadFailed = useRef(t("errors.loadFailed"));
     useEffect(() => {
         unwrap(() => readOnDutyAction(), loadFailed.current)
-            .then((answer) => remember(answer.duty))
-            // Fails open: the device serves under its own name.
-            .catch(() => undefined);
+            .then((answer) => {
+                remember(answer.duty);
+                setFailed(false);
+            })
+            // Fails open: the device serves under its own name, and the banner says so.
+            .catch(() => setFailed(true));
     }, [remember]);
 
     const mode = duty?.mode ?? "none";
@@ -56,18 +74,53 @@ export function StaffGate({ children }: { children: ReactNode }) {
         unwrap(() => goOffDutyAction(), t("errors.saveFailed")).catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
     }, [duty, remember, t, toast]);
 
+    const askAfterSend = asksAfterSend(mode, duty?.askAfterSend ?? false);
     useEffect(() => {
-        if (!asksAfterSend(mode)) return;
+        if (!askAfterSend) return;
         const next = () => offDuty();
         window.addEventListener(ORDER_SENT_EVENT, next);
         return () => window.removeEventListener(ORDER_SENT_EVENT, next);
-    }, [mode, offDuty]);
+    }, [askAfterSend, offDuty]);
 
-    if (!duty || !asksWho(mode)) return <>{children}</>;
+    // A tap or pin device left untouched gives its person up, so the next one to pick it up is asked.
+    const idleSeconds = duty ? readIdleSeconds(duty.idleSeconds) : 0;
+    const watching = signsOutAlone(mode) && current !== null && idleSeconds > 0;
+    const lastActivity = useRef(Date.now());
+    useEffect(() => {
+        if (!watching) return;
+        lastActivity.current = Date.now();
+        const touched = () => {
+            lastActivity.current = Date.now();
+        };
+        window.addEventListener("pointerdown", touched, true);
+        window.addEventListener("keydown", touched, true);
+        const tick = window.setInterval(() => {
+            if (idleExpired(lastActivity.current, Date.now(), idleSeconds)) offDuty();
+        }, IDLE_TICK_MS);
+        return () => {
+            window.removeEventListener("pointerdown", touched, true);
+            window.removeEventListener("keydown", touched, true);
+            window.clearInterval(tick);
+        };
+    }, [watching, idleSeconds, offDuty]);
+
+    if (!duty) {
+        if (!failed) return <>{children}</>;
+        return (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <p role="status" className="shrink-0 border-b bg-surface px-3 py-1.5 text-sm text-muted-foreground">
+                    {t("staff.unavailable")}
+                </p>
+                {children}
+            </div>
+        );
+    }
+    if (!asksWho(mode)) return <>{children}</>;
     if (!current || picking) {
         return (
             <StaffPicker
                 duty={duty}
+                manager={manager}
                 onBack={current ? () => setPicking(false) : undefined}
                 onPicked={(id) => {
                     remember({ ...duty, current: id });
@@ -97,7 +150,7 @@ export function StaffGate({ children }: { children: ReactNode }) {
     );
 }
 
-export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) => void; onBack?: () => void }) {
+export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) => void; onBack?: () => void; manager?: boolean }) {
     const t = useHospitalityT();
     const [asking, setAsking] = useState<ServerView | null>(null);
     const [pin, setPin] = useState("");
@@ -173,6 +226,11 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
                     <UserRound className="size-8 text-muted-foreground" aria-hidden />
                     <p className="font-medium">{t("staff.none")}</p>
                     <p className="text-sm text-muted-foreground">{t("staff.noneHint")}</p>
+                    {props.manager ? (
+                        <Button asChild variant="outline" className={TOUCH}>
+                            <Link href={settingsHref("staff")}>{t("staff.openSettings")}</Link>
+                        </Button>
+                    ) : null}
                 </div>
             ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

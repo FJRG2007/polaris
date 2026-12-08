@@ -24,12 +24,17 @@ describe("hospitality order action bar", () => {
         expect(bar.blockedReason("removeAll", { ...base, hasOrder: false })).toBe("empty");
     });
 
-    it("asks for new items to be sent before the bill, a split or a charge", () => {
+    it("asks for new items to be sent before the bill or a split, and lets Charge send them first", () => {
         const state = { ...base, drafts: 2 };
         const can = bar.orderActions(state);
-        expect([can.bill, can.split, can.charge, can.send]).toEqual([false, false, false, true]);
-        expect(bar.blockedReason("charge", state)).toBe("sendFirst");
+        expect([can.bill, can.split, can.charge, can.send]).toEqual([false, false, true, true]);
+        expect(bar.blockedReason("charge", state)).toBeNull();
         expect(bar.blockedReason("bill", state)).toBe("sendFirst");
+        // A new table's first round can be charged too: the send opens the check.
+        expect(bar.orderActions({ ...state, hasOrder: false, left: 0 }).charge).toBe(true);
+        // Not while that send is still going.
+        expect(bar.orderActions({ ...state, sending: true }).charge).toBe(false);
+        expect(bar.blockedReason("charge", { ...state, sending: true })).toBe("sendFirst");
     });
 
     it("sends while something would fire, and not while a send is going", () => {
@@ -57,6 +62,14 @@ describe("hospitality order action bar", () => {
         expect(bar.removeKind({ ...sent, status: "void" })).toBeNull();
         expect(bar.orderActions({ ...base, chosen: sent }).remove).toBe(true);
         expect(bar.orderActions(base).remove).toBe(false);
+    });
+
+    it("says Remove for what the kitchen never saw and Void for what it has", () => {
+        expect(bar.removeLabel(bar.removeKind(draft))).toBe("remove");
+        expect(bar.removeLabel(bar.removeKind(pending))).toBe("remove");
+        expect(bar.removeLabel(bar.removeKind(sent))).toBe("void");
+        expect(bar.removeLabel(bar.removeKind({ ...sent, status: "ready" }))).toBe("void");
+        expect(bar.removeLabel(null)).toBe("remove");
     });
 
     it("removes the new round first, then closes an untouched check or voids a fired one, never a paid one", () => {

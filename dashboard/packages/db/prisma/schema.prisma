@@ -21156,6 +21156,7 @@ model HospitalityOrderLine {
 
     @@index([orderId])
     @@index([status, station, sentAt])
+    @@index([status, station, readyAt])
     // When the deployment is busiest, and whether a venue is serving right now:
     // read by the updater before it restarts anything.
     @@index([createdAt])
@@ -21476,6 +21477,11 @@ model HospitalityVenue {
     invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
+    // Seconds a tap or pin device stays with its person untouched; null is
+    // the default in code, 0 never.
+    staffIdleSeconds  Int?
+    // Whether a tap or pin device asks who is next after each order is sent.
+    staffAskAfterSend Boolean @default(false)
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
     country           String  @default("")
     // Basis points per tax class: { standard: 2100, reduced: 1000 }. Null on a venue

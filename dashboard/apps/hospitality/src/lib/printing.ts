@@ -230,6 +230,15 @@ function saveInput(input: PrinterFields) {
     };
 }
 
+/** True when the venue has a till printer and that printer still exists; false too when the printer layer cannot be read. */
+export async function tillPrinterReady(venueId: string): Promise<boolean> {
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { printers: true } });
+    const till = venue ? printerMap(venue.printers).till : null;
+    if (!till) return false;
+    const printers = await host.receiptPrinters.listPrinters().catch(() => []);
+    return printers.some((p) => p.id === till);
+}
+
 export async function addPrinter(input: PrinterFields): Promise<PrinterView> {
     return printerView(await host.receiptPrinters.savePrinter(saveInput(input)));
 }
