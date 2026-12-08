@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { stopPolarRun } from "@/lib/polar/runs";
 import { polarBulkSchema } from "@/lib/polar/shared";
 import { changePolarThreads, deletePolarThreads } from "@/lib/polar/threads";
@@ -31,7 +32,8 @@ export async function POST(request: Request): Promise<Response> {
         ids,
         body.data.action === "archive"
             ? { kind: "archive" }
-            : { kind: "move", projectId: body.data.projectId }
+            : { kind: "move", projectId: body.data.projectId },
+        body.data.action === "archive" ? undefined : await polarShelfOrg(user)
     );
     if (count === null) return NextResponse.json({ error: "not_found" }, { status: 404 });
     return NextResponse.json({ count });

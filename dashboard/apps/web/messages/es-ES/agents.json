@@ -209,6 +209,7 @@
         "publicOff": "Los repositorios públicos están desactivados para esta cuenta. Cámbialo en los ajustes de Agentes.",
         "enable": "No se pudo activar el repositorio",
         "repoNotFound": "Repositorio no encontrado",
+        "repoOtherWorkspace": "Este repositorio ya está activado en otro espacio",
         "saveSettings": "No se pudieron guardar los ajustes",
         "checkRequest": "Revisa la solicitud",
         "notEnabled": "Ese repositorio no está activado para ejecuciones del agente",

@@ -9343,11 +9343,15 @@ model AgentRepo {
     runs        AgentRun[]
     sessions    AgentSession[]
     sessionSchedules AgentSessionSchedule[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
     @@index([poolId])
+    @@index([orgId])
 }
 
 // What repositories inherit, decided once instead of on every repository.
@@ -18947,8 +18951,12 @@ model PolarSkill {
     source       String   @default("custom")
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
+    @@index([orgId])
 }
 
 // An edit layered over a skill Polaris does not own the text of - a built-in
@@ -19012,9 +19020,13 @@ model PolarAgent {
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
     @@index([shared])
+    @@index([orgId])
 }
 
 // A subagent a Polar chat turn started (`lib/polar/subagents`): a child run of
@@ -19093,8 +19105,12 @@ model PolarProject {
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
     memories     PolarMemory[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@index([ownerId, updatedAt(sort: Desc)])
+    @@index([orgId])
 }
 
 // One note Polar remembers about its person, in Claude Code's memory shape: a

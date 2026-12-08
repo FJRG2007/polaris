@@ -11,6 +11,7 @@ import { prisma, type Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
+import { venueOnShelf } from "./shelf";
 import { venueZone } from "../model/availability";
 import {
     businessMonthDay,
@@ -30,6 +31,7 @@ import {
 /** Adds a room after the venue's last one. Adding the same id again changes nothing. */
 export async function addRoom(input: AddRoomInput, actor: Actor): Promise<string> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const [venue, rooms, again] = await Promise.all([
         prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true } }),
         prisma.hospitalityRoom.findMany({
@@ -96,6 +98,7 @@ export async function addRoom(input: AddRoomInput, actor: Actor): Promise<string
 /** Puts the rooms in the order given, which has to name every room the venue has. */
 export async function orderRooms(input: OrderRoomsInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const rooms = await prisma.hospitalityRoom.findMany({
         where: { venueId: input.venueId },
         select: { id: true },
@@ -128,6 +131,7 @@ export async function orderRooms(input: OrderRoomsInput, actor: Actor): Promise<
  */
 export async function deleteRoom(input: DeleteRoomInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const [room, others] = await Promise.all([
         prisma.hospitalityRoom.findFirst({
             where: { id: input.roomId, venueId: input.venueId },
@@ -191,11 +195,12 @@ export interface RoomsSettingsView {
 /** A venue's rooms as the Rooms settings page lists them. */
 export async function readRoomsSettings(
     venueId: string,
-    now = Date.now()
+    now = Date.now(),
+    shelf: Prisma.HospitalityVenueWhereInput = {}
 ): Promise<RoomsSettingsView> {
     const [venue, rooms, areas, venues] = await Promise.all([
-        prisma.hospitalityVenue.findUnique({
-            where: { id: venueId },
+        prisma.hospitalityVenue.findFirst({
+            where: { id: venueId, ...shelf },
             select: { timeZone: true, country: true, dayEndsAt: true, freeAfterPaying: true }
         }),
         prisma.hospitalityRoom.findMany({
@@ -219,7 +224,7 @@ export async function readRoomsSettings(
             take: 100
         }),
         prisma.hospitalityVenue.findMany({
-            where: { id: { not: venueId }, archivedAt: null },
+            where: { id: { not: venueId }, archivedAt: null, ...shelf },
             select: { id: true, name: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
@@ -251,6 +256,7 @@ export async function readRoomsSettings(
 /** How a room serves and when it is open. A room with a check open can be closed: its checks stay on the floor until paid. */
 export async function setRoomSettings(input: RoomSettingsInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);
+    await venueOnShelf(actor, input.venueId);
     const room = await prisma.hospitalityRoom.findFirst({
         where: { id: input.roomId, venueId: input.venueId },
         select: { id: true, service: true, closed: true, seasonFrom: true, seasonTo: true }

@@ -18,6 +18,7 @@
 
 import * as core from "@polaris/core";
 import { listAgents } from "@/lib/polar/agents/store";
+import type { PolarOrg } from "@/lib/polar/shelf";
 import { latestCatalogModels } from "@/lib/agents/model-catalog";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
@@ -176,11 +177,12 @@ export interface CodeComposer {
 
 export async function codeComposerFor(
     userId: string,
-    options: readonly AgentOption[]
+    options: readonly AgentOption[],
+    org?: PolarOrg
 ): Promise<CodeComposer> {
     const [defaults, custom, catalogue, native] = await Promise.all([
         agentDefaultsFor(userId).catch(() => new Map<string, AgentWork>()),
-        listAgents(userId).catch(() => []),
+        listAgents(userId, org).catch(() => []),
         toolCatalogue().catch(() => []),
         // What each tool reported on the person's last session with it; a
         // failed read offers the index's models alone.

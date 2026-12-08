@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { readMenu } from "../../../../../lib/catalog";
+import { shelfForUser } from "../../../../../lib/shelf";
 import { apiRoute, notFound, parseQuery } from "../../../../../lib/api";
 import { cursorParam, encodeCursor, takeParam, uuid } from "../../../../../model/api";
 
@@ -17,7 +18,7 @@ const query = z.object({ venueId: uuid.optional(), take: takeParam(MENU_PAGE_MAX
 
 export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
-    const menu = await readMenu(q.venueId ?? null);
+    const menu = await readMenu(q.venueId ?? null, await shelfForUser(call.caller.userId));
     const venue = menu.venues.find((v) => v.id === menu.venueId);
     // An id that names no venue is never answered with another venue's menu.
     if (!venue || (q.venueId && venue.id !== q.venueId)) notFound();

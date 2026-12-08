@@ -38,6 +38,7 @@ import {
     type UIMessageChunk
 } from "ai";
 import { polarAccessFor, polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { polarTools } from "@/lib/polar/tools";
 import { polarAskTools } from "@/lib/polar/ask-tools";
 import { settleUnansweredAsks } from "@/lib/polar/ask";
@@ -256,6 +257,8 @@ function firstText(message: UIMessage | undefined): string {
 export async function POST(request: Request): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
+    // The open workspace's agents and skills: the same shelf the settings list.
+    const org = await polarShelfOrg(user);
     // An administrator looking through somebody else's eyes is not that person,
     // and Polar does things in its user's name.
     if (user.viewingAs) return refuse("view_as", 403);
@@ -279,7 +282,7 @@ export async function POST(request: Request): Promise<Response> {
     void dispatchPluginEvent(user.id, "message.sent", { threadId: body.data.threadId }).catch(() => undefined);
     // The chat's custom agent (`lib/polar/agents`): the one it was started with,
     // read again on every turn so an edit to the agent reaches it at once.
-    const agent = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId);
+    const agent = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId, org);
     const [toolset, connectorSet, customSet] = await Promise.all([
         polarTools(user, body.data.code, {
             tools: body.data.off,
@@ -400,7 +403,8 @@ export async function POST(request: Request): Promise<Response> {
         body.data.projectId,
         body.data.temporary,
         body.data.code ?? null,
-        agent?.id ?? null
+        agent?.id ?? null,
+        org
     );
     if (!owned) return refuse("not_found", 404);
     // The stored kind decides, whatever this request said.
@@ -429,7 +433,7 @@ export async function POST(request: Request): Promise<Response> {
         // A chat still answers when the skills cannot be read; it just lists none.
         (pickedSkills && agent
             ? agentSkills(user.id, agent.skills)
-            : enabledSkills(user.id)
+            : enabledSkills(user.id, org)
         ).catch((error: unknown) => {
             console.error("polar: could not read the skills", error);
             return [];
@@ -541,7 +545,7 @@ export async function POST(request: Request): Promise<Response> {
         [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
         agentRules
     );
-    const ownAgents = await listAgents(user.id).catch((error: unknown) => {
+    const ownAgents = await listAgents(user.id, org).catch((error: unknown) => {
         console.error("polar: could not read the agents for subagents", error);
         return [];
     });

@@ -1289,8 +1289,8 @@ export async function importCatalog(csv: string, actor: Actor) {
     };
 }
 
-export async function exportCatalog(): Promise<string> {
-    const menu = await readMenu(null);
+export async function exportCatalog(shelf: VenueShelf | null = null): Promise<string> {
+    const menu = await readMenu(null, shelf);
     const names = new Map(menu.categories.map((c) => [c.id, c.name]));
     const rows: CsvProduct[] = menu.products.map((p) => ({
         category: names.get(p.categoryId) ?? "",

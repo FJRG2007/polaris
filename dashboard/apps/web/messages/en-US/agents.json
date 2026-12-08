@@ -209,6 +209,7 @@
         "publicOff": "Public repositories are turned off for this account. Change it under Agents settings.",
         "enable": "Could not enable the repository",
         "repoNotFound": "Repository not found",
+        "repoOtherWorkspace": "This repository is already enabled in another workspace",
         "saveSettings": "Could not save the settings",
         "checkRequest": "Check the request",
         "notEnabled": "That repository is not enabled for agent runs",

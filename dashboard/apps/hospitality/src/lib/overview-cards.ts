@@ -11,14 +11,23 @@
 
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "./i18n";
+import { own } from "./own-permission";
+import { host } from "@polaris/app-host";
+import { openVenueShelf, venueShelfWhere } from "./shelf";
 
 const LIVE = ["open", "billed"];
 /** The most venues one card watches. */
 const MAX_VENUES = 12;
 
+/** The venues of the workspace the reader has open, as a where clause. */
+async function shelfWhere() {
+    const user = await host.session.requirePermission(own("hospitality.use"));
+    return venueShelfWhere(await openVenueShelf({ id: user.id, name: user.name ?? "", isAdmin: user.isAdmin === true }));
+}
+
 export async function targets() {
     const venues = await prisma.hospitalityVenue.findMany({
-        where: { archivedAt: null },
+        where: { archivedAt: null, ...(await shelfWhere()) },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
         take: 100
@@ -27,10 +36,17 @@ export async function targets() {
 }
 
 export async function read(ids: readonly string[]) {
-    const venueIds = ids.slice(0, MAX_VENUES);
-    const [t, venues, orders] = await Promise.all([
+    const picked = ids.slice(0, MAX_VENUES);
+    // A venue picked on another workspace's card reads as gone on this one.
+    const [t, venues] = await Promise.all([
         hospitalityT(),
-        prisma.hospitalityVenue.findMany({ where: { id: { in: venueIds } }, select: { id: true, name: true } }),
+        prisma.hospitalityVenue.findMany({
+            where: { id: { in: picked }, ...(await shelfWhere()) },
+            select: { id: true, name: true }
+        })
+    ]);
+    const venueIds = picked.filter((id) => venues.some((venue) => venue.id === id));
+    const [orders] = await Promise.all([
         prisma.hospitalityOrder.findMany({
             where: { venueId: { in: venueIds }, status: { in: LIVE } },
             select: { venueId: true, covers: true, lines: { where: { status: "ready" }, select: { id: true } } },

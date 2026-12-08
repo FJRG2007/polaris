@@ -12,6 +12,7 @@ import { openOrder } from "./orders";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
+import { venueFilter } from "./shelf";
 import * as rules from "../model/reservations";
 
 /** The waitlist the stand shows: parties that joined in the last twelve hours. */
@@ -358,6 +359,8 @@ export const RESERVATION_PAGE_MAX = 200;
  */
 export async function readReservationPage(query: {
     venueId: string | null;
+    /** The key's owner; only the venues on their shelf are read. */
+    userId: string;
     status: string | null;
     from: string | null;
     to: string | null;
@@ -369,11 +372,12 @@ export async function readReservationPage(query: {
     more: boolean;
 }> {
     const after = query.after ? new Date(query.after.t) : null;
+    const venue = await venueFilter(query.venueId, query.userId);
     const rows = await prisma.hospitalityReservation.findMany({
         where: {
             AND: [
                 {
-                    ...(query.venueId ? { venueId: query.venueId } : {}),
+                    ...venue,
                     ...(query.status ? { status: query.status } : {}),
                     ...(query.updatedSince
                         ? { updatedAt: { gte: new Date(query.updatedSince) } }
