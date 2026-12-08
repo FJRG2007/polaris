@@ -2344,7 +2344,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "General", // i18n-ignore
             href: "/account/app/general",
             icon: Power,
-            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray"],
+            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray", "update automatically", "updates", "auto update"],
             group: THIS_APP_GROUP,
             desktopOnly: true,
             phoneApp: true
