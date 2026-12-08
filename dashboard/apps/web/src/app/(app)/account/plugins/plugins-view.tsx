@@ -63,6 +63,7 @@ import {
     usePluginSettings,
     changePluginPages,
     changePluginSettings,
+    cachedPluginSettings,
     keepPluginSettings,
     useInstallPlugin,
     statusDetail,
@@ -807,6 +808,8 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
     const levels = usePluginLevels(bridge, manifest.id);
     const frame = usePluginFrame(bridge, manifest.id);
     const setValues = (next: Record<string, PluginSettingValue>) => changePluginSettings(manifest.id, manifest.version, next);
+    // The kept values as they are now: a change made after another one awaited reads what that one left, not this render's.
+    const current = (): Record<string, PluginSettingValue> => cachedPluginSettings(manifest.id, manifest.version) ?? values ?? {};
     const ownActions = useMemo(() => (manifest.actions ?? []).map((action) => ({ value: action.value, label: pluginText(action.label, locale) })), [manifest.actions, locale]);
     // The page picked above the keys; until one is, the page the device is on.
     const [picked, setPicked] = useState<number | null>(null);
@@ -834,10 +837,10 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
      * another; when the app refuses one, the ones it took are put back too.
      */
     const change = (patch: Record<string, PluginSettingValue>) => {
-        const keys = Object.keys(patch).filter((key) => (values[key] ?? null) !== patch[key]);
+        const before = current();
+        const keys = Object.keys(patch).filter((key) => (before[key] ?? null) !== patch[key]);
         if (keys.length === 0) return;
-        const before = values;
-        setValues({ ...values, ...patch });
+        setValues({ ...before, ...patch });
         const taken: string[] = [];
         void keys
             .reduce<Promise<unknown>>(
@@ -858,8 +861,6 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
             });
     };
 
-    if (part.kind === "transfer") return <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} />;
-
     // A device with pages: the keys drawn are the picked page's, and a change lands on that page's own keys.
     const paged = pluginHasPages(manifest.settings) && sections.some(({ settings }) => settings.some((setting) => setting.paged === true));
     const count = pluginPageCount(values);
@@ -871,8 +872,8 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
 
     /** Applied here at once, then by the app; its answer replaces it, a refusal puts it back. */
     const changePages = async (request: PluginPageRequest): Promise<string | null> => {
-        const before = values;
-        const guess = applyPluginPageRequest(manifest.settings, values, request);
+        const before = current();
+        const guess = applyPluginPageRequest(manifest.settings, before, request);
         const pickedBefore = picked;
         if (guess.ok) {
             setValues(guess.values);
@@ -890,6 +891,8 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
         if (request.op !== "page-rename") toast.show({ title: reason });
         return reason;
     };
+
+    if (part.kind === "transfer") return <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} onPages={changePages} />;
 
     return (
         <PluginOwnActionsContext.Provider value={ownActions}>

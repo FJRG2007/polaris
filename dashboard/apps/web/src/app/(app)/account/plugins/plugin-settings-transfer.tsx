@@ -16,9 +16,9 @@ import { useDeviceActionOptions } from "./plugin-actions";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { lookOfficial, parseOfficialFile, type OfficialControl, type OfficialLook, type PluginsBridge } from "@/lib/device-plugins-client";
-import { pluginText, type PluginManifest, type PluginSetting, type PluginSettingValue } from "@polaris/core/device-plugins";
+import { PLUGIN_PAGE_MAX, pluginPageCount, pluginPageName, pluginText, type PluginManifest, type PluginPageRequest, type PluginSetting, type PluginSettingValue } from "@polaris/core/device-plugins";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, settingType, useToast } from "@polaris/ui";
-import { changesPatch, MAX_SETTINGS_FILE_BYTES, readSettingsFile, settingsChanges, settingsFile, type SettingChange } from "@/lib/device-plugin-settings-file";
+import { changesPatch, MAX_SETTINGS_FILE_BYTES, readSettingsFile, settingsChanges, settingsFile, type IncomingPages, type SettingChange } from "@/lib/device-plugin-settings-file";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
 type Values = Readonly<Record<string, PluginSettingValue>>;
@@ -39,6 +39,50 @@ interface Preview {
     readonly dropped: readonly DroppedControl[];
     readonly pages: number;
     readonly keptPages: number | null;
+    /** The file's pages past the ones in use, added before its values: the name each was given, or null. */
+    readonly add: readonly (string | null)[];
+    /** The pages in use the file names differently. */
+    readonly renames: readonly PageRename[];
+}
+
+interface PageRename {
+    readonly page: number;
+    readonly name: string;
+    readonly before: string | null;
+}
+
+/** What an applied import changed, so one click puts it back: the values, and the pages it added or renamed. */
+interface Applied {
+    readonly patch: Record<string, PluginSettingValue>;
+    readonly count: number;
+    readonly added: number;
+    readonly renames: readonly PageRename[];
+}
+
+/** What applying a file does to the pages in use: the ones to add, and the ones to rename. Pages in use are never removed. */
+export function pageCarry(current: Values, pages: IncomingPages | null): { add: (string | null)[]; renames: PageRename[] } {
+    if (!pages) return { add: [], renames: [] };
+    const count = pluginPageCount(current);
+    const add: (string | null)[] = [];
+    for (let page = count + 1; page <= Math.min(pages.count, PLUGIN_PAGE_MAX); page += 1) add.push(pages.names[page] ?? null);
+    const renames: PageRename[] = [];
+    for (let page = 1; page <= Math.min(count, pages.count); page += 1) {
+        const name = pages.names[page];
+        const before = pluginPageName(current, page);
+        if (name !== undefined && name !== before) renames.push({ page, name, before });
+    }
+    return { add, renames };
+}
+
+/** The page a stored key is on: `key@N` is page N, anything else page 1. */
+function keyPage(key: string): number {
+    const match = /@(\d+)$/.exec(key);
+    return match ? Number(match[1]) : 1;
+}
+
+/** Whether applying a preview changes anything: a value, or a page added or renamed. */
+function hasChanges(preview: Preview): boolean {
+    return preview.changes.length > 0 || preview.add.length > 0 || preview.renames.length > 0;
 }
 
 /** Whether any button or knob press runs a Discord toggle, which needs its keybind set in Discord. */
@@ -58,7 +102,7 @@ export function droppedControls(controls: readonly OfficialControl[]): DroppedCo
     return controls.filter((control) => !control.mapped).map((control) => ({ control, page: pages.indexOf(control.page) + 1 }));
 }
 
-export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: { bridge: PluginsBridge; manifest: PluginManifest; values: Values; onChange: (patch: Record<string, PluginSettingValue>) => void }) {
+export function PluginSettingsTransfer({ bridge, manifest, values, onChange, onPages }: { bridge: PluginsBridge; manifest: PluginManifest; values: Values; onChange: (patch: Record<string, PluginSettingValue>) => void; onPages: (request: PluginPageRequest) => Promise<string | null> }) {
     const t = useTranslations("account");
     const locale = useLocale();
     const toast = useToast();
@@ -67,7 +111,7 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
     const importSource = manifest.importSource ?? null;
     const source = importSource ? pluginText(importSource.label, locale) : "";
     const [preview, setPreview] = useState<Preview | null>(null);
-    const [undo, setUndo] = useState<Record<string, PluginSettingValue> | null>(null);
+    const [undo, setUndo] = useState<Applied | null>(null);
     const [busy, setBusy] = useState(false);
     // Whether this computer has the import source's settings to bring in; looked at once per plugin.
     const [official, setOfficial] = useState(false);
@@ -107,8 +151,9 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
     };
 
     const show = (from: Preview["source"], incoming: Readonly<Record<string, unknown>>, imported?: NonNullable<OfficialLook["imported"]>) => {
-        const { changes, unfit } = settingsChanges(manifest.settings, values, incoming);
-        setPreview({ source: from, changes, unfit, dropped: droppedControls(imported?.controls ?? []), pages: imported?.pages ?? 0, keptPages: imported?.keptPages ?? null });
+        const { changes, unfit, pages } = settingsChanges(manifest.settings, values, incoming);
+        const { add, renames } = pageCarry(values, pages);
+        setPreview({ source: from, changes, unfit, dropped: droppedControls(imported?.controls ?? []), pages: imported?.pages ?? 0, keptPages: imported?.keptPages ?? null, add, renames });
     };
 
     const exportFile = () => {
@@ -161,38 +206,75 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
         show("official", imported.values, imported);
     };
 
-    const apply = () => {
-        if (!preview || preview.changes.length === 0) return;
-        const before = changesPatch(preview.changes, "before");
-        onChange(changesPatch(preview.changes, "after"));
-        setUndo(before);
-        setPreview(null);
-        toast.show({
-            title: say(t, "applied"),
-            actions: [
-                {
-                    label: say(t, "undo"),
-                    run: async () => {
-                        onChange(before);
-                        setUndo(null);
-                        return say(t, "undone");
-                    }
-                }
-            ]
-        });
+    // Puts back what an import did: its values on the pages that were there, then the pages it added (from the last) and the names it changed.
+    const putBack = async (applied: Applied): Promise<boolean> => {
+        const kept = Object.fromEntries(Object.entries(applied.patch).filter(([key]) => keyPage(key) <= applied.count));
+        if (Object.keys(kept).length > 0) onChange(kept);
+        for (let page = applied.count + applied.added; page > applied.count; page -= 1) if (await onPages({ op: "page-delete", page })) return false;
+        for (const rename of applied.renames) if (await onPages({ op: "page-rename", page: rename.page, name: rename.before ?? "" })) return false;
+        return true;
     };
 
+    const apply = async () => {
+        if (!preview || busy || !hasChanges(preview)) return;
+        const shown = preview;
+        setBusy(true);
+        try {
+            const count = pluginPageCount(values);
+            // Pages first: a later page's values are kept only once that page exists.
+            let added = 0;
+            let failed: string | null = null;
+            for (const name of shown.add) {
+                failed = await onPages(name === null ? { op: "page-add" } : { op: "page-add", name });
+                if (failed) break;
+                added += 1;
+            }
+            const renamed: PageRename[] = [];
+            if (!failed) {
+                for (const rename of shown.renames) {
+                    failed = await onPages({ op: "page-rename", page: rename.page, name: rename.name });
+                    if (failed) break;
+                    renamed.push(rename);
+                }
+            }
+            if (failed) {
+                await putBack({ patch: {}, count, added, renames: renamed });
+                toast.show({ title: failed });
+                return;
+            }
+            const applied: Applied = { patch: changesPatch(shown.changes, "before"), count, added, renames: renamed };
+            if (shown.changes.length > 0) onChange(changesPatch(shown.changes, "after"));
+            setUndo(applied);
+            setPreview(null);
+            toast.show({
+                title: say(t, "applied"),
+                actions: [
+                    {
+                        label: say(t, "undo"),
+                        run: async () => {
+                            setUndo(null);
+                            return say(t, (await putBack(applied)) ? "undone" : "error.failed");
+                        }
+                    }
+                ]
+            });
+        } finally {
+            setBusy(false);
+        }
+    };
     const pickFile = async () => {
         const accept = [".json", "application/json", ...(importSource ? [importSource.accept] : [])].join(",");
         const [file] = await chooseFiles({ accept, title: say(t, "import"), local: true, onFailed: (message) => toast.show({ title: message }) });
         if (file) await importFile(file);
     };
 
-    const revert = () => {
-        if (!undo) return;
-        onChange(undo);
+    const revert = async () => {
+        if (!undo || busy) return;
+        const applied = undo;
         setUndo(null);
-        toast.show({ title: say(t, "undone") });
+        setBusy(true);
+        const done = await putBack(applied).finally(() => setBusy(false));
+        toast.show({ title: say(t, done ? "undone" : "error.failed") });
     };
 
     return (
@@ -235,7 +317,7 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                         </Button>
                     )}
                     {undo ? (
-                        <Button size="sm" variant="ghost" onClick={revert}>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void revert()}>
                             <Undo2 className="size-4 shrink-0" aria-hidden="true" />
                             {say(t, "undo")}
                         </Button>
@@ -249,19 +331,20 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
                         <DialogTitle className="pe-8">{preview?.source === "official" ? say(t, "previewSourceTitle", { source }) : say(t, "previewTitle")}</DialogTitle>
-                        <DialogDescription>{say(t, preview && preview.changes.length > 0 ? "previewIntro" : "noChanges")}</DialogDescription>
+                        <DialogDescription>{say(t, preview && hasChanges(preview) ? "previewIntro" : "noChanges")}</DialogDescription>
                     </DialogHeader>
                     {preview ? (
                         <div className="flex min-w-0 flex-col gap-3">
                             {preview.changes.length > 0 ? (
                                 <ul className="flex max-h-72 min-w-0 flex-col gap-1.5 overflow-y-auto overscroll-contain rounded-md border border-border p-3" aria-label={say(t, "previewIntro")}>
-                                    {preview.changes.map(({ setting, before, after }) => {
-                                        const label = pluginText(setting.label, locale);
+                                    {preview.changes.map(({ key, page, setting, before, after }) => {
+                                        const own = pluginText(setting.label, locale);
+                                        const label = page > 1 ? say(t, "onPage", { page, label: own }) : own;
                                         const group = groupLabel(setting);
                                         const was = describe(setting, before);
                                         const now = describe(setting, after);
                                         return (
-                                            <li key={setting.key} className={cn(settingType.body, "flex min-w-0 flex-col")}>
+                                            <li key={key} className={cn(settingType.body, "flex min-w-0 flex-col")}>
                                                 <span className="min-w-0 truncate font-medium" title={group ? `${group} - ${label}` : label}>
                                                     {group ? `${group}: ${label}` : label}
                                                 </span>
@@ -273,6 +356,8 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                                     })}
                                 </ul>
                             ) : null}
+                            {preview.add.length > 0 ? <p className={settingType.hint}>{say(t, "pagesAdded", { count: preview.add.length })}</p> : null}
+                            {preview.renames.length > 0 ? <p className={settingType.hint}>{say(t, "pagesRenamed", { count: preview.renames.length })}</p> : null}
                             {preview.unfit > 0 ? <p className={settingType.hint}>{say(t, "unfit", { count: preview.unfit })}</p> : null}
                             {preview.keptPages !== null && preview.pages > preview.keptPages ? <p className={settingType.hint}>{say(t, "pagesKept", { kept: preview.keptPages, count: preview.pages })}</p> : null}
                             {preview.dropped.length > 0 ? (
@@ -295,10 +380,10 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                         </div>
                     ) : null}
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setPreview(null)}>
+                        <Button variant="ghost" disabled={busy} onClick={() => setPreview(null)}>
                             {say(t, "cancel")}
                         </Button>
-                        <Button variant="primary" disabled={!preview || preview.changes.length === 0} onClick={apply}>
+                        <Button variant="primary" disabled={!preview || !hasChanges(preview) || busy} aria-busy={busy} onClick={() => void apply()}>
                             {say(t, "apply")}
                         </Button>
                     </DialogFooter>
