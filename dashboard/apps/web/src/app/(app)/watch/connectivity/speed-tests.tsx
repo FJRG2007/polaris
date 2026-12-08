@@ -60,7 +60,7 @@ export function SpeedTests() {
     const format = useDisplayFormat();
     const [pending, startTransition] = useTransition();
     const [message, setMessage] = useState<{ text: string; tone: "info" | "danger" } | null>(null);
-    const { data, loading, error, refresh } = useLiveResource<SpeedReport>({
+    const { data, loading, error, refresh } = useLiveResource<SpeedReport | null>({
         url: "/api/watch/connectivity/speed",
         cacheKey: "watch.connectivity.speed",
         intervalMs: POLL_MS,
