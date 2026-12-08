@@ -16,6 +16,7 @@ import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useAppUrl } from "@/components/app-url";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCodeTheme } from "@/components/polar/polar-display";
@@ -601,6 +602,7 @@ function PreviewPane({
     onPick?: (element: PickedElement) => void;
 }) {
     const t = useTranslations("polar");
+    const appUrl = useAppUrl();
     const [answer, setAnswer] = useState<PreviewPortsAnswer | null>(null);
     const [failed, setFailed] = useState(false);
     const [port, setPort] = useState<number | null>(null);
@@ -701,7 +703,7 @@ function PreviewPane({
     }
 
     const path = `${answer.base}/${port}/`;
-    const address = `${window.location.origin}${path}`;
+    const address = `${appUrl}${path}`;
     return (
         <div className="flex h-full min-h-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">

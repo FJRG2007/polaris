@@ -84,8 +84,11 @@ const keysymOf = (char: string) => {
 
 export interface EngineEvents {
     connected(): void;
-    /** The session is over: null when the person ended it or it ended cleanly. */
-    ended(failure: Failure | null): void;
+    /**
+     * The session is over: null when the person ended it or it ended cleanly.
+     * `detail` is what the client itself said went wrong, for the screen to show.
+     */
+    ended(failure: Failure | null, detail?: string | null): void;
 }
 
 export interface EngineOptions {
@@ -110,6 +113,7 @@ export function gatewayUrl(path: string, location: { protocol: string; host: str
 
 interface IronError {
     kind(): number;
+    backtrace?(): string;
     rdcleanpathDetails?(): { wsaErrorCode?: number; tlsAlertCode?: number; httpStatusCode?: number } | undefined;
 }
 
@@ -130,6 +134,26 @@ export function rdpFailure(error: unknown): Failure {
     }
     if (kind === 5) return "unreachable";
     return "lost";
+}
+
+/**
+ * What the RDP client said went wrong, in its own words (a server's
+ * disconnect reason, a licensing or logon refusal), so the screen can show more
+ * than "lost". Logged too. Null when it said nothing.
+ */
+export function rdpDetail(error: unknown): string | null {
+    if (error === null || error === undefined) return null;
+    const iron = error as IronError & { message?: unknown };
+    let text: string | null = null;
+    try {
+        text = typeof iron.backtrace === "function" ? iron.backtrace() : typeof iron.message === "string" ? iron.message : String(error);
+    } catch {
+        text = null;
+    }
+    const line = text?.replace(/\s+/g, " ").trim() ?? "";
+    if (!line) return null;
+    console.error("polaris: the remote desktop client ended:", line);
+    return line.length > 300 ? `${line.slice(0, 299)}...` : line;
 }
 
 export async function openRdp(options: EngineOptions, events: EngineEvents): Promise<Engine> {
@@ -184,11 +208,11 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
         events.connected();
         void session.run().then(
             () => events.ended(null),
-            (error: unknown) => events.ended(ending ? null : rdpFailure(error))
+            (error: unknown) => (ending ? events.ended(null) : events.ended(rdpFailure(error), rdpDetail(error)))
         );
     } catch (error) {
         element.remove();
-        events.ended(rdpFailure(error));
+        events.ended(rdpFailure(error), rdpDetail(error));
         return {
             ctrlAltDel() {},
             sendKey() {},
