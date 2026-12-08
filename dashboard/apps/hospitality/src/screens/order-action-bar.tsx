@@ -33,7 +33,7 @@ export interface BarAction {
 export const BAR_BUTTON = "flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-center text-xs font-medium leading-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * An action that cannot be used now: greyed, no hover, and never in its danger
+ * An action that cannot be used now: grayed, no hover, and never in its danger
  * color - a red Remove that does nothing read as half on.
  */
 const OFF = "cursor-not-allowed text-muted-foreground opacity-60 hover:bg-transparent";
