@@ -9,9 +9,11 @@
  * Copilot, Cursor, Zed, Conductor): the agent first, then the model, the model
  * list filtered by the agent and grouped by the account it comes from.
  *
- * Built from three things the person already has: the accounts and keys on
+ * Built from four things the person already has: the accounts and keys on
  * Account > AI keys (`agentOptionsFor`), their saved settings for the agents
- * that come with Polaris (`defaults.ts`), and their own agents (`store.ts`).
+ * that come with Polaris (`defaults.ts`), their own agents (`store.ts`), and
+ * the models chat already lists for each provider (`lib/polar/models.ts`),
+ * merged into each source's own list by `withProviderModels`.
  *
  * Server-only.
  */

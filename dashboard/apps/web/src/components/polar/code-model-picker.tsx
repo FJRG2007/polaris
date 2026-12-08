@@ -5,7 +5,9 @@
  * chat's model selector (provider marks, a fuzzy search, rows added as the
  * list scrolls), with each source - a subscription, an API key, the
  * deployment's keys, a machine's own sign-in - as a group, "Recent" on top and
- * the groups in the person's own order. Which tool runs the pick is
+ * the groups in the person's own order. A search instead ranks the maker's
+ * own group first (`isFirstParty`), and each model row draws its maker's own
+ * logo (`modelMaker`) beside it. Which tool runs the pick is
  * `resolveCodeEngine`'s business; no tool is named here.
  */
 
