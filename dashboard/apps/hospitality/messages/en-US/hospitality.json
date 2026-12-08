@@ -3910,6 +3910,7 @@
         "discount": "Discount",
         "split": "Split",
         "remove": "Remove",
+        "void": "Void",
         "removeAll": "Remove all",
         "duplicate": "Duplicate",
         "notes": "Notes",

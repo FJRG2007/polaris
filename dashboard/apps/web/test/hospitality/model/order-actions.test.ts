@@ -59,6 +59,14 @@ describe("hospitality order action bar", () => {
         expect(bar.orderActions(base).remove).toBe(false);
     });
 
+    it("says Remove for what the kitchen never saw and Void for what it has", () => {
+        expect(bar.removeLabel(bar.removeKind(draft))).toBe("remove");
+        expect(bar.removeLabel(bar.removeKind(pending))).toBe("remove");
+        expect(bar.removeLabel(bar.removeKind(sent))).toBe("void");
+        expect(bar.removeLabel(bar.removeKind({ ...sent, status: "ready" }))).toBe("void");
+        expect(bar.removeLabel(null)).toBe("remove");
+    });
+
     it("removes the new round first, then closes an untouched check or voids a fired one, never a paid one", () => {
         expect(bar.removeAllKind({ ...base, drafts: 3 }, false)).toBe("drafts");
         expect(bar.removeAllKind({ ...base, drafts: 3, paid: 500 }, false)).toBe("drafts");

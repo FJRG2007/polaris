@@ -998,7 +998,7 @@ function OrderPanel(props: {
         { id: "back", icon: ArrowLeft, label: t("orderActions.back"), onClick: props.onClose },
         { id: "discount", icon: Percent, label: t("orderActions.discount"), disabled: !can.discount, reason: reasonOf("discount"), onClick: () => setDiscounting(chosenLine && chosenLine.status !== "void" ? chosenLine : "order") },
         { id: "split", icon: Split, label: t("orderActions.split"), disabled: !can.split, reason: reasonOf("split"), onClick: openSplit },
-        { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
+        { id: "remove", icon: Trash2, label: t(`orderActions.${bar.removeLabel(bar.removeKind(chosenState))}`), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
         { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
         { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
         { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
