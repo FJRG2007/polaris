@@ -26,7 +26,10 @@ async function writer(): Promise<{ actor: store.EnvironmentActor } | { error: st
     if (!(await polarAccessFor(user.id)).use) return { error: t("environments.errors.noAccess") };
     if (user.viewingAs) return { error: t("environments.errors.viewingAs") };
     if (!(await mayWrite(user.id))) return { error: t("environments.errors.rateLimited") };
-    return { actor: await actorForUser(user) };
+    const actor = await actorForUser(user);
+    // An organization this person no longer belongs to keeps nothing of theirs.
+    if (!actor) return { error: t("environments.errors.noAccess") };
+    return { actor };
 }
 
 async function refusal(refused: store.StoreRefusal | { problem: "notContainer" }): Promise<{ ok: false; error: string; issues?: EnvironmentIssue[] }> {

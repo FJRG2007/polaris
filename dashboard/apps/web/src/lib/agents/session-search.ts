@@ -32,10 +32,16 @@ export interface SessionSearchHit {
 }
 
 /** Which of the person's sessions match. Pure, so the scope is asserted in a test. */
-export function sessionSearchWhere(userId: string, text: string): Prisma.AgentSessionWhereInput {
+export function sessionSearchWhere(
+    userId: string,
+    text: string,
+    /** One workspace shelf's sessions: an organization's, or null for the personal one. */
+    orgId?: string | null
+): Prisma.AgentSessionWhereInput {
     const contains = { contains: text, mode: "insensitive" as const };
     return {
         startedById: userId,
+        ...(orgId !== undefined ? { orgId } : {}),
         polarHiddenAt: null,
         OR: [
             { title: contains },
@@ -48,10 +54,11 @@ export function sessionSearchWhere(userId: string, text: string): Prisma.AgentSe
 export async function searchSessions(
     userId: string,
     text: string,
-    page: number
+    page: number,
+    orgId?: string | null
 ): Promise<{ results: SessionSearchHit[]; more: boolean }> {
     const rows = await prisma.agentSession.findMany({
-        where: sessionSearchWhere(userId, text),
+        where: sessionSearchWhere(userId, text, orgId),
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: page * SESSION_SEARCH_PAGE,
         // One more than a page, to know whether there is another.

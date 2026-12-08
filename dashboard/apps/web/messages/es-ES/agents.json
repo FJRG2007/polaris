@@ -235,6 +235,7 @@
             "signInLocal": "Nada de aquí inicia sesión en {agent}, así que arrancaría y se quedaría en su propia pantalla de inicio de sesión. Añade {ways} en Proveedores de IA.",
             "or": "o",
             "taskUnreachable": "No tienes acceso a esa tarea.",
+            "shelfDenied": "Tu rol en esta organización no permite iniciar sesiones de agentes. Cambia a tu espacio personal o pide acceso a un propietario.",
             "saySomething": "Escribe algo",
             "gone": "Esa sesión ya no existe.",
             "queueFull": "Ya hay {count} mensajes esperando. Envía este cuando el agente los reciba.",

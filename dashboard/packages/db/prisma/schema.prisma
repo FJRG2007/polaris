@@ -9895,6 +9895,9 @@ model AgentSessionSchedule {
     repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
     createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
+    // The organization whose shelf it was saved on; null is personal, which
+    // every schedule made before workspaces scoped them stays.
+    orgId     String?                   @db.Uuid
 
     @@index([enabled, nextRunAt])
     @@index([repoId])
@@ -9902,6 +9905,7 @@ model AgentSessionSchedule {
     // "My scheduled tasks", newest first, a page at a time.
     @@index([createdById, createdAt])
     @@index([targetSessionId])
+    @@index([orgId])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
@@ -10193,6 +10197,9 @@ model AgentSession {
     // which is how every session before environments ran.
     environmentId String?           @db.Uuid
     environment   AgentEnvironment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+    // The organization whose shelf it was started on; null is personal, which
+    // every session from before workspaces scoped them stays.
+    orgId         String?           @db.Uuid
 
     @@unique([tokenHash])
     @@index([repoId, createdAt])
@@ -10227,6 +10234,7 @@ model AgentSession {
     @@index([spawnedById])
     // Which live sessions run in an environment, asked before one is deleted.
     @@index([environmentId, state])
+    @@index([orgId])
 }
 
 // A URL that delivers whatever is posted to it, signed, into one session as a
@@ -18857,10 +18865,15 @@ model AgentEnvironment {
     updatedAt            DateTime  @updatedAt
     sessions             AgentSession[]
     defaults             AgentEnvironmentDefault[]
+    // The organization an organization-wide environment belongs to; null for a
+    // personal one, and for the organization-wide ones made before workspaces,
+    // which stay on the personal shelf.
+    orgId                String?   @db.Uuid
 
     @@index([ownerId, name])
     @@index([scope, name])
     @@index([repositories], type: Gin)
+    @@index([orgId])
 }
 
 // The environment one person's sessions start in when none is picked.

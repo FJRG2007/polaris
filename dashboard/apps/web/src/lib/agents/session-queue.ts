@@ -338,6 +338,20 @@ export interface Admission {
 }
 
 /**
+ * The workspace shelf a new session lands on: the one its caller named, or else
+ * the shelf of the session it was forked from or asked for by, so a fork or a
+ * sub-agent never drops out of the organization its parent works in. Personal
+ * when there is neither.
+ */
+async function shelfOf(input: sessions.SessionCreateInput): Promise<string | null> {
+    if (input.orgId !== undefined) return input.orgId;
+    const from = input.parentId ?? input.spawnedById ?? null;
+    if (!from) return null;
+    const parent = await prisma.agentSession.findUnique({ where: { id: from }, select: { orgId: true } });
+    return parent?.orgId ?? null;
+}
+
+/**
  * Create a session and start it, or queue it when a ceiling is full.
  *
  * The one way a session comes into being, from the screen, from MCP and from an
@@ -353,7 +367,12 @@ export async function admitSession(
     // A start that named no environment runs in its person's default, or its
     // parent's (`defaultEnvironmentFor`): every path - a schedule, an
     // orchestration run, a fork - gets the same one the Code screen would.
-    const input = { ...requested, environmentId: await environmentsStore.defaultEnvironmentFor(requested) };
+    const orgId = await shelfOf(requested);
+    const input = {
+        ...requested,
+        orgId,
+        environmentId: await environmentsStore.defaultEnvironmentFor({ ...requested, orgId })
+    };
     // The person's own conversations that sit idle give their slot up first,
     // so a new session starts now instead of queueing behind them.
     await makeRoom(input.startedById).catch((error: unknown) => {
