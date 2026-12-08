@@ -250,7 +250,7 @@ const importRow = z.object({
     available: z.boolean(),
     station: z.string().trim().max(40).nullable().transform((v) => v || null),
     imageUrl: z.string().trim().max(500).nullable().transform((v) => v || null).refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
-    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400),
+    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000), pick: z.literal("one").optional() })).max(400),
     /** Languages read from `name_fr`-style columns; only those the file has are written. */
     translations: translationsSchema.optional()
 });
