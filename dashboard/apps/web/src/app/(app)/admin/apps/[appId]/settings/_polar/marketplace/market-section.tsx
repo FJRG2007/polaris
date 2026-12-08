@@ -85,19 +85,19 @@ function ModelCard({ model }: { model: MarketCard }) {
                     </div>
                     <Badge>{t(`speed.${grade}`)}</Badge>
                 </div>
-                {model.description ? <p className={cn(settingType.hint, "line-clamp-2")}>{model.description}</p> : null}
+                {model.description ? <p className={cn(settingType.hint, "line-clamp-2")} title={model.description}>{model.description}</p> : null}
                 <dl className={cn(settingType.hint, "grid grid-cols-3 gap-2")}>
                     <div className="min-w-0">
                         <dt>{t("card.context")}</dt>
-                        <dd className="truncate">{model.contextTokens === null ? t("card.unknown") : model.contextTokens.toLocaleString()}</dd>
+                        <dd className="truncate" title={model.contextTokens === null ? t("card.unknown") : model.contextTokens.toLocaleString()}>{model.contextTokens === null ? t("card.unknown") : model.contextTokens.toLocaleString()}</dd>
                     </div>
                     <div className="min-w-0">
                         <dt>{t("card.priceIn")}</dt>
-                        <dd className="truncate">{price(model.priceIn, t("card.unknown"))}</dd>
+                        <dd className="truncate" title={price(model.priceIn, t("card.unknown"))}>{price(model.priceIn, t("card.unknown"))}</dd>
                     </div>
                     <div className="min-w-0">
                         <dt>{t("card.priceOut")}</dt>
-                        <dd className="truncate">{price(model.priceOut, t("card.unknown"))}</dd>
+                        <dd className="truncate" title={price(model.priceOut, t("card.unknown"))}>{price(model.priceOut, t("card.unknown"))}</dd>
                     </div>
                 </dl>
                 {model.tokensPerSec ? (
