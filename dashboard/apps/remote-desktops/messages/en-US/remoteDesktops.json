@@ -148,6 +148,7 @@
         "ended": "You disconnected from {name}.",
         "reconnecting": "Connection lost, connecting to {name} again...",
         "stopReconnecting": "Stop",
+        "clientSaid": "The remote computer said: {detail}",
         "reconnect": "Connect again",
         "direct": "Direct from this computer",
         "directHint": "Open it through your own network instead of the Polaris server.",

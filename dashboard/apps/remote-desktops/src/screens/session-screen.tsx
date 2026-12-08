@@ -74,6 +74,8 @@ type Phase =
           readonly manager: boolean;
           /** The user name of this person's saved sign-in, for Change and Forget. */
           readonly saved: string | null;
+          /** What the remote desktop client said went wrong, shown under the sentence. */
+          readonly detail?: string | null;
       }
     /** A session that was open dropped (Polaris restarting for an update, a network blip): dialing again on its own. */
     | { readonly kind: "reconnecting"; readonly name: string; readonly attempt: number }
@@ -222,8 +224,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         (caught: unknown) => toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") })
                     );
                 },
-                ended: (failure: Failure | null) => {
-                    const wasOpen = openedAt !== null;
+                ended: (failure: Failure | null, detail: string | null = null) => {
+                    // A session that drops within seconds of opening is being turned away (a logon or licence refusal), not cut: say why instead of dialing again.
+                    const wasOpen = openedAt !== null && Date.now() - openedAt > 10_000;
                     engine.current = null;
                     container.replaceChildren();
                     // A session that was open and dropped, with a sign-in that needs nobody to type it, dials again on its own.
@@ -248,7 +251,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         destination: session.destination,
                         reason: null,
                         ownPathId: null,
-                        manager: false
+                        manager: false,
+                        detail
                     };
                     setChecked(null);
                     setPhase(ended);
@@ -470,6 +474,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         ) : (
                             <p className="max-w-md text-center text-sm">{endedText(t, phase)}</p>
                         )}
+                        {phase.failure && phase.detail ? (
+                            <p className="max-w-md select-text break-words text-center font-mono text-xs text-muted-foreground">{t("session.clientSaid", { detail: phase.detail })}</p>
+                        ) : null}
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button onClick={() => void begin()}>{phase.failure ? t("actions.retry") : t("session.reconnect")}</Button>
                             {direct.directBridge() && lastSession.current ? (
