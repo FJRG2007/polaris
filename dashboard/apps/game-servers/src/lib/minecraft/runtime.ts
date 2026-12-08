@@ -94,7 +94,8 @@ export function minecraftImageFor(
  * an optional Modrinth project's trailing "?" as part of its name and stops the
  * container on "Project(s) could not be located: [luckperms?]". On those the
  * optional projects are left out - optional means the server runs without them
- * - and the required ones kept.
+ * - and the required ones kept. On a modded server the plugin seed is left out
+ * too (see `withoutPluginSeed`).
  */
 export function minecraftReleaseEnv(
     imageRef: string | undefined,
@@ -104,14 +105,90 @@ export function minecraftReleaseEnv(
     const repository = imageRef.replace(/^(docker\.io\/)?(library\/)?/, "").split(/[:@]/)[0];
     if (repository !== MINECRAFT_IMAGE) return undefined;
     const tag = imageRef.split(":")[1] ?? "";
-    const projects = env.MODRINTH_PROJECTS;
-    if (!LEGACY_HELPER_TAGS.has(tag) || projects === undefined) return { BROADCAST_RCON_TO_OPS: "false" };
-    const required = projects
+    const stored = env.MODRINTH_PROJECTS;
+    if (stored === undefined) return { BROADCAST_RCON_TO_OPS: "false" };
+    const projects = withoutPluginSeed(stored, env.TYPE ?? "");
+    const legacy = LEGACY_HELPER_TAGS.has(tag);
+    if (!legacy && projects === stored) return { BROADCAST_RCON_TO_OPS: "false" };
+    const kept = projects
         .split(/[,\n]/)
         .map((project) => project.trim())
-        .filter((project) => project !== "" && !project.endsWith("?"));
-    return { BROADCAST_RCON_TO_OPS: "false", MODRINTH_PROJECTS: required.join(",") };
+        .filter((project) => project !== "" && !(legacy && project.endsWith("?")));
+    return { BROADCAST_RCON_TO_OPS: "false", MODRINTH_PROJECTS: kept.join(",") };
 }
 
 /** The tags whose image helper cannot read an optional project. */
 const LEGACY_HELPER_TAGS: ReadonlySet<string> = new Set(["java8", "java11"]);
+
+/**
+ * The server types itzg's image installs from a modpack rather than from a
+ * loader named here: the pack carries the loader (NeoForge, Fabric...) and every
+ * mod on it, so the server is modded whatever the type reads as.
+ *
+ * Listed from the image's `TYPE` values for modpack platforms. `CUSTOM` is left
+ * out on purpose - a jar somebody supplied may as well be a plugin server.
+ */
+const MODPACK_TYPES: ReadonlySet<string> = new Set([
+    "MODRINTH",
+    "AUTO_CURSEFORGE",
+    "CURSEFORGE",
+    "FTBA",
+    "FTB",
+    "GTNH"
+]);
+
+/** The software types that load mods through a loader of their own. */
+const MOD_LOADER_TYPES: ReadonlySet<string> = new Set(["FABRIC", "FORGE", "NEOFORGE", "QUILT"]);
+
+/** Whether this server type is installed from a modpack, so is modded. */
+export function isModpackType(type: string): boolean {
+    return MODPACK_TYPES.has(type.trim().toUpperCase());
+}
+
+/** Whether this server type loads mods and cannot load a Bukkit plugin. */
+export function isModdedType(type: string): boolean {
+    return isModpackType(type) || MOD_LOADER_TYPES.has(type.trim().toUpperCase());
+}
+
+/**
+ * The plugin list the template seeds, as the deploy should see it.
+ *
+ * Every server used to be created with `coreprotect?,luckperms?` whatever its
+ * software. Both are Bukkit plugins, but LuckPerms also publishes a NeoForge
+ * build on Modrinth, so on a modded server the image downloads that build - and
+ * on NeoForge 1.21.1 it throws "Capability has not been initialised" as a player
+ * joins, which kicks every player with "Invalid player data".
+ *
+ * The seed is recognized by `coreprotect?`: CoreProtect has no modded build at
+ * all, so a modded list carrying it is the untouched seed, not a choice. Only the
+ * two optional seed entries go; `luckperms` written without the "?" is somebody's
+ * decision and stays, as does a list where only `luckperms?` is left. Applied as
+ * a deploy overlay so servers created before the fix stop kicking players on
+ * their next start without anybody editing the setting.
+ */
+export function withoutPluginSeed(projects: string, type: string): string {
+    if (!isModdedType(type)) return projects;
+    const entries = projects
+        .split(/[,\n]/)
+        .map((project) => project.trim())
+        .filter((project) => project !== "");
+    if (!entries.some((entry) => entry.toLowerCase() === "coreprotect?")) return projects;
+    return withoutOptionalSeed(projects);
+}
+
+/**
+ * The list without the two optional seed entries, whatever else it carries. For
+ * a server moving onto a modpack, where the pack brings its own mods and neither
+ * Bukkit plugin can do anything but resolve to a modded build.
+ */
+export function withoutOptionalSeed(projects: string): string {
+    const entries = projects
+        .split(/[,\n]/)
+        .map((project) => project.trim())
+        .filter((project) => project !== "");
+    const kept = entries.filter((entry) => !PLUGIN_SEED.has(entry.toLowerCase()));
+    return kept.length === entries.length ? projects : kept.join(",");
+}
+
+/** The optional entries every server was once seeded with. */
+const PLUGIN_SEED: ReadonlySet<string> = new Set(["coreprotect?", "luckperms?"]);
