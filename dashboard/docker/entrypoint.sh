@@ -177,6 +177,21 @@ if [ -f apps/web/ws-server.bundle.cjs ]; then
     node apps/web/ws-server.bundle.cjs &
 fi
 
+# --- Remote desktop gateway bundle (best-effort) ----------------------------
+# The gateway runs in a container of its own that an update does not recreate,
+# so its open sessions survive. It watches its volume for a newer bundle and
+# moves new sessions onto it; copied whole under a temp name and renamed, so it
+# never starts a half-written file. Nothing here is fatal: without the volume
+# the gateway keeps the bundle it has.
+gateway_dir="${POLARIS_DESKTOP_GATEWAY_DIR:-/desktop-gateway}"
+if [ -f apps/web/desktop-gateway-service.bundle.cjs ] && [ -d "$gateway_dir" ] && [ -w "$gateway_dir" ]; then
+    if ! cmp -s apps/web/desktop-gateway-service.bundle.cjs "$gateway_dir/desktop-gateway-service.bundle.cjs" 2>/dev/null; then
+        cp apps/web/desktop-gateway-service.bundle.cjs "$gateway_dir/.bundle.tmp.$$" \
+            && mv -f "$gateway_dir/.bundle.tmp.$$" "$gateway_dir/desktop-gateway-service.bundle.cjs" \
+            || rm -f "$gateway_dir/.bundle.tmp.$$"
+    fi
+fi
+
 # --- Start the server -------------------------------------------------------
 # exec so the Node process becomes PID 1 and receives container signals.
 echo "polaris: starting dashboard on ${HOSTNAME:-0.0.0.0}:${PORT:-3000}"

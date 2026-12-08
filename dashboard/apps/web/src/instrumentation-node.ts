@@ -223,6 +223,14 @@ export async function registerNode(): Promise<void> {
         console.error("polaris: could not prepare the call server key:", error)
     );
 
+    // The remote desktop gateway reports healthy only once this key is on the
+    // volume they share, and until then the edge keeps desktop sessions on this
+    // container. Minted at boot so the gateway takes them from the first one.
+    const { ensureDesktopGatewayKey } = await import("./lib/remote-desktops-gateway-key");
+    void ensureDesktopGatewayKey().catch((error) =>
+        console.error("polaris: could not prepare the remote desktop gateway key:", error)
+    );
+
     // Chat's live changes reach the other dashboard replicas, and theirs reach
     // this one, from boot: a replica that has no stream open yet still has
     // writers whose messages the others' readers are waiting for.
