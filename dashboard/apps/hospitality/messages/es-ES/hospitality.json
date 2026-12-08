@@ -3766,7 +3766,7 @@
         "backOn": "Hay",
         "tax": "IVA",
         "hours": "Horario",
-        "sets": "Grupos de opciones",
+        "sets": "Opciones",
         "attach": "Poner estos grupos",
         "detach": "Quitar estos grupos",
         "pick": "Elegir {name}",
