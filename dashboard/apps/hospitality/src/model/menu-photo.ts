@@ -1,5 +1,5 @@
 /**
- * A printed menu, read from photos, as the rows of a catalogue import. The
+ * A printed menu, read from photos, as the rows of a catalog import. The
  * document reader turns each photo into lines of text; this reads those lines
  * the way a person reads a menu:
  *
@@ -170,7 +170,7 @@ function looksLikeDescription(text: string): boolean {
 }
 
 /**
- * The products a menu's text lists, in the shape of a catalogue import.
+ * The products a menu's text lists, in the shape of a catalog import.
  * `text` is the reader's output of every photo, joined with blank lines.
  */
 export function readMenuText(text: string, labels: MenuPhotoLabels): ImportRead {
