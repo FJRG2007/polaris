@@ -339,13 +339,19 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 <p className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
                     {name}
                 </p>
-                <CaptureButton status={capture.status} onResume={capture.resume} onFullscreen={toggleFullscreen} />
+                <CaptureButton status={capture.status} onResume={capture.resume} />
                 <VirtualKeyboard disabled={!live} onKey={send} onCtrlAltDel={() => engine.current?.ctrlAltDel()} />
                 <Button variant="ghost" size="sm" onClick={() => setShowOptions(true)} aria-label={t("session.options.open")}>
                     <Settings2 className="size-4 shrink-0" aria-hidden />
                     <span className="hidden md:inline">{t("session.options.open")}</span>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={toggleFullscreen} aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleFullscreen}
+                    aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+                    title={capture.status === "needsFullscreen" ? t("session.capture.needsFullscreenHint") : undefined}
+                >
                     {fullscreen ? <Shrink className="size-4 shrink-0" aria-hidden /> : <Expand className="size-4 shrink-0" aria-hidden />}
                     <span className="hidden md:inline">{fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>
                 </Button>
@@ -581,15 +587,16 @@ function SignInForm({
 
 /**
  * Whether the system shortcuts go to the remote computer: said when they do,
- * a button when one click makes them (full screen in a browser, or taking the
- * keyboard back after Ctrl+Alt+Home), nothing while there is no session.
+ * a button when one click takes the keyboard back (after Ctrl+Alt+Home),
+ * nothing while there is no session. Needing full screen is not a second
+ * button: the toolbar's own Full screen button carries that hint.
  */
-function CaptureButton({ status, onResume, onFullscreen }: { status: CaptureStatus; onResume: () => void; onFullscreen: () => void }) {
+function CaptureButton({ status, onResume }: { status: CaptureStatus; onResume: () => void }) {
     const t = useRemoteT();
-    if (status === "off") return null;
-    if (status === "released" || status === "needsFullscreen") {
+    if (status === "off" || status === "needsFullscreen") return null;
+    if (status === "released") {
         return (
-            <Button variant="ghost" size="sm" onClick={status === "released" ? onResume : onFullscreen} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
+            <Button variant="ghost" size="sm" onClick={onResume} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
                 <Command className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="hidden lg:inline">{t(`session.capture.${status}`)}</span>
             </Button>
