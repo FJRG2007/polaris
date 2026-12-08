@@ -631,15 +631,21 @@ export function blueprintFor(edition: "java" | "bedrock", blueprintId: string): 
     return blueprint;
 }
 
+/**
+ * Build a server. `orgId` is the organization shelf it is created on, or null for
+ * the owner's personal one: it is never read from the form, only from the shelf
+ * the caller has already checked the actor may manage.
+ */
 export async function createGameServer(
     ownerId: string,
     actorId: string,
-    input: CreateGameServerInput
+    input: CreateGameServerInput,
+    orgId: string | null = null
 ): Promise<CreatedGameServer> {
-    if (input.game === "ark") return createArkServer(ownerId, actorId, input);
-    if (input.game === "fivem") return createFivemServer(ownerId, actorId, input);
-    if (input.game === "hytale") return createHytaleServer(ownerId, actorId, input);
-    return createMinecraftServer(ownerId, actorId, input);
+    if (input.game === "ark") return createArkServer(ownerId, actorId, input, orgId);
+    if (input.game === "fivem") return createFivemServer(ownerId, actorId, input, orgId);
+    if (input.game === "hytale") return createHytaleServer(ownerId, actorId, input, orgId);
+    return createMinecraftServer(ownerId, actorId, input, orgId);
 }
 
 async function createMinecraftServer(
@@ -648,7 +654,8 @@ async function createMinecraftServer(
     input: CreateMinecraftServerInput & {
         /** The settings a saved template carries, already read and filtered. */
         readonly templateSettings?: Record<string, string>;
-    }
+    },
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const catalogId = TEMPLATE_BY_EDITION[input.edition];
     const manifest = findApp(catalogId);
@@ -737,7 +744,8 @@ async function createMinecraftServer(
             env: [...env.entries()].map(([key, value]) => ({ key, value }))
         },
         extra ? { extra } : undefined,
-        seed
+        seed,
+        orgId
     );
 
     // Which game this server was built to play and on what, so its own page can
@@ -860,7 +868,8 @@ async function anticheatSeed(
 async function createArkServer(
     ownerId: string,
     actorId: string,
-    input: CreateArkServerInput
+    input: CreateArkServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(ARK_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.arkUnavailable"));
@@ -894,7 +903,9 @@ async function createArkServer(
                 { host: ports.raw, container: ports.raw, protocol: "udp" },
                 { host: ports.query, container: ports.query, protocol: "udp" }
             ]
-        }
+        },
+        undefined,
+        orgId
     );
 
     await patchInstallConfig(install.installedAppId, {
@@ -945,7 +956,8 @@ async function createArkServer(
 async function createFivemServer(
     ownerId: string,
     actorId: string,
-    input: CreateFivemServerInput
+    input: CreateFivemServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(FIVEM_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.fivemUnavailable"));
@@ -977,7 +989,9 @@ async function createFivemServer(
             // over UDP, on the same port, and an address carries only the one.
             primary: { host: port, container: FIVEM_CONTAINER_PORT, protocol: "tcp" },
             extra: [{ host: port, container: FIVEM_CONTAINER_PORT, protocol: "udp" }]
-        }
+        },
+        undefined,
+        orgId
     );
 
     const now = new Date().toISOString();
@@ -1032,7 +1046,8 @@ async function createFivemServer(
 async function createHytaleServer(
     ownerId: string,
     actorId: string,
-    input: CreateHytaleServerInput
+    input: CreateHytaleServerInput,
+    orgId: string | null
 ): Promise<CreatedGameServer> {
     const manifest = findApp(HYTALE_CATALOG_ID);
     if (!manifest) throw new Error(gameMessage("games", "lib.hytaleUnavailable"));
@@ -1052,7 +1067,9 @@ async function createHytaleServer(
         },
         // UDP alone. A Hytale client speaks QUIC and nothing else, and a TCP
         // publication here would be a port nobody ever connects to.
-        { primary: { host: port, container: HYTALE_PORT, protocol: "udp" } }
+        { primary: { host: port, container: HYTALE_PORT, protocol: "udp" } },
+        undefined,
+        orgId
     );
 
     await patchInstallConfig(install.installedAppId, {

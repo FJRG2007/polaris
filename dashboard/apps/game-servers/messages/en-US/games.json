@@ -169,6 +169,7 @@
         "couldNotReadTheWorld": "Could not read the world",
         "checkTheDetailsAndTry": "Check the details and try again",
         "couldNotCreateTheServer": "Could not create the server",
+        "notAllowedInOrganization": "Your role in this organization cannot add servers. Ask an owner, or switch to your personal workspace.",
         "giveTheTemplateAName": "Give the template a name",
         "couldNotSaveThisAs": "Could not save this as a template",
         "couldNotDeleteThatTemplate": "Could not delete that template",

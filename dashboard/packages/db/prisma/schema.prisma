@@ -4731,10 +4731,15 @@ model InstalledApp {
     // installing | running | stopped | failed | removed
     status          String   @default("installing")
     installedById   String?  @db.Uuid
+    // The organization shelf it was installed on, or null for a personal one.
+    // Every install made before shelves existed stays null and so stays on its
+    // owner's personal shelf. Not a foreign key, like every other orgId here.
+    orgId           String?  @db.Uuid
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
     @@index([ownerId])
+    @@index([orgId])
     @@index([ownerId, name, id])
     @@index([name, id])
     @@index([createdAt, id])
