@@ -111,11 +111,11 @@
     },
     "setup": {
         "title": "Prepara tu local",
-        "description": "Con el ejemplo tienes una carta y un salón de ocho mesas listos para cobrar. Luego puedes cambiarlo todo.",
+        "description": "Con el ejemplo tienes una carta y una sala de ocho mesas listas para cobrar. Luego puedes cambiarlo todo.",
         "askManager": "Primero un encargado tiene que preparar el local.",
         "start": "Usar el ejemplo",
         "sampleVenue": "Mi local",
-        "sampleRoom": "Salón",
+        "sampleRoom": "Sala",
         "sampleCsv": "categoria,nombre,precio,iva,alergenos,estacion\nBebidas,Agua,1.80,10,,bar\nBebidas,Caña,2.50,10,gluten,bar\nBebidas,Refresco,2.20,10,,bar\nBebidas,Café,1.50,10,leche,bar\nEntrantes,Patatas bravas,5.50,10,huevos,kitchen\nEntrantes,Croquetas,7.00,10,gluten|leche|huevos,kitchen\nPrincipales,Hamburguesa,11.50,10,gluten|leche|huevos|sesamo,kitchen\nPrincipales,Pescado a la plancha,14.00,10,pescado,kitchen\nPostres,Tarta de queso,5.00,10,leche|huevos|gluten,kitchen\n",
         "empty": "Empezar con la carta vacía"
     },
@@ -199,13 +199,13 @@
         "kitchen": "Cocina",
         "bar": "Barra",
         "direct": "Se sirve directo",
-        "title": "Puestos",
+        "title": "Partidas",
         "hint": "Dónde se preparan los pedidos. Un plato va a la primera cocina que atiende la sala donde se pidió; una bebida, a la primera barra.",
         "allRooms": "Todas las salas",
         "kinds": {
             "kitchen": "Cocina",
             "bar": "Barra",
-            "other": "Otro puesto"
+            "other": "Otra partida"
         },
         "kindHints": {
             "kitchen": "Recibe lo que la carta manda a cocina, de las salas que atiende.",
@@ -213,19 +213,19 @@
             "other": "Recibe solo lo que una familia o producto le manda, como un horno de pizza."
         },
         "edit": "Editar {name}",
-        "add": "Añadir puesto",
-        "editTitle": "Editar puesto",
-        "newTitle": "Nuevo puesto",
+        "add": "Añadir partida",
+        "editTitle": "Editar partida",
+        "newTitle": "Nueva partida",
         "remove": "Quitar",
         "name": "Nombre",
         "namePlaceholder": "Horno, parrilla",
         "kind": "Tipo",
         "rooms": "Salas que atiende",
-        "roomsHint": "Ninguna marcada: todas. Una sala sin puesto de este tipo manda sus pedidos al primero.",
-        "gone": "Ese puesto ya no está.",
-        "nameNeeded": "Ponle un nombre al puesto.",
-        "tooMany": "Un local puede tener hasta {count} puestos.",
-        "lastOne": "Un local necesita al menos un puesto. Para servirlo todo directo, elige Sin cocina en Preparación.",
+        "roomsHint": "Ninguna marcada: todas. Una sala sin partida de este tipo manda sus pedidos a la primera.",
+        "gone": "Esa partida ya no está.",
+        "nameNeeded": "Ponle un nombre a la partida.",
+        "tooMany": "Un local puede tener hasta {count} partidas.",
+        "lastOne": "Un local necesita al menos una partida. Para servirlo todo directo, elige Sin cocina en Preparación.",
         "busy": "{count, plural, one {Aún se está preparando # cosa} other {Aún se están preparando # cosas}} ahí. Quítalo cuando esté todo listo.",
         "prepMode": "Comandas",
         "prepModes": {
@@ -333,7 +333,7 @@
             "plu": "PLU",
             "description": "Descripción",
             "available": "Disponible",
-            "station": "Estación",
+            "station": "Partida",
             "image": "Enlace foto",
             "optionGroup": "Grupo opciones",
             "option": "Opción",
@@ -436,7 +436,7 @@
         "settings": "Ajustes"
     },
     "service": {
-        "noFloor": "Aún no hay salón",
+        "noFloor": "Aún no hay sala",
         "noFloorHint": "Prepara antes el local en Carta.",
         "noFloorAsk": "Pide a un encargado que prepare el local.",
         "setUp": "Preparar el local"
@@ -458,7 +458,7 @@
         "state": {
             "free": "libre",
             "open": "abierta",
-            "pending": "sin marchar",
+            "pending": "sin enviar",
             "billed": "pide cuenta",
             "seated": "sentados",
             "kitchen": "en cocina",
@@ -516,22 +516,22 @@
     },
     "order": {
         "back": "Volver a sala",
-        "course": "Pase",
+        "course": "Plato",
         "courses": {
             "0": "Ya",
             "1": "1º",
             "2": "2º",
             "3": "Postre"
         },
-        "send": "Marchar",
+        "send": "Enviar a cocina",
         "repeat": "Otra ronda",
         "repeatMissing": "{count, plural, one {# producto ya no está} other {# productos ya no están}} en la carta",
         "sent": "Enviado a cocina y barra",
         "remove": "Quitar",
         "less": "Uno menos",
         "status": {
-            "pending": "por marchar",
-            "sent": "marchado",
+            "pending": "sin enviar",
+            "sent": "enviado",
             "ready": "listo",
             "served": "servido",
             "void": "anulado"
@@ -549,7 +549,7 @@
             "noOnion": "Sin cebolla",
             "noIce": "Sin hielo"
         },
-        "add": "Poner",
+        "add": "Añadir",
         "more": "Uno más",
         "change": "Cambiar {name}",
         "noteLine": "Nota para {name}",
@@ -603,8 +603,8 @@
         "openPriceNeeded": "{name} necesita un importe. Quítalo y añádelo de nuevo."
     },
     "kitchen": {
-        "station": "Puesto",
-        "all": "Todos",
+        "station": "Partida",
+        "all": "Todas",
         "undo": "Deshacer",
         "empty": "Nada pendiente",
         "minutes": "{count} min",
@@ -944,7 +944,7 @@
         "needed": "Hace falta un encargado. Pide que escriba su PIN.",
         "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
         "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
-        "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Impuestos y moneda.",
+        "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Ajustes > Personal.",
         "notManager": "Ese PIN no es de un encargado. Pide a uno."
     },
     "void": {
@@ -1210,7 +1210,7 @@
         },
         "kitchen": {
             "notPrinted": "Comanda sin imprimir en {stations}",
-            "notPrintedAny": "La comanda no se imprimió en las estaciones",
+            "notPrintedAny": "La comanda no se imprimió en las partidas",
             "missing": "Se quitó la impresora elegida. Elige otra en los ajustes del local.",
             "failed": "No se pudo imprimir la comanda.",
             "again": "Reimprimir",
@@ -1332,7 +1332,7 @@
         "badge": "Rehecho",
         "line": "Rehacer {name}",
         "title": "Rehacer",
-        "hint": "Sale uno nuevo a su estación sin cargo. El motivo queda registrado.",
+        "hint": "Sale uno nuevo a su partida sin cargo. El motivo queda registrado.",
         "confirm": "Rehacer",
         "done": "{name} enviado de nuevo",
         "notSent": "Solo se puede rehacer una línea ya enviada."
@@ -1579,14 +1579,14 @@
     "display": {
         "screen": "Pantalla {no}",
         "screenLabel": "Pantalla nº",
-        "welcome": "Bienvenido",
+        "welcome": "Te damos la bienvenida",
         "toPay": "A pagar ahora",
         "total": "Total",
         "paidSoFar": "Ya pagado",
         "thanks": "Gracias",
         "paid": "Pagado {amount}",
-        "change": "Su cambio",
-        "scan": "Escanee su recibo",
+        "change": "Tu cambio",
+        "scan": "Escanea para ver tu ticket",
         "tillScreen": "Pantalla cliente",
         "tillOff": "No"
     },
@@ -1902,13 +1902,13 @@
         "erase": "Borrar",
         "go": "Entrar",
         "none": "No hay personal para elegir",
-        "noneHint": "Un encargado lo añade en la pestaña Carta, en Impuestos y moneda.",
-        "needsPin": "{name} necesita un PIN antes. Un encargado lo pone en Impuestos y moneda.",
+        "noneHint": "Un encargado lo añade en Ajustes > Personal.",
+        "needsPin": "{name} necesita un PIN antes. Un encargado lo pone en Ajustes > Personal.",
         "needsPinShort": "Falta el PIN",
         "deviceOnly": "Solo un dispositivo compartido elige quién atiende.",
         "off": "Este local no pregunta quién atiende.",
         "gone": "Esa persona ya no está en el personal.",
-        "noPin": "{name} aún no tiene PIN. Un encargado puede ponerlo en Impuestos y moneda.",
+        "noPin": "{name} aún no tiene PIN. Un encargado puede ponerlo en Ajustes > Personal.",
         "wrongPin": "Ese PIN no es correcto. Prueba otra vez.",
         "edit": "Editar a {name}",
         "editTitle": "Cambiar a {name}",
@@ -1920,7 +1920,8 @@
         "theirPin": "PIN de {name}",
         "fromVenue": "De {venue}",
         "leave": "Quitar a {name} de este local",
-        "pinToShare": "Escribe el PIN de {name} para añadir un local: no puede tenerlo nadie más allí."
+        "pinToShare": "Escribe el PIN de {name} para añadir un local: no puede tenerlo nadie más allí.",
+        "openSettings": "Abrir Personal"
     },
     "reports": {
         "title": "Informe de ventas",
@@ -2072,10 +2073,10 @@
         "badPercents": "Números enteros del 1 al 50, hasta 4."
     },
     "pass": {
-        "count": "{count, plural, one {# cuenta} other {# cuentas}}, {ready} listas",
+        "count": "{count, plural, one {# comanda} other {# comandas}}, {ready} listas",
         "undo": "Anular servido",
         "empty": "Nada en el pase",
-        "emptyHint": "Aquí salen las cuentas con platos en cocina o barra, primero las listas.",
+        "emptyHint": "Aquí salen las comandas con platos en cocina o barra, primero las listas.",
         "allReady": "Todo listo",
         "readyOf": "{ready} de {count} listos",
         "lineReady": "Listo en el pase",
@@ -2170,7 +2171,7 @@
         "display": "Lo que ve el cliente en la caja",
         "till": "Cobra y cierra el día",
         "reports": "Elige un periodo para ver lo vendido",
-        "menu": "Añade productos, precios y salones",
+        "menu": "Añade productos, precios y salas",
         "devices": "Vincula tablets, móviles y pantallas",
         "clock": "Ficha la entrada, la salida y las pausas",
         "delivery": "Envía los repartos y mira dónde está cada uno",
@@ -2482,11 +2483,11 @@
     },
     "splitPrint": {
         "title": "Tickets separados",
-        "hint": "Cada estación imprime lo suyo en su impresora: bebidas y comida salen en tickets distintos.",
+        "hint": "Cada partida imprime lo suyo en su impresora: bebidas y comida salen en tickets distintos.",
         "combine": "Un ticket por impresora",
-        "combineOn": "Las estaciones que comparten impresora sacan un ticket juntas.",
-        "combineOff": "Cada estación saca su ticket, aunque compartan impresora.",
-        "noPrinter": "Esta estación no tiene impresora elegida arriba.",
+        "combineOn": "Las partidas que comparten impresora sacan un ticket juntas.",
+        "combineOff": "Cada partida saca su ticket, aunque compartan impresora.",
+        "noPrinter": "Esta partida no tiene impresora elegida arriba.",
         "alsoOn": "Copia también en",
         "onePrinter": "Añade otra impresora para sacar copias."
     },
@@ -3085,27 +3086,27 @@
         "new": "Nuevo menú",
         "edit": "Editar menú",
         "badge": "Menú",
-        "hint": "Se vende como una línea a su precio. Cada plato elegido va a su estación, en el pase que pongas aquí.",
-        "courses": "Pases",
+        "hint": "Se vende como una línea a su precio. Cada opción elegida va a su partida, en el plato que pongas aquí.",
+        "courses": "Platos",
         "courseName": "Nombre",
-        "firesAs": "Pase en cocina",
+        "firesAs": "Plato en cocina",
         "picks": "El cliente elige",
         "optional": "Se puede omitir",
         "dishes": "Platos",
         "addDish": "Añadir plato",
-        "addCourse": "Añadir pase",
+        "addCourse": "Añadir plato",
         "supplement": "Suplemento",
         "supplementHint": "El suplemento se suma al precio del menú cuando se elige ese plato. Déjalo vacío si no tiene.",
         "removeDish": "Quitar {name}",
-        "removeCourse": "Quitar el pase {name}",
+        "removeCourse": "Quitar el plato {name}",
         "fewer": "Uno menos",
         "more": "Uno más",
         "dishGone": "Ya no está en la carta",
         "problems": {
-            "name": "Ponle nombre al pase.",
-            "options": "Añade al menos un plato.",
+            "name": "Ponle nombre al plato.",
+            "options": "Añade al menos una opción a este plato.",
             "supplement": "Escribe un importe como 3,50.",
-            "none": "Añade al menos un pase."
+            "none": "Añade al menos un plato al menú."
         },
         "defaults": {
             "first": "Primeros",
@@ -3122,7 +3123,7 @@
         "dishesOf": "Platos de {name}",
         "refused": {
             "dishes": "Un menú solo puede ofrecer platos de esta carta, y no otros menús.",
-            "incomplete": "A {name} le falta una elección. Ábrelo y elige un plato en cada pase.",
+            "incomplete": "A {name} le falta una elección. Ábrelo y elige una opción en cada plato.",
             "partOf": "Este plato es parte de {name}. Quita el menú entero.",
             "splitWhole": "{name} se mueve entero, con sus platos. Muévelo todo.",
             "minimum": "{name} se vende a partir de {count} personas."
@@ -3261,7 +3262,7 @@
         "title": "Pasos de servicio",
         "hint": "Apaga lo que este local no hace. Las pantallas se saltan los pasos apagados.",
         "prep": {
-            "title": "Preparación en puestos",
+            "title": "Preparación en partidas",
             "on": "Los pedidos van a las pantallas e impresoras de cocina y barra.",
             "off": "Sin cocina ni barra: todo lo sirve quien toma la comanda.",
             "modes": {
@@ -3271,14 +3272,14 @@
             },
             "hints": {
                 "screen": "Las comandas se imprimen y esperan en pantalla hasta marcarse listas.",
-                "print": "Las comandas salen en cada puesto. Nada que marcar listo ni pasar.",
+                "print": "Las comandas salen en cada partida. Nada que marcar listo ni pasar.",
                 "none": "Sin cocina ni barra: todo lo sirve quien toma la comanda."
             }
         },
         "pass": {
             "title": "Pase",
-            "on": "Lo que un puesto termina espera en el pase hasta que alguien lo saca.",
-            "off": "Lo que un puesto termina cuenta como servido."
+            "on": "Lo que una partida termina espera en el pase hasta que alguien lo saca.",
+            "off": "Lo que una partida termina cuenta como servido."
         },
         "cleaning": {
             "title": "Limpiar mesa",
@@ -3286,9 +3287,9 @@
             "off": "Una mesa pagada queda libre al momento."
         },
         "prepOffHint": "La preparación está apagada en Ajustes: los pedidos se sirven directo y aquí no llega nada.",
-        "passOffHint": "El pase está apagado en Ajustes: lo que terminan los puestos se sirve al momento.",
-        "printOnlyHint": "Las comandas solo se imprimen en los puestos: aquí no se sigue nada.",
-        "printOnlyStation": "Este puesto solo imprime sus comandas, así que no llegan aquí.",
+        "passOffHint": "El pase está apagado en Ajustes: lo que terminan las partidas se sirve al momento.",
+        "printOnlyHint": "Las comandas solo se imprimen en las partidas: aquí no se sigue nada.",
+        "printOnlyStation": "Esta partida solo imprime sus comandas, así que no llegan aquí.",
         "change": "Cambiar en Ajustes",
         "askManager": "Un encargado puede cambiarlo en Ajustes."
     },
@@ -3309,7 +3310,7 @@
         "taxes": "Impuestos y redondeo",
         "service": "Servicio",
         "rooms": "Salas",
-        "stations": "Puestos y pasos",
+        "stations": "Partidas e impresión",
         "payments": "Cobros y propinas",
         "invoicing": "Facturas",
         "staff": "Personal",
@@ -3364,7 +3365,7 @@
         "whatMoves": "Qué se mueve",
         "tables": "{count, plural, one {# mesa} other {# mesas}}",
         "areaMoves": "Zona {name}, con sus precios y su carta",
-        "stationMoves": "Puesto {name}",
+        "stationMoves": "Partida {name}",
         "stationShared": "{name} se queda: sirve también otras salas",
         "stationKeyTaken": "{name} se queda: el otro local ya tiene uno",
         "merge": "Se mueven todas las salas: los dos locales pasan a ser uno.",
@@ -3392,7 +3393,7 @@
         "blockOnClock": "{name} está fichado. Que fiche la salida antes.",
         "gone": "Ese movimiento ya no existe.",
         "laterMove": "Estas salas se movieron otra vez después. Deshaz ese movimiento antes.",
-        "undoStationTaken": "Donde vuelven se creó un puesto llamado {name}. Renombra uno de los dos antes."
+        "undoStationTaken": "Donde vuelven se creó una partida llamada {name}. Renombra una de las dos antes."
     },
     "venues": {
         "archived": "Ese local está archivado. Elige otro.",
@@ -3809,7 +3810,7 @@
             "soldOut": "Marcar agotados",
             "backOn": "Volver a vender",
             "tax": "Cambiar el IVA",
-            "station": "Enviar a impresora o puesto",
+            "station": "Enviar a impresora o partida",
             "hours": "Cambiar el horario",
             "sets": "Poner o quitar grupos comunes"
         },
@@ -3928,7 +3929,7 @@
     },
     "checkNote": {
         "title": "Nota de la cuenta",
-        "hint": "Sale en los primeros tickets de su puesto y no cambia una vez enviada la cuenta.",
+        "hint": "Sale en los primeros tickets de su partida y no cambia una vez enviada la cuenta.",
         "placeholder": "Todos los segundos a la vez, tarta...",
         "label": "Nota general",
         "edit": "Cambiar nota general",
@@ -4001,7 +4002,7 @@
         "reading": "Leyendo los archivos",
         "read": "Revisar archivos",
         "readAgain": "Volver a leer",
-        "others": "Además, {stations} puestos, {staff} personas de personal y {customers} clientes",
+        "others": "Además, {stations} partidas, {staff} personas de personal y {customers} clientes",
         "more": "{count, plural, one {Y # producto más} other {Y # productos más}}",
         "issues": "{count, plural, one {# fila con un problema} other {# filas con un problema}}",
         "issue": "{sheet}, fila {row}: {reason}",
@@ -4018,7 +4019,7 @@
         "add": "Añadir a este local",
         "adding": "Añadiendo",
         "added": "Importado",
-        "summary": "{added} añadidos, {repriced} precios fijados, {skipped} omitidos, {stations} puestos, {staff} personal, {customers} clientes",
+        "summary": "{added} añadidos, {repriced} precios fijados, {skipped} omitidos, {stations} partidas, {staff} personal, {customers} clientes",
         "undoTitle": "¿Deshacer la última importación?",
         "undoHint": "Se quita lo que añadió. Los clientes, y lo que siga en una cuenta abierta, se conservan.",
         "state": {

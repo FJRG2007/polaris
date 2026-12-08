@@ -15,7 +15,9 @@
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
+import Link from "next/link";
 import { TOUCH, TOUCH_TALL } from "./touch";
+import { settingsHref } from "../model/settings-sections";
 import { SWATCH } from "./swatch";
 import { Button, cn, useToast } from "@polaris/ui";
 import { PinPad, pinReady } from "./pin-pad";
@@ -28,7 +30,8 @@ import { ORDER_SENT_EVENT, asksAfterSend, asksPin, asksWho } from "../model/staf
 
 const CACHE = "on-duty";
 
-export function StaffGate({ children }: { children: ReactNode }) {
+/** `manager` adds a way to Settings > Staff where the list is empty; devices pass none. */
+export function StaffGate({ children, manager = false }: { children: ReactNode; manager?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [duty, setDuty] = useState<OnDutyView | null>(() => readCache<OnDutyView>(CACHE));
@@ -68,6 +71,7 @@ export function StaffGate({ children }: { children: ReactNode }) {
         return (
             <StaffPicker
                 duty={duty}
+                manager={manager}
                 onBack={current ? () => setPicking(false) : undefined}
                 onPicked={(id) => {
                     remember({ ...duty, current: id });
@@ -97,7 +101,7 @@ export function StaffGate({ children }: { children: ReactNode }) {
     );
 }
 
-export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) => void; onBack?: () => void }) {
+export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) => void; onBack?: () => void; manager?: boolean }) {
     const t = useHospitalityT();
     const [asking, setAsking] = useState<ServerView | null>(null);
     const [pin, setPin] = useState("");
@@ -173,6 +177,11 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
                     <UserRound className="size-8 text-muted-foreground" aria-hidden />
                     <p className="font-medium">{t("staff.none")}</p>
                     <p className="text-sm text-muted-foreground">{t("staff.noneHint")}</p>
+                    {props.manager ? (
+                        <Button asChild variant="outline" className={TOUCH}>
+                            <Link href={settingsHref("staff")}>{t("staff.openSettings")}</Link>
+                        </Button>
+                    ) : null}
                 </div>
             ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
