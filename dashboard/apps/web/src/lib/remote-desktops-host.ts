@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { createHmac } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
@@ -56,9 +57,16 @@ export function signDesktopTicket(claims: DesktopTicketClaims, secret: string, n
     return `${body}.${mac}`;
 }
 
-/** The ticket the app hands the browser for a session it has just recorded. */
+/**
+ * The ticket the app hands the browser for a session it has just recorded.
+ *
+ * Signed with the gateway key on the shared volume, which both gateways accept,
+ * so the ticket opens whichever of them the edge routes the session to. The
+ * auth secret signs only when there is no volume - a dev run, or a compose file
+ * older than the image - and then only the sidecar is there to read it.
+ */
 export async function mintDesktopTicket(claims: DesktopTicketClaims): Promise<{ token: string; path: string; expiresAt: number }> {
-    const secret = process.env.POLARIS_AUTH_SECRET ?? "";
+    const secret = (await ensureDesktopGatewayKey()) ?? process.env.POLARIS_AUTH_SECRET ?? "";
     if (!secret) throw new Error("POLARIS_AUTH_SECRET is not set");
     const now = Date.now();
     return { token: signDesktopTicket(claims, secret, now), path: DESKTOP_GATEWAY_PATHS[claims.proto], expiresAt: now + DESKTOP_TICKET_MS };
@@ -180,19 +188,38 @@ export interface ProbeAnswer {
 
 const probeAnswerSchema = z.object({ reason: z.string().regex(/^[a-zA-Z]{1,32}$/), hostKey: z.string().max(4096).optional() });
 
+/** Where a Check is asked, in order: the gateway's own container when the
+ *  dashboard holds its key, then the dashboard's in-process gateway, which the
+ *  limited edition and an install without the container only have. */
+export function desktopProbeTargets(env: NodeJS.ProcessEnv, gatewayKey: string | null): { url: string; key: string }[] {
+    const local = { url: `http://127.0.0.1:${Number(env.POLARIS_WS_PORT || 3001)}/desktop/probe`, key: env.POLARIS_AUTH_SECRET ?? "" };
+    if (!gatewayKey) return [local];
+    const service = (env.POLARIS_DESKTOP_GATEWAY_URL || "http://desktop-gateway:3002").replace(/\/+$/, "");
+    return [{ url: `${service}/desktop/probe`, key: gatewayKey }, local];
+}
+
 /** Ask the desktop gateway, which makes every session's dial, to make this one. Null when it cannot be asked. */
 async function askGateway(body: { host: string; port: number; via: PathVia | null; capture?: boolean; }): Promise<ProbeAnswer | null> {
-    const port = Number(process.env.POLARIS_WS_PORT || 3001);
-    const response = await fetch(`http://127.0.0.1:${port}/desktop/probe`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-internal-key": process.env.POLARIS_AUTH_SECRET ?? "" },
-        body: JSON.stringify(body),
-        // A jump host's login and the computer's dial, each with its own ten seconds.
-        signal: AbortSignal.timeout(25_000)
-    }).catch(() => null);
-    if (!response?.ok) return null;
-    const parsed = probeAnswerSchema.safeParse(await response.json().catch(() => null));
-    return parsed.success ? parsed.data : null;
+    for (const target of desktopProbeTargets(process.env, await ensureDesktopGatewayKey())) {
+        let timedOut = false;
+        const response = await fetch(target.url, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": target.key },
+            body: JSON.stringify(body),
+            // A jump host's login and the computer's dial, each with its own ten seconds.
+            signal: AbortSignal.timeout(25_000)
+        }).catch((error: unknown) => {
+            timedOut = error instanceof Error && error.name === "TimeoutError";
+            return null;
+        });
+        // A gateway that took the whole dial and did not answer is the answer:
+        // asking the next one would only make the reader wait twice as long.
+        if (timedOut) return null;
+        if (!response?.ok) continue;
+        const parsed = probeAnswerSchema.safeParse(await response.json().catch(() => null));
+        return parsed.success ? parsed.data : null;
+    }
+    return null;
 }
 
 /**

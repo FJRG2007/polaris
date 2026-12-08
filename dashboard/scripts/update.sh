@@ -313,6 +313,18 @@ ROLLING_SERVICES="edge-guard"
 # keeps the image it was created from.
 SINGLE_INSTANCE_SERVICES="postgres traefik livekit mc-router caddy"
 
+# HANDOFF_SERVICES run on the dashboard's image but take their code from a volume
+# the dashboard refreshes on every boot, and move new work onto it themselves. The
+# remote desktop gateway is one: every open browser desktop session is a socket
+# held by that container, so recreating it drops all of them. A newer dashboard
+# image is therefore never a reason to replace it - the code arrives without that
+# - and it is not pulled separately, because its image is the one the dashboard
+# step has just pulled or built (on a source build a pull would overwrite the
+# local build). It is started when it has no container, which is how an install
+# that predates it gets one, and recreated only when the release changes its
+# definition.
+HANDOFF_SERVICES="desktop-gateway"
+
 # Whether $1 is a word of the list $2.
 in_list() {
     case " $2 " in
@@ -402,6 +414,10 @@ roll_service() {
     if [ -n "$current" ] && [ -n "$running" ] && [ "$current" != "$running" ]; then
         if in_list "$svc" "$SINGLE_INSTANCE_SERVICES"; then
             log "$svc: a newer ${ref} was published; not applied now, because replacing $svc interrupts it - it goes in with the next release that changes $svc"
+            return 0
+        fi
+        if in_list "$svc" "$HANDOFF_SERVICES"; then
+            log "$svc: a newer ${ref} is here; leaving it running, because its code arrives on its volume and replacing it would drop its open sessions"
             return 0
         fi
         log "$svc: a newer ${ref} was published; recreating it"
@@ -710,11 +726,16 @@ main() {
     # The supporting images, best-effort: one the registry cannot serve right now
     # must not abort an update whose point has already been fetched or built. The
     # dashboard is excluded by name - it has just been dealt with, and on a source
-    # build pulling it would fetch the very image the build replaced.
+    # build pulling it would fetch the very image the build replaced. The same
+    # goes for HANDOFF_SERVICES, which run on that image.
     if [ -n "$(printf '%s' "$others" | tr -d ' ')" ]; then
         log "pulling the supporting images"
+        pulled=""
+        for service in $others; do
+            in_list "$service" "$HANDOFF_SERVICES" || pulled="$pulled $service"
+        done
         # shellcheck disable=SC2086 # deliberate word splitting: a service list
-        $compose pull $others || err "some supporting images could not be pulled; continuing with what is here"
+        [ -z "$pulled" ] || $compose pull $pulled || err "some supporting images could not be pulled; continuing with what is here"
 
         # On a source build the checkout IS the update, so the sidecars have to be
         # rebuilt from it as well. Without this, compose keeps whatever image it built
