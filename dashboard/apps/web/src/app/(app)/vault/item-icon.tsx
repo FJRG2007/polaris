@@ -21,7 +21,7 @@
 import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { SiteLogo } from "@/components/site-logo";
-import { firstSiteHost } from "@/lib/site-logo/site";
+import { firstSiteHost } from "@polaris/core/site-host";
 import { ITEM_API_KEY, itemKind, type VaultItem } from "./vault-model";
 import { Contact, CreditCard, FileText, KeyRound, KeySquare, Terminal } from "lucide-react";
 

@@ -8,7 +8,7 @@
 ## What happened
 
 A login saved with two websites, a server's public address first and its name
-second (`https://203.0.113.10/` then `https://example.onpolaris.app/`), was drawn
+second (`https://203.0.113.10/` then `https://example.com/`), was drawn
 with letters in the Vault list, while the site behind the name does have an icon.
 
 ## Cause

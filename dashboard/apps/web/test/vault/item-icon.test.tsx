@@ -110,12 +110,12 @@ describe("the item square", () => {
         const login = item(core.CIPHER_LOGIN, (draft) => {
             draft.login.uris = [
                 { uri: "https://203.0.113.10/", match: null },
-                { uri: "https://example.onpolaris.app/", match: null }
+                { uri: "https://example.com/", match: null }
             ];
         });
         const { container } = render(<ItemIcon item={login} logos />);
         expect(container.querySelector("img")?.getAttribute("src")).toBe(
-            "/api/site-logo/example.onpolaris.app"
+            "/api/site-logo/example.com"
         );
     });
 

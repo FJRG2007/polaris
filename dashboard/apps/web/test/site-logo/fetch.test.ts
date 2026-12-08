@@ -102,11 +102,10 @@ describe("findSiteLogo", () => {
             });
         };
         for (const path of ["/favicon.ico", "/apple-touch-icon.png", "/"]) {
-            sites.set(`https://example.onpolaris.app${path}`, refused);
-            sites.set(`https://onpolaris.app${path}`, refused);
-            sites.set(`https://www.onpolaris.app${path}`, refused);
+            sites.set(`https://example.com${path}`, refused);
+            sites.set(`https://www.example.com${path}`, refused);
         }
-        expect(await findSiteLogo("example.onpolaris.app")).toBeNull();
-        expect(asked.some((href) => href.startsWith("https://example.onpolaris.app/"))).toBe(true);
+        expect(await findSiteLogo("example.com")).toBeNull();
+        expect(asked.some((href) => href.startsWith("https://example.com/"))).toBe(true);
     });
 });
