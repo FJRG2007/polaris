@@ -186,6 +186,7 @@
             "cannotPreview": "This session cannot preview a role."
         },
         "aiKeys": {
+            "cloudForm": "Add this connection from its own sign-in form, with the method and region it needs.",
             "catalogUnreachable": "The catalog could not be reached.",
             "catalogEmpty": "The catalog listed no usable models.",
             "checkKey": "Check the key",

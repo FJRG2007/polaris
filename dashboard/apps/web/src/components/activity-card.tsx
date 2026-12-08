@@ -260,8 +260,11 @@ export function ActivityCard({
     const game = gameOf(activity);
     // A picture that did not load - a server with no icon, a stopped one - is
     // replaced by the game's mark rather than left as a broken image.
-    const [broken, setBroken] = useState(false);
-    const picture = activity.imageUrl && !broken ? activity.imageUrl : null;
+    // Remembered per address, so the next song's cover is tried afresh, and a
+    // skeleton stands in until the one being fetched has arrived.
+    const [broken, setBroken] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
+    const picture = activity.imageUrl && activity.imageUrl !== broken ? activity.imageUrl : null;
     return (
         <section
             aria-label={activityLine(activity, t)}
@@ -272,7 +275,12 @@ export function ActivityCard({
             </p>
             <div className="mt-2 flex items-center gap-3">
                 <span className="relative size-14 shrink-0">
-                    <span className="flex size-full items-center justify-center overflow-hidden rounded-md bg-muted">
+                    <span
+                        className={cn(
+                            "flex size-full items-center justify-center overflow-hidden rounded-md bg-muted",
+                            picture && loaded !== picture && "animate-pulse"
+                        )}
+                    >
                         {picture ? (
                             // A picture from the music service's CDN, the
                             // server's own icon, or the game's store art this
@@ -283,11 +291,17 @@ export function ActivityCard({
                                 alt=""
                                 className={cn(
                                     "size-full object-cover",
+                                    loaded !== picture && "opacity-0",
                                     // A server's 64px icon is pixel art; box art is not.
                                     activity.source === "minecraft" && "[image-rendering:pixelated]"
                                 )}
                                 referrerPolicy="no-referrer"
-                                onError={() => setBroken(true)}
+                                // A cached image can finish before React listens.
+                                ref={(el) => {
+                                    if (el?.complete && el.naturalWidth > 0) setLoaded(picture);
+                                }}
+                                onLoad={() => setLoaded(picture)}
+                                onError={() => setBroken(picture)}
                             />
                         ) : game ? (
                             <GameLogo game={game} className="size-10" />

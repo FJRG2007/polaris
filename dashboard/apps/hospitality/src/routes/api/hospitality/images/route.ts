@@ -23,7 +23,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
     try {
-        await host.session.requirePermission(own("hospitality.manage"));
+        await host.session.requirePermission(own("hospitality.menu.write"));
     } catch {
         return Response.json({ error: "forbidden" }, { status: 403 });
     }
@@ -53,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
 
 export async function GET(request: Request): Promise<Response> {
     try {
-        await host.session.requirePermission(own("hospitality.use"));
+        await host.session.requirePermission(own("hospitality.menu.read"));
     } catch {
         return new Response(null, { status: 401 });
     }

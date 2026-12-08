@@ -486,6 +486,43 @@
                 "none": "None",
                 "read": "Read",
                 "write": "Read and write"
+            },
+            "quick": {
+                "full": "Full",
+                "read": "Read only",
+                "none": "None"
+            },
+            "custom": "Custom",
+            "quickOf": "{group}: quick choice",
+            "requested": "Requested",
+            "dangerous": "Sensitive",
+            "dangerousHint": "Moves money, deletes records or changes settings",
+            "domainOf": "Access to {group}",
+            "domainLevel": {
+                "edit": "Edit",
+                "view": "View",
+                "none": "None"
+            },
+            "general": "General",
+            "more": "+{count} more",
+            "fewer": "Show less",
+            "domains": {
+                "menu": "Menu",
+                "orders": "Orders",
+                "reservations": "Reservations",
+                "customers": "Customers",
+                "staff": "Staff",
+                "stock": "Stock",
+                "cash": "Cash",
+                "settings": "Settings",
+                "reports": "Reports",
+                "payments": "Payments",
+                "venues": "Venues",
+                "selforder": "Self-ordering",
+                "floor": "Floor plan",
+                "printing": "Printing",
+                "refunds": "Refunds",
+                "clock": "Clock-in"
             }
         },
         "reference": {
@@ -3150,7 +3187,35 @@
             "press": "Press",
             "swap": "Swap with",
             "holds": "{name}: {value}",
-            "page": "Page {index} of {count}, as on the device"
+            "page": "Page {index} of {count}, as on the device",
+            "programs": {
+                "title": "Programs on this knob",
+                "hintKnob": "Only the programs listed here move with this knob.",
+                "hintCategory": "Programs that count here are found by themselves. Add one, or exclude one.",
+                "search": "Search programs",
+                "loading": "Looking for programs",
+                "list": "{count} in the list",
+                "excluded": "Excluded",
+                "playing": "Playing",
+                "running": "Running",
+                "added": "Added",
+                "saved": "Saved",
+                "automatic": "Automatic",
+                "add": "Add",
+                "addNamed": "Add {name}",
+                "restore": "Restore",
+                "restoreNamed": "Restore {name}",
+                "remove": "Remove",
+                "removeNamed": "Remove {name}",
+                "exclude": "Exclude",
+                "excludeNamed": "Exclude {name}",
+                "noMatch": "No program matches.",
+                "empty": "No programs yet. Open one and it shows up here.",
+                "unknown": "The app has not reported its running programs yet. Add one by name.",
+                "full": "The list is full. Remove a program first.",
+                "typed": "Add a program by name",
+                "sources": "Only running and saved programs are listed."
+            }
         },
         "look": {
             "choose": "Choose image",

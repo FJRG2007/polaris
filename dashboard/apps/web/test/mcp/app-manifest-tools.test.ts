@@ -22,7 +22,7 @@ vi.mock("@/lib/apps/runtime-catalog", async (original) => ({
 }));
 
 import * as core from "@polaris/core";
-import { McpRefusal } from "@/lib/mcp/protocol";
+import { McpRefusal, callerMayUse } from "@/lib/mcp/protocol";
 import { HOST_API } from "@polaris/app-host/version";
 import { appMcpTools } from "@/lib/app-extensions/registry";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
@@ -92,7 +92,7 @@ describe("a manifest's MCP tools", () => {
         const [listed] = manifestMcpTools("bakery", async () => ({}));
         expect(listed).toMatchObject({
             name: "bakery_list_loaves",
-            scope: "bakery.use",
+            scope: ["bakery.use"],
             readOnly: true,
             title: "List loaves"
         });
@@ -143,5 +143,27 @@ describe("a manifest's MCP tools", () => {
             "bakery_list_loaves",
             "baked_tool"
         ]);
+    });
+
+    it("lets a finer tool through to its own key and the broader key stored before it, nothing else", () => {
+        deliver([
+            {
+                ...bakery,
+                permissions: ["bakery.use", "bakery.loaves.read", "bakery.ovens.write"],
+                permissionDefs: [
+                    { key: "bakery.use", label: { "en-US": "Use" }, legacy: true },
+                    { key: "bakery.loaves.read", label: { "en-US": "See loaves" }, grantedBy: ["bakery.use"] },
+                    { key: "bakery.ovens.write", label: { "en-US": "Fire ovens" }, grantedBy: ["bakery.use"] }
+                ],
+                mcpTools: [tool({ permission: "bakery.loaves.read" })]
+            }
+        ]);
+        const [listed] = manifestMcpTools("bakery", async () => ({}));
+        expect(listed!.scope).toEqual(["bakery.loaves.read", "bakery.use"]);
+        const holding = (scopes: string[]) => ({ userId: "u1", isAdmin: false, scopes }) as never;
+        expect(callerMayUse(listed!, holding(["bakery.use"]))).toBe(true);
+        expect(callerMayUse(listed!, holding(["bakery.loaves.read"]))).toBe(true);
+        expect(callerMayUse(listed!, holding(["bakery.ovens.write"]))).toBe(false);
+        expect(callerMayUse(listed!, holding([]))).toBe(false);
     });
 });

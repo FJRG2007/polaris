@@ -7,9 +7,10 @@
  *
  * The permissions are the API key page's list (`PermissionPicker`) over the
  * connection's MCP scopes, filed under the same areas (`mcpScopeAreas`). What
- * the app holds is what starts ticked; a scope it never asked for is marked
- * and stays off until the person ticks it, and a sensitive one is never
- * ticked by an area's own box. What the page did not offer - the scopes of an
+ * the app holds is what starts ticked; a scope it asked for is marked as
+ * requested, one it never asked for stays off until the person ticks it, and a
+ * sensitive one is never ticked by an area's own box or by Full. What the page
+ * did not offer - the scopes of an
  * app uninstalled since - is kept exactly as it was, here as on the server.
  *
  * Where it may connect from saves on its own, from its dialog, as on the list:
@@ -46,7 +47,7 @@ import {
     withNetwork,
     type ConnectedAppRow
 } from "./connected-apps";
-import { Badge, Button, cn, FloatingSaveBar, settingType } from "@polaris/ui";
+import { Button, cn, FloatingSaveBar, settingType } from "@polaris/ui";
 
 const LIST = "/account/assistants";
 
@@ -309,21 +310,10 @@ export function ConnectionForm({
                     expand={expand}
                     implies={scopeImplies}
                     label={(scope) => t(scopeLabelKey(scope))}
-                    bulkSkips={isSensitiveScope}
-                    badges={(scope) =>
-                        isSensitiveScope(scope) ? (
-                            <Badge variant="warning" title={t("consent.sensitiveHint")}>
-                                {t("consent.sensitive")}
-                            </Badge>
-                        ) : null
-                    }
-                    note={(scope) =>
-                        unrequested.has(scope) ? (
-                            <span className={cn(settingType.hint, "block")}>
-                                {t("connectedApps.notRequested")}
-                            </span>
-                        ) : null
-                    }
+                    dangerous={isSensitiveScope}
+                    dangerousLabel={t("consent.sensitive")}
+                    dangerousHint={t("consent.sensitiveHint")}
+                    requested={(scope) => !unrequested.has(scope)}
                     explain={{
                         label: (scope) =>
                             t("consent.abilitiesShow", { scope: t(scopeLabelKey(scope)) }),

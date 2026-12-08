@@ -17,5 +17,5 @@ import type { AllVenuesReport } from "../model/report-venues";
 export async function readReportAction(raw: unknown): Promise<Outcome<{ report: SalesReport | null; all: AllVenuesReport | null; venues: reports.VenueChoice[] }>> {
     const input = reportInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => reports.readReports(input.data, new Date(), venueShelfWhere(await openVenueShelf(user))));
+    return outcome("hospitality.reports.read", async (user) => reports.readReports(input.data, new Date(), venueShelfWhere(await openVenueShelf(user))));
 }

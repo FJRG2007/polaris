@@ -21,45 +21,45 @@ export async function startPosImportAction(raw: unknown): Promise<Outcome<{ run:
     const input = posImportStartInput.safeParse(raw);
     if (!input.success) return invalid();
     const { venueId, source, chunks } = input.data;
-    return outcome("hospitality.manage", async (user) => ({ run: await run.createRun(venueId, source, chunks, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ run: await run.createRun(venueId, source, chunks, user) }));
 }
 
 export async function appendPosImportAction(raw: unknown): Promise<Outcome<{ run: run.PosImportRun }>> {
     const input = posImportAppendInput.safeParse(raw);
     if (!input.success) return invalid();
     const { runId, index, text } = input.data;
-    return outcome("hospitality.manage", async (user) => ({ run: await run.appendChunk(runId, index, text, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ run: await run.appendChunk(runId, index, text, user) }));
 }
 
 export async function readPosImportAction(raw: unknown): Promise<Outcome<{ run: run.PosImportRun }>> {
     const input = posImportRunInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ run: await run.readRun(input.data.runId, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ run: await run.readRun(input.data.runId, user) }));
 }
 
 /** The venue's last import that got past its upload, or null. */
 export async function latestPosImportAction(raw: unknown): Promise<Outcome<{ run: run.PosImportRun | null }>> {
     const input = posImportLatestInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ run: await run.latestRun(input.data.venueId, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ run: await run.latestRun(input.data.venueId, user) }));
 }
 
 export async function previewPosImportAction(raw: unknown): Promise<Outcome<run.PosPreview>> {
     const input = posImportPreviewInput.safeParse(raw);
     if (!input.success) return invalid();
     const { runId, areaId, mappings } = input.data;
-    return outcome("hospitality.manage", (user) => run.previewRun(runId, areaId, user, mappings));
+    return outcome("hospitality.menu.write", (user) => run.previewRun(runId, areaId, user, mappings));
 }
 
 export async function commitPosImportAction(raw: unknown): Promise<Outcome<run.PosCommitSummary>> {
     const input = posImportCommitInput.safeParse(raw);
     if (!input.success) return invalid();
     const { runId, ...options } = input.data;
-    return outcome("hospitality.manage", (user) => run.commitRun(runId, options, user));
+    return outcome("hospitality.menu.write", (user) => run.commitRun(runId, options, user));
 }
 
 export async function undoPosImportAction(raw: unknown): Promise<Outcome<{ removed: number; kept: number }>> {
     const input = posImportRunInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", (user) => run.undoRun(input.data.runId, user));
+    return outcome("hospitality.menu.write", (user) => run.undoRun(input.data.runId, user));
 }

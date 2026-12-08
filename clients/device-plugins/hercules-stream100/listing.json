@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.42",
+            "notes": "A knob set to games or chosen programs lists them right in its settings: search, add or leave one out in a click."
+        },
+        {
             "version": "0.1.41",
             "notes": "Pages of your own: add, name, reorder, duplicate and delete up to ten pages, and set a button or knob press to the next page, the previous one or a page by number. The second page you had moves over as it was. Needs Polaris for desktop 0.1.196 or later."
         },

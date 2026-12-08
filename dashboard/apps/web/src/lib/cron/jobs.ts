@@ -716,12 +716,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-spotify",
-        // Every fifteen seconds, and almost every pass asks nothing: each linked
+        // Every five seconds, and almost every pass asks nothing: each linked
         // account carries its own next moment (a track's end, at most thirty
-        // seconds on, backing off to five minutes when nothing plays), and only
-        // accounts that are here with sharing on - or listening along - are
-        // asked at all. With no Spotify app connected it reads one row.
-        everyMs: 15_000,
+        // seconds on, never sooner than five, backing off to five minutes when
+        // nothing plays), and only accounts that are here with sharing on - or
+        // listening along - are asked at all. With no Spotify app connected it
+        // reads one row.
+        everyMs: 5_000,
         // Leased: two runners would ask Spotify everything twice, and put every
         // listen-along song on twice.
         leaseMs: 2 * MINUTE,
@@ -729,10 +730,10 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-lastfm",
-        // Every fifteen seconds, and each person is asked at most once in thirty
+        // Every five seconds, and each person is asked at most once in ten
         // (longer while nothing plays). Only people here, sharing music, with no
         // Spotify link of their own. With no Last.fm key connected it reads one row.
-        everyMs: 15_000,
+        everyMs: 5_000,
         // Leased: two runners would ask Last.fm about everybody twice.
         leaseMs: 2 * MINUTE,
         run: () => pollLastfm()
@@ -1268,6 +1269,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
             const sent = await outbound.runOutboundHooks();
             return { ...sent, receiptsPruned: await inbound.pruneInboundReceipts() };
         }
+    },
+    {
+        key: "model-marketplace",
+        // Daily: the public catalogs change by the day, and a failed source keeps its rows.
+        everyMs: 24 * HOUR,
+        leaseMs: 25 * HOUR,
+        run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
 

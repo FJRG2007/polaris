@@ -19,14 +19,14 @@ import { invoiceBookInput, invoiceOnly, issueInvoiceInput } from "../model/invoi
 export async function readCheckInvoicesAction(raw: unknown): Promise<Outcome<{ invoices: InvoiceView[] }>> {
     const input = orderOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ invoices: await invoices.invoicesOfOrder(input.data.orderId, user) }), "checks");
+    return outcome("hospitality.payments.write", async (user) => ({ invoices: await invoices.invoicesOfOrder(input.data.orderId, user) }), "checks");
 }
 
 /** Issues the check's full invoice (or answers the one it has) and prints it on the till. */
 export async function issueInvoiceAction(raw: unknown): Promise<Outcome<{ invoice: InvoiceView; created: boolean; printed: PrintOutcome | null }>> {
     const input = issueInvoiceInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.payments.write", async (user) => {
         const { invoice, created } = await invoices.issueInvoice(input.data.orderId, input.data.customer, { kind: "staff", actor: user });
         // Printed once per invoice (keyed by it): a retried issue never prints a second paper.
         const printed = created ? await quietly(() => invoices.printInvoice(invoice.id, user, false)) : null;
@@ -38,14 +38,14 @@ export async function issueInvoiceAction(raw: unknown): Promise<Outcome<{ invoic
 export async function printInvoiceAction(raw: unknown): Promise<Outcome<{ printed: PrintOutcome }>> {
     const input = invoiceOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ printed: await invoices.printInvoice(input.data.invoiceId, user, true) }), "checks");
+    return outcome("hospitality.payments.write", async (user) => ({ printed: await invoices.printInvoice(input.data.invoiceId, user, true) }), "checks");
 }
 
 /** The book of invoices issued over a report's period. */
 export async function readInvoiceBookAction(raw: unknown): Promise<Outcome<{ book: invoices.InvoiceBook | null }>> {
     const input = invoiceBookInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ book: await invoices.readInvoiceBook(input.data) }));
+    return outcome("hospitality.reports.read", async () => ({ book: await invoices.readInvoiceBook(input.data) }));
 }
 
 async function quietly(print: () => Promise<PrintOutcome>): Promise<PrintOutcome | null> {

@@ -41,7 +41,9 @@ const fake = vi.hoisted(() => ({
     playing: new Map<string, { userId: string; game: string; server: string; since: Date }>(),
     announced: [] as string[],
     playtime: [] as unknown[][],
-    statements: [] as string[][]
+    statements: [] as string[][],
+    cover: null as string | null,
+    coverAsked: [] as string[]
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -142,6 +144,16 @@ vi.mock("@/lib/app-extensions/registry", () => ({
     playingNowFor: async (ids: string[]) =>
         new Map([...fake.playing].filter(([id]) => ids.includes(id)))
 }));
+vi.mock("@/lib/connections/spotify", async (original) => {
+    const real = await original<typeof import("@/lib/connections/spotify")>();
+    return {
+        ...real,
+        findSpotifyCover: async (title: string, artist: string) => {
+            fake.coverAsked.push(`${title}|${artist}`);
+            return fake.cover;
+        }
+    };
+});
 vi.mock("@/lib/presence-activity/live", () => ({
     announceActivity: async (ids: string[]) => {
         fake.announced.push(...ids);
@@ -179,6 +191,8 @@ beforeEach(() => {
     fake.announced = [];
     fake.playtime = [];
     fake.statements = [];
+    fake.cover = null;
+    fake.coverAsked = [];
 });
 
 describe("a report from the desktop app", () => {
@@ -399,6 +413,52 @@ describe("a song from the Spotify app on the computer", () => {
         fake.rows.push(linked("ada", new Date(NOW.getTime() - 1)));
         expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
         expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+    });
+
+    it("keeps the album cover end to end, and finds it once per song", async () => {
+        fake.cover = "https://i.scdn.co/image/abc";
+        await reportLocalMusic("ada", { track: SONG }, NOW);
+        expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
+        const shown = await activitiesFor(VIEWER, ["ada"], NOW);
+        expect(shown.get("ada")?.map((card) => card.imageUrl)).toContain("https://i.scdn.co/image/abc");
+        await reportLocalMusic("ada", { track: SONG }, new Date(NOW.getTime() + 5_000));
+        expect(fake.coverAsked).toHaveLength(1);
+        expect(fake.rows[0]?.imageUrl).toBe("https://i.scdn.co/image/abc");
+    });
+
+    it("still stores a song when no cover can be found", async () => {
+        await reportLocalMusic("ada", { track: SONG }, NOW);
+        expect(fake.rows[0]?.imageUrl).toBeNull();
+    });
+
+    it("follows a track change: over a Last.fm row, and over a linked song whose end has passed", async () => {
+        fake.rows.push({
+            ...linked("ada", new Date(NOW.getTime() + 60_000)),
+            key: "lastfm:artist|old",
+            name: "Old"
+        });
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
+        expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+
+        fake.rows = [
+            {
+                ...linked("ada", new Date(NOW.getTime() + 60_000)),
+                endsAt: new Date(NOW.getTime() - 1_000)
+            }
+        ];
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({ shown: true });
+        expect(fake.rows).toEqual([expect.objectContaining({ key: "local:artist|song" })]);
+    });
+
+    it("still refuses while the linked song has not ended", async () => {
+        fake.rows.push({
+            ...linked("ada", new Date(NOW.getTime() + 60_000)),
+            endsAt: new Date(NOW.getTime() + 30_000)
+        });
+        expect(await reportLocalMusic("ada", { track: SONG }, NOW)).toEqual({
+            shown: false,
+            reason: "linked"
+        });
     });
 
     it("clears only its own song when nothing plays", async () => {

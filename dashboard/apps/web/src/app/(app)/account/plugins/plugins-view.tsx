@@ -83,6 +83,8 @@ import { PluginProfiles } from "./plugin-profiles";
 import { DiscordConnection } from "./discord-connection";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
 import { DeviceReplica, replicaLayout } from "./device-replica";
+import { KnobPrograms } from "./knob-programs";
+import { scopeFor } from "./device-programs";
 import { PluginPageBar, pagePatch, pageView } from "./plugin-pages";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
@@ -921,6 +923,24 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
                 }
                 return (
                     <SettingGroup key={group?.key ?? ""} group={group} locale={locale} note={group ? (live?.notes?.find((item) => item.group === group.key) ?? null) : null}>
+                        {group?.key === "programs" && layout
+                            ? layout.knobs.map((_, index) => {
+                                  const action = view[`knob${index + 1}`];
+                                  const scope = scopeFor(typeof action === "string" ? action : "", index);
+                                  const programs = settings.find((setting) => setting.key === "programs");
+                                  if (!scope || programs?.kind !== "text") return null;
+                                  return (
+                                      <KnobPrograms
+                                          key={`knob-${index}`}
+                                          scope={scope}
+                                          text={typeof view.programs === "string" ? view.programs : String(programs.default ?? "")}
+                                          live={live}
+                                          limit={programs.maxLength}
+                                          onChange={(text) => pageChange({ programs: text })}
+                                      />
+                                  );
+                              })
+                            : null}
                         {settings.map((setting) => (
                             <div key={setting.key} id={pluginSettingAnchor(setting.key)} className="min-w-0 scroll-mt-24">
                                 <SettingRow setting={setting} value={view[setting.key] ?? null} locale={locale} onChange={(value) => pageChange({ [setting.key]: value })} />

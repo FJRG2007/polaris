@@ -255,6 +255,9 @@ describe("the work Polaris runs on a schedule", () => {
             // old enough, and the one that lost would fail on messages the other
             // had already destroyed.
             "mail-trash",
+            // Two passes would fetch the same three public catalogs and write
+            // the same rows over each other.
+            "model-marketplace",
             "object-replication",
             // Two passes would list the same machine and race to remove the same
             // superseded release containers.

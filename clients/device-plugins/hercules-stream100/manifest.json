@@ -412,8 +412,8 @@
         },
         {
             "hint": {
-                "en-US": "For knobs set to Programs I pick: the knob, then its programs, as 2: Brave Browser, Spotify; 4: VLC",
-                "es-ES": "Para ruedas con Programas que elijo: la rueda y sus programas, como 2: Brave Browser, Spotify; 4: VLC"
+                "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
+                "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
             },
             "key": "programs",
             "label": {
@@ -1903,6 +1903,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.41",
+    "version": "0.1.42",
     "view": "view/index.html"
 }

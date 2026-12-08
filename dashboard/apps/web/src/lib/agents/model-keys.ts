@@ -50,7 +50,7 @@ import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
 import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
-import { cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
+import { assertCloudSecretReadable, cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { freshLogin } from "@/lib/agents/provider-login-refresh";
 
 /** Whose keys a call is about: an account, or the deployment itself. */
@@ -425,6 +425,7 @@ export async function createModelKey(
         expiresAt?: Date | null;
     }
 ): Promise<ModelKeyView> {
+    assertCloudSecretReadable(input.provider, input.secret);
     const last = await prisma.userModelKey.findFirst({
         where: { userId: owner },
         orderBy: { priority: "desc" },
@@ -472,6 +473,7 @@ export async function updateModelKey(
         select: { provider: true, config: true }
     });
     if (!held) return false;
+    assertCloudSecretReadable(held.provider, input.secret);
 
     // The gateway's fingerprint takes in its endpoint, so a key rewritten
     // alongside a new endpoint has to be fingerprinted against the new one.

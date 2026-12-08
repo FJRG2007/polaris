@@ -7,7 +7,7 @@
  */
 
 import { useCallback } from "react";
-import { FileText, Printer } from "lucide-react";
+import { FileText, Printer, QrCode } from "lucide-react";
 import { useToast } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
 import { printKitchenAction } from "../actions/orders";
@@ -118,18 +118,20 @@ export function paidExtras(answer: PaidExtras): PaidExtras {
  * A check just paid: "Paid", whether its receipt came out (or a tap to print
  * it, when the venue prints receipts on request), a line when the drawer has
  * to be opened by hand or did not open, and "Full invoice" when the venue
- * offers one for this way of paying.
+ * offers one for this way of paying, and "Receipt QR" when the check is settled
+ * and the customer is still at the table.
  */
 export function usePaidNotice() {
     const t = useHospitalityT();
     const toast = useToast();
     const notice = usePrintNotice();
     return useCallback(
-        (title: string, printed: PrintOutcome | null, extras: PaidExtras | undefined, print: Again, invoice?: () => void) => {
+        (title: string, printed: PrintOutcome | null, extras: PaidExtras | undefined, print: Again, invoice?: () => void, qr?: () => void) => {
             const drawerLine = extras?.byHand ? t("drawerSetup.openByHand") : extras?.drawer && extras.drawer !== "printed" && extras.drawer !== "backup" ? t(extras.drawer === "noDrawer" ? "drawer.noDrawer" : extras.drawer === "noPrinter" ? "drawer.noPrinter" : "drawer.failed") : null;
             const invoiceAction = extras?.invoice && invoice ? [{ label: t("invoice.button"), icon: <FileText aria-hidden />, run: async () => (invoice(), null) }] : [];
+            const qrAction = qr ? [{ label: t("receipt.qr"), icon: <QrCode aria-hidden />, run: async () => (qr(), null) }] : [];
             if (!extras?.receipt || extras.receipt === "always") {
-                if (!drawerLine && invoiceAction.length === 0) return notice(title, "receipt", printed, print);
+                if (!drawerLine && invoiceAction.length === 0 && qrAction.length === 0) return notice(title, "receipt", printed, print);
             }
             const run = async () => {
                 const answer = await print().catch(() => null);
@@ -141,7 +143,7 @@ export function usePaidNotice() {
             toast.show({
                 title,
                 body: [receiptLine, drawerLine].filter(Boolean).join(" ") || undefined,
-                actions: [{ label: extras?.receipt === "always" || !extras?.receipt ? t("print.slip.again") : t("drawerSetup.printReceipt"), icon: <Printer aria-hidden />, run }, ...invoiceAction]
+                actions: [{ label: extras?.receipt === "always" || !extras?.receipt ? t("print.slip.again") : t("drawerSetup.printReceipt"), icon: <Printer aria-hidden />, run }, ...qrAction, ...invoiceAction]
             });
         },
         [t, toast, notice]

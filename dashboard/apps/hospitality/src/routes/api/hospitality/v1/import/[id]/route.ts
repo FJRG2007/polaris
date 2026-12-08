@@ -7,7 +7,7 @@ import { uuid } from "../../../../../../model/api";
 import { readRun } from "../../../../../../lib/pos-import";
 import { apiRoute, notFound } from "../../../../../../lib/api";
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.menu.write", weight: "read" }, async (call) => {
     const id = uuid.safeParse(call.params.id);
     if (!id.success) notFound();
     return { body: await readRun(id.data, call.caller.actor) };

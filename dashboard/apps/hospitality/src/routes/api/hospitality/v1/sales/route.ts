@@ -20,7 +20,7 @@ const query = z.object({
     to: z.string().max(10).optional()
 });
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "report" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.reports.read", weight: "report" }, async (call) => {
     const q = parseQuery(call, query);
     // Days given are a custom range; one day alone is that day.
     const input = reportInput.parse({

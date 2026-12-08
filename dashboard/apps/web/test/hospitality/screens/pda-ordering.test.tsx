@@ -13,6 +13,7 @@
 import { createDisplayFormat, DISPLAY_DEFAULTS } from "@polaris/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const VENUE = "0196f1d2-0000-7000-8000-00000000e001";
 
@@ -189,21 +190,29 @@ describe("hospitality phone ordering", () => {
     });
 
     it("chooses an item on the check and duplicates, notes and removes it from the action bar", async () => {
+        const user = userEvent.setup();
         await openTable();
         fireEvent.click(tile(/Cola/));
         const actions = screen.getByRole("navigation", { name: "orderActions.bar" });
         const action = (id: string) => actions.querySelector<HTMLElement>(`[data-bar-action="${id}"]`)!;
+        // Duplicate, notes and remove-all live under More, beside the line actions.
+        const more = async (id: string) => {
+            await user.click(action("more"));
+            await user.click(document.querySelector<HTMLElement>(`[role="menuitem"][data-bar-action="${id}"]`)!);
+        };
         // Nothing chosen: the line actions are there, off, and say why.
         expect(action("remove").getAttribute("aria-disabled")).toBe("true");
         expect(action("remove").getAttribute("title")).toBe("orderActions.chooseLine");
-        expect(action("charge")).toBeNull();
+        // Send leads, and Charge stays where it is: with new items on the check it sends them first.
+        expect(action("charge").getAttribute("aria-disabled")).toBeNull();
         expect(action("send").getAttribute("aria-disabled")).toBeNull();
+        expect(action("duplicate")).toBeNull();
         fireEvent.click(within(lines()).getByText("Cola"));
         expect(action("remove").getAttribute("aria-disabled")).toBeNull();
-        fireEvent.click(action("duplicate"));
+        await more("duplicate");
         expect(within(lines()).getAllByText("Cola")).toHaveLength(2);
         // The copy is chosen: its notes open beside the check.
-        fireEvent.click(action("notes"));
+        await more("notes");
         const sheet = await screen.findByRole("dialog");
         fireEvent.click(within(sheet).getByRole("radio", { name: "order.courses.2" }));
         fireEvent.click(within(sheet).getByRole("button", { name: /order\.quickNote\.noIce/ }));
@@ -215,8 +224,8 @@ describe("hospitality phone ordering", () => {
         expect(within(lines()).getAllByText("Cola")).toHaveLength(1);
         expect(within(lines()).queryByText(/kitchenNotes\.hold/)).toBeNull();
         // The round itself comes off with Remove all.
-        fireEvent.click(action("removeAll"));
-        expect(within(lines()).queryByText("Cola")).toBeNull();
+        await more("removeAll");
+        await waitFor(() => expect(within(lines()).queryByText("Cola")).toBeNull());
     });
 });
 
