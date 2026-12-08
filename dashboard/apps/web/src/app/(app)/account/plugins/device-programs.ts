@@ -3,7 +3,7 @@
  * can be tested: the device's `programs` setting read into knob lists and
  * per-category overrides and written back, and what each list holds.
  *
- * Mirrors `crates/polaris-stream100/src/audio.rs`: entries split on `;` or a
+ * Mirrors the device plugin's own reader: entries split on `;` or a
  * new line, name and programs on the first `:` or `=`; `2: Spotify` is a knob's
  * own list (the first one for a knob wins), `games+: javaw` puts a program in a
  * category and `games-: CurseForge` takes it out, an exclusion winning. Anything
