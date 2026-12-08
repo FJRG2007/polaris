@@ -114,8 +114,7 @@ describe("hospitality ticket templates", () => {
 
     it("shows the venue's phone, both kinds of discount with their reasons, and the paid total on the sample receipt", () => {
         const lines = previewText(samplePrint("receipt", DEFAULT_TEMPLATE, venue, words, labels, "es-ES", at), PROFILE);
-        const text = lines.join("
-");
+        const text = lines.join("\n");
         expect(text).toContain("+34 955 000 000");
         expect(text).toContain("Happy hour");
         expect(text).toContain("Regular");
