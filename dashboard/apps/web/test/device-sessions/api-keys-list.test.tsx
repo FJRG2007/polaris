@@ -22,6 +22,9 @@ vi.mock("@polaris/auth", () => ({
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "u-1", isAdmin: false }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/polar/gateway/account-view", () => ({ polarKeyAccess: async () => null }));
+vi.mock("@/lib/polar/gateway/profiles", () => ({ profileIdOfKey: async () => null }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: false }) }));
+vi.mock("@/app/(app)/account/api-keys/polar-access", () => ({ PolarKeyAccess: () => null }));
 vi.mock("@/lib/vault/client-key", () => ({ isClientKey: () => false }));
 vi.mock("@/lib/vpn/mesh", () => ({ vpnMeshOn: async () => false }));
 vi.mock("@/components/vpn/device-keys", () => ({ VpnDeviceKeys: () => null }));
