@@ -16,6 +16,8 @@ import { actionPickValue, actionStoreValue, NO_ACTION, PICKABLE_ACTIONS } from "
 import { useActionCatalog } from "./action-picker";
 import { ActionCategoryMark } from "./action-marks";
 import { Volume2, type LucideIcon } from "lucide-react";
+import { KnobPrograms } from "./knob-programs";
+import * as programRules from "./device-programs";
 import { declaresLook, ScreenPreview } from "./plugin-look";
 import { cn, Input, Select, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -309,6 +311,12 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
     const knobIndex = current ? layout.knobs.findIndex((knob) => knob.turn?.key === current.key || knob.press?.key === current.key) : -1;
     const knobIcon = knobIndex === -1 ? null : (manifest.settings.find((setting) => setting.key === `knob${knobIndex + 1}Image` && setting.kind === "image") ?? null);
 
+    // Games, a category or "Programs I pick" on a knob's turn: the programs it controls are listed and edited right here.
+    const knobSetting = knobIndex === -1 || current?.key !== layout.knobs[knobIndex]?.turn?.key ? null : (manifest.settings.find((setting) => setting.key === current?.key) ?? null);
+    const knobAction = knobSetting ? (typeof values[knobSetting.key] === "string" ? String(values[knobSetting.key]) : String(knobSetting.default ?? "")) : "";
+    const programScope = knobSetting ? programRules.scopeFor(knobAction, knobIndex) : null;
+    const programsSetting = manifest.settings.find((setting) => setting.key === "programs" && setting.kind === "text") ?? null;
+
     const swapWith = current ? [...slots.values()].filter((other) => replicaDrop({ from: "slot", key: current.key }, other, slots, values) !== null) : [];
     const libraryTarget = current;
 
@@ -378,6 +386,15 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                                     </p>
                                     {control(knobIcon)}
                                 </div>
+                            ) : null}
+                            {programScope && programsSetting ? (
+                                <KnobPrograms
+                                    scope={programScope}
+                                    text={typeof values.programs === "string" ? values.programs : String(programsSetting.default ?? "")}
+                                    live={live}
+                                    limit={programsSetting.kind === "text" ? programsSetting.maxLength : undefined}
+                                    onChange={(text) => onChange({ programs: text })}
+                                />
                             ) : null}
                         </div>
                     ) : null}

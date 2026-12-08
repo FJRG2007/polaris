@@ -485,6 +485,12 @@ const pluginLiveSchema = z.object({
             slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}(@[0-9]{1,2})?$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
         })
         .optional()
+        .catch(undefined),
+    /** The programs it can move right now: name, whether it plays audio, the category it counts in (an app older than this sends none). */
+    programs: z
+        .array(z.object({ name: z.string().min(1).max(80), playing: z.boolean(), category: z.enum(["music", "calls", "games", "browser", "system", "other"]).nullable() }))
+        .max(64)
+        .optional()
         .catch(undefined)
 });
 
