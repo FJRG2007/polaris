@@ -1,0 +1,65 @@
+{
+    "title": "Mercado de modelos",
+    "hint": "Modelos de catalogos publicos, actualizados a diario. Precios, velocidades y pruebas solo se muestran si una fuente los publica.",
+    "refresh": "Actualizar",
+    "refreshed": "Catalogo actualizado: {count} modelos.",
+    "refreshFailed": "No se pudo leer: {sources}. Se conserva la lista anterior.",
+    "search": "Buscar modelos o autores",
+    "filter": {
+        "kind": "Tipo",
+        "host": "Corre en",
+        "speed": "Rapidez",
+        "speedAll": "Cualquiera",
+        "openWeights": "Pesos abiertos",
+        "uncensored": "Sin censura (segun las etiquetas del autor)",
+        "maxPrice": "Precio maximo entrada por 1M",
+        "minContext": "Contexto minimo (tokens)"
+    },
+    "kind": {
+        "text": "Texto",
+        "voice": "Voz y tiempo real",
+        "tts": "Texto a voz",
+        "stt": "Voz a texto",
+        "image": "Imagen",
+        "embedding": "Embeddings",
+        "other": "Otro"
+    },
+    "host": {
+        "bedrock": "Amazon Bedrock",
+        "huggingface": "Hugging Face",
+        "vps": "VPS de Polaris"
+    },
+    "speed": {
+        "fast": "Rapido",
+        "ok": "Moderado",
+        "slow": "Lento",
+        "unmeasured": "Sin medir"
+    },
+    "card": {
+        "context": "Contexto",
+        "priceIn": "Ent.",
+        "priceOut": "Salida",
+        "perMillion": "por 1M de tokens",
+        "tokensPerSec": "{count} tokens/s",
+        "speedFrom": "Fuente: {source}",
+        "openWeights": "Pesos abiertos",
+        "uncensored": "Sin censura",
+        "unknown": "n/d",
+        "released": "Publicado {date}"
+    },
+    "empty": "Ningun modelo coincide con estos filtros.",
+    "loadMore": "Cargar mas",
+    "error": "No se pudo leer el catalogo. Vuelve a intentarlo.",
+    "targets": {
+        "title": "Donde corren modelos",
+        "bedrock": "Amazon Bedrock: conecta la cuenta en las claves de IA de arriba y carga aqui sus modelos. El chat usa el perfil de inferencia si el modelo no admite acceso directo.",
+        "bedrockLoad": "Cargar modelos Bedrock",
+        "bedrockLoaded": "Bedrock lista {count} modelos para esta cuenta.",
+        "no-key": "Conecta antes Amazon Bedrock en las claves de IA de arriba.",
+        "unreadable": "No se pudo leer la credencial de Bedrock guardada. Vuelve a anadirla.",
+        "refused": "Bedrock rechazo la peticion. Revisa la region y que la clave pueda listar modelos.",
+        "huggingface": "Hugging Face: los modelos se listan; el alojamiento con Inference Providers o Endpoints aun no esta conectado.",
+        "vps": "VPS de Polaris: alojar en tus servidores aun no se conecta desde aqui.",
+        "agentcore": "Amazon Bedrock AgentCore ejecuta agentes, no modelos, asi que no se ofrece como lugar donde alojar uno."
+    }
+}

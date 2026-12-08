@@ -21,7 +21,7 @@ import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { hospitalityT } from "../lib/i18n";
 import { addLinesInput, allergiesInput, buffetRoundInput, buffetWasteInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, orderNoteInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
-import { takeOverInput } from "../model/staff-mode";
+import { staffGateInput, takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
     const input = venueOnly.safeParse(raw);
@@ -224,14 +224,21 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
 }
 
 /** The people who serve, for the venue settings: with or without a PIN. */
-export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[]; venues: Array<{ id: string; name: string }> }>> {
+export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[]; venues: Array<{ id: string; name: string }>; gate: staff.StaffGateView }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.staff.read", async (user) => {
-        const [people, venues] = await Promise.all([staff.readServers(input.data.venueId), listVenues(user)]);
+        const [people, venues, gate] = await Promise.all([staff.readServers(input.data.venueId), listVenues(user), staff.readStaffGate(input.data.venueId)]);
         // The other venues, for someone who also works at them.
-        return { staff: people, venues: venues.filter((v) => v.id !== input.data.venueId) };
+        return { staff: people, venues: venues.filter((v) => v.id !== input.data.venueId), gate };
     });
+}
+
+/** When a shared device gives its person up: idle timeout and the opt-in ask after each send. */
+export async function saveStaffGateAction(raw: unknown): Promise<Outcome<{ gate: staff.StaffGateView }>> {
+    const input = staffGateInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.staff.write", async (user) => ({ gate: await staff.saveStaffGate(input.data, user) }));
 }
 
 export async function addServerAction(raw: unknown): Promise<Outcome<{ id: string }>> {

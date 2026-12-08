@@ -38,6 +38,7 @@ import { expectedMinutes, pendingTotals, runningLate, type KitchenPace } from ".
 import { chime, useSoundOn, useWakeLock } from "./chime";
 import { MessageButton, MessageStrip } from "./station-messages";
 import { SoldOutButton } from "./sold-out-panel";
+import { RecentBumpsButton } from "./recent-bumps-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
@@ -187,6 +188,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                 </Button>
                 <MessageButton venueId={venueId} at={at} messages={messages} onSent={load} />
                 <SoldOutButton venueId={venueId} />
+                <RecentBumpsButton venueId={venueId} station={station} onRecall={(lineIds) => bump(lineIds, false)} />
                 {undo ? (
                     <Button className={TOUCH} variant="outline" onClick={() => { bump(undo, false); setUndo(null); }}>
                         <Undo2 aria-hidden /> {t("kitchen.undo")}

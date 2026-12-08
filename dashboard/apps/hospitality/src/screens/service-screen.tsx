@@ -11,7 +11,7 @@
  * prices every line and computes every total.
  */
 
-import { ReceiptQrButton } from "./receipt-qr";
+import { ReceiptQrButton, useReceiptQrOffer } from "./receipt-qr";
 import { CategoryChips, CategoryRail, PdaTabs, ProductTile, QuantityStrip, type PdaPane } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL, WIDE } from "./touch";
@@ -64,8 +64,9 @@ import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
 import { FloorSearch } from "./floor-search";
+import { GettingStarted } from "./getting-started";
 import { checkFound, floorMatch, tableFound } from "../model/floor-search";
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
@@ -94,6 +95,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const toast = useToast();
     const [mode] = useHospitalityMode();
     const basic = mode === "basic";
+    // Offered after paying, so they outlive the order panel that closes on payment.
+    const invoices = useInvoiceOffer();
+    const receiptQrs = useReceiptQrOffer();
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [service, setService] = useState<ServiceView | null>(() => readCache<ServiceView>("service"));
     const [roomId, setRoomId] = useState<string | null>(null);
@@ -244,6 +248,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
+                {manager && !editing ? <GettingStarted venueId={venueId} onEditFloor={() => setEditing(true)} /> : null}
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1" role="group" aria-label={t("floor.rooms")}>
                         {service.rooms.map((r) => (
@@ -403,10 +408,14 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onClose={() => pick({})}
                     onChanged={load}
                     onPaidTakeaway={(id) => pick({ paid: id })}
+                    onInvoice={invoices.offer}
+                    onReceiptQr={receiptQrs.offer}
                     tillOpen={service.tillOpen}
                 />
             ) : null}
             {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
+            {invoices.dialog}
+            {receiptQrs.dialog}
             {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
             {askingTab ? (
                 <BarTabDialog
@@ -499,6 +508,10 @@ function OrderPanel(props: {
     onChanged: () => void;
     /** A takeaway just paid: the screen shows it as waiting to be collected. */
     onPaidTakeaway?: (orderId: string) => void;
+    /** Opens the invoice dialog for a check just paid. */
+    onInvoice?: (orderId: string, ticketNo: string | null) => void;
+    /** Opens the receipt QR for a dine-in check just settled. */
+    onReceiptQr?: (orderId: string, ticketNo: string | null) => void;
     /** From the service read: false means Pay has to open the till first. */
     tillOpen?: boolean;
 }) {
@@ -506,7 +519,6 @@ function OrderPanel(props: {
     const toast = useToast();
     const notice = usePrintNotice();
     const paidNotice = usePaidNotice();
-    const invoices = useInvoiceOffer();
     const venue = props.menu.venues.find((v) => v.id === props.venueId);
     const money = useMoney(venue?.currency ?? "EUR");
     const [chosen, setCategory] = useState(props.menu.categories[0]?.id ?? null);
@@ -994,23 +1006,31 @@ function OrderPanel(props: {
         setSplitting(true);
     };
 
+    // The bar keeps what a server reaches for on every table; the rest waits in More.
     const barActions: BarAction[] = [
         { id: "back", icon: ArrowLeft, label: t("orderActions.back"), onClick: props.onClose },
-        { id: "discount", icon: Percent, label: t("orderActions.discount"), disabled: !can.discount, reason: reasonOf("discount"), onClick: () => setDiscounting(chosenLine && chosenLine.status !== "void" ? chosenLine : "order") },
         { id: "split", icon: Split, label: t("orderActions.split"), disabled: !can.split, reason: reasonOf("split"), onClick: openSplit },
-        { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
-        { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
-        { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
-        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
+        { id: "remove", icon: Trash2, label: t(`orderActions.${bar.removeLabel(bar.removeKind(chosenState))}`), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
         { id: "bill", icon: Receipt, label: t("order.bill"), disabled: !can.bill, reason: reasonOf("bill"), onClick: () => void askBill() },
         // Shown while a course is held even with new items: a button that came and went would move the bar under the finger.
-        ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : []),
-        ...(props.takeaway && !barTab ? [{ id: "sendPay", icon: Euro, label: t("takeaway.sendPay"), disabled: sending || drafts.length === 0, reason: drafts.length === 0 ? t("orderActions.nothingToSend") : undefined, onClick: () => { setPayNext(true); void send(); } }] : [])
+        ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : [])
     ];
-    // One filled action at a time: Send while there is something new, Charge once there is not.
+    const moreActions: BarAction[] = [
+        { id: "discount", icon: Percent, label: t("orderActions.discount"), disabled: !can.discount, reason: reasonOf("discount"), onClick: () => setDiscounting(chosenLine && chosenLine.status !== "void" ? chosenLine : "order") },
+        { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
+        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
+        { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll }
+    ];
+    // Both always in place, so nothing moves under the finger: Send is filled while there is something new, Charge once there is not.
+    // Charge with a new round sends it first and opens the payment once the kitchen has it.
+    const charge = () => {
+        if (drafts.length === 0) return setPaying(true);
+        setPayNext(true);
+        void send();
+    };
     const barPrimary: BarAction[] = [
-        ...(props.order && drafts.length === 0 ? [{ id: "charge", icon: Euro, label: t("order.pay"), filled: nothingToSend, onClick: () => setPaying(true) }] : []),
-        ...(props.order && nothingToSend ? [] : [{ id: "send", icon: Send, label: t("order.send"), filled: true, disabled: !can.send, reason: reasonOf("send"), onClick: () => void send() }])
+        { id: "charge", icon: Euro, label: t("order.pay"), filled: nothingToSend, disabled: !can.charge, reason: reasonOf("charge"), onClick: charge },
+        { id: "send", icon: Send, label: t("order.send"), filled: !nothingToSend, disabled: !can.send, reason: reasonOf("send"), onClick: () => void send() }
     ];
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
@@ -1437,60 +1457,69 @@ function OrderPanel(props: {
                 </dl>
             </footer>
             <OrderActionBar label={t("orderActions.bar")} actions={barActions} primary={barPrimary} className="lg:[grid-area:bar]">
-                {props.order ? (
-                    <li className="flex">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <button type="button" data-bar-action="more" aria-label={t("order.moreActions")} title={t("order.moreActions")} className={cn(BAR_BUTTON, "text-foreground hover:bg-muted", TOUCH_TALL)}>
-                                    <MoreHorizontal className="size-5 shrink-0" aria-hidden />
-                                    <span className="line-clamp-2 max-w-full whitespace-normal break-words">{t("orderActions.more")}</span>
-                                </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" side="top" className="min-w-56">
-                                {closable ? (
-                                    <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={closeTable}>
-                                        <X aria-hidden /> {t("void.close")}
-                                    </DropdownMenuItem>
-                                ) : props.order.paid === 0 ? (
-                                    <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setVoiding(true)}>
-                                        <Ban aria-hidden /> {t("void.title")}
-                                    </DropdownMenuItem>
-                                ) : null}
-                                {closable || (props.takeaway && !barTab) || !mayChecks ? null : (
-                                    <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setWalking(true)}>
-                                        <UserX aria-hidden /> {t("walkout.title")}
-                                    </DropdownMenuItem>
-                                )}
-                                {allergies.length === 0 ? (
-                                    <DropdownMenuItem className={TOUCH} onSelect={() => setAllergic(true)}>
-                                        <TriangleAlert aria-hidden /> {t("allergy.button")}
-                                    </DropdownMenuItem>
-                                ) : null}
-                                <DropdownMenuItem className={TOUCH} onSelect={() => setDiscounting("order")}>
-                                    <Percent aria-hidden /> {t("discount.title")}
+                <li className="flex">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <button type="button" data-bar-action="more" aria-label={t("order.moreActions")} title={t("order.moreActions")} className={cn(BAR_BUTTON, "text-foreground hover:bg-muted", TOUCH_TALL)}>
+                                <MoreHorizontal className="size-5 shrink-0" aria-hidden />
+                                <span className="line-clamp-2 max-w-full whitespace-normal break-words">{t("orderActions.more")}</span>
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" side="top" className="min-w-56">
+                            {moreActions.map((action) => (
+                                <DropdownMenuItem key={action.id} data-bar-action={action.id} className={TOUCH} variant={action.danger ? "danger" : "default"} disabled={action.disabled} onSelect={action.onClick}>
+                                    <action.icon aria-hidden />
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate">{action.label}</span>
+                                        {action.disabled && action.reason ? <span className="text-xs whitespace-normal text-muted-foreground">{action.reason}</span> : null}
+                                    </span>
                                 </DropdownMenuItem>
-                                <DropdownMenuItem className={TOUCH} onSelect={() => setCustomering(true)}>
-                                    <User aria-hidden /> {t("customers.menuItem")}
+                            ))}
+                            {props.order ? <DropdownMenuSeparator /> : null}
+                            {props.order ? (closable ? (
+                                <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={closeTable}>
+                                    <X aria-hidden /> {t("void.close")}
                                 </DropdownMenuItem>
-                                {/* Always there: a voucher can be put on any check, even with no offers of the venue's own. */}
-                                <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
-                                    <BadgePercent aria-hidden /> {t("order.offers")}
+                            ) : props.order.paid === 0 ? (
+                                <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setVoiding(true)}>
+                                    <Ban aria-hidden /> {t("void.title")}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem className={TOUCH} onSelect={() => setHanding(true)}>
-                                    <UserRoundCog aria-hidden /> {t("handover.short")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem className={TOUCH} disabled={!sent.some((l) => l.sentAt)} onSelect={repeat}>
-                                    <Repeat aria-hidden /> {t("order.repeat")}
-                                </DropdownMenuItem>
-                                {props.takeaway && !barTab ? null : (
-                                    <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setMoving(true)}>
-                                        <ArrowRightLeft aria-hidden /> {t("order.move")}
+                            ) : null) : null}
+                            {props.order ? (
+                                <>
+                                    {closable || (props.takeaway && !barTab) || !mayChecks ? null : (
+                                        <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setWalking(true)}>
+                                            <UserX aria-hidden /> {t("walkout.title")}
+                                        </DropdownMenuItem>
+                                    )}
+                                    {allergies.length === 0 ? (
+                                        <DropdownMenuItem className={TOUCH} onSelect={() => setAllergic(true)}>
+                                            <TriangleAlert aria-hidden /> {t("allergy.button")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    <DropdownMenuItem className={TOUCH} onSelect={() => setCustomering(true)}>
+                                        <User aria-hidden /> {t("customers.menuItem")}
                                     </DropdownMenuItem>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                                    {/* Always there: a voucher can be put on any check, even with no offers of the venue's own. */}
+                                    <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
+                                        <BadgePercent aria-hidden /> {t("order.offers")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className={TOUCH} onSelect={() => setHanding(true)}>
+                                        <UserRoundCog aria-hidden /> {t("handover.short")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className={TOUCH} disabled={!sent.some((l) => l.sentAt)} onSelect={repeat}>
+                                        <Repeat aria-hidden /> {t("order.repeat")}
+                                    </DropdownMenuItem>
+                                    {props.takeaway && !barTab ? null : (
+                                        <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setMoving(true)}>
+                                            <ArrowRightLeft aria-hidden /> {t("order.move")}
+                                        </DropdownMenuItem>
+                                    )}
+                                </>
+                            ) : null}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     </li>
-                ) : null}
             </OrderActionBar>
             {paying && props.order ? (
                 <PayDialog
@@ -1513,19 +1542,21 @@ function OrderPanel(props: {
                         const part = payingPart;
                         setPaying(false);
                         setPayingPart(null);
-                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => invoices.offer(orderId, ticketNo));
-                        props.onChanged();
                         // One part of a split paid: the check stays open on the parts still to charge.
-                        if (part && splitPlan) {
-                            const next = { ...splitPlan, paid: [...splitPlan.paid, part.index] };
-                            if (next.paid.length < planShares(next).length && part.amount < left) {
-                                setSplitPlan(next);
-                                setSplitting(true);
-                                return;
-                            }
+                        const next = part && splitPlan ? { ...splitPlan, paid: [...splitPlan.paid, part.index] } : null;
+                        const stillOpen = part !== null && next !== null && next.paid.length < planShares(next).length && part.amount < left;
+                        // A pickup has its own Receipt QR on the paid-pickup screen it moves to.
+                        const pickup = Boolean(props.takeaway && props.order?.pickupNo && props.onPaidTakeaway);
+                        const offerQr = !stillOpen && !pickup && props.onReceiptQr ? () => props.onReceiptQr?.(orderId, ticketNo) : undefined;
+                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => props.onInvoice?.(orderId, ticketNo), offerQr);
+                        props.onChanged();
+                        if (stillOpen && next) {
+                            setSplitPlan(next);
+                            setSplitting(true);
+                            return;
                         }
                         setSplitPlan(null);
-                        if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
+                        if (pickup && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
                         else props.onClose();
                     }}
                 />
@@ -1601,7 +1632,6 @@ function OrderPanel(props: {
                     onSaved={props.onChanged}
                 />
             ) : null}
-            {invoices.dialog}
             {voiding && props.order ? (
                 <ApprovalDialog
                     title={t("void.title")}
