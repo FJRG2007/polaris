@@ -49,7 +49,8 @@ export function readsByName(scope: string): boolean {
 export function scopeDomain(scope: string): string {
     const parts = scope.split(".");
     if (parts.length >= 3) return parts.slice(1, -1).join(".");
-    if (parts.length === 2 && !VERBS.has(parts[1])) return parts[1];
+    const last = parts[1];
+    if (parts.length === 2 && last !== undefined && !VERBS.has(last)) return last;
     return "";
 }
 
