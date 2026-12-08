@@ -87,7 +87,8 @@ describe("hospitality ticket templates", () => {
         expect(text).toContain("Happy hour 18-20");
         expect(text).toContain("See you soon");
         expect(count(bytes, CUT)).toBe(2);
-        expect(plain.totals?.total).toBe(2400);
+        // 2400 of lines, less 10% on the 14.50 dish and 1.00 off the check.
+        expect(plain.totals?.total).toBe(2155);
     });
 
     it("kicks the drawer once, after every copy, only when the receipt says so", () => {
