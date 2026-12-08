@@ -60,6 +60,8 @@ await build({
     logLevel: "info",
     legalComments: "none",
     jsx: "automatic",
+    // The core calculator the panel answers with imports zod, from the app's own modules.
+    nodePaths,
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     plugins: [ownPackages()],
     entryPoints: [join(ROOT, "src/renderer/launcher.tsx")],

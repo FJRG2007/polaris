@@ -14,9 +14,11 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import type { LauncherRowAction } from "@/shared/game-kinds";
 import type { LauncherRow, LauncherRowKind, PolarisLauncher } from "@/shared/launcher";
 import { highlightAfter, launcherKeyAction } from "@/shared/launcher";
+import { HISTORY_STORAGE_KEY, parseHistory, questionAndAnswer, recordCalculation, searchHistory, type CalculationEntry } from "@/shared/calculator-history";
+import { continueQuery } from "@/shared/quick-answer";
 import { CalculationCard } from "../../../../dashboard/packages/ui/src/search/calculation-card";
 import { groupRows, searchTerms, stepActive } from "../../../../dashboard/packages/ui/src/search/search-match";
-import { AppWindow, Calculator, ClipboardList, Compass, Gamepad2, Globe, Link, Power, Search, Sparkles, type LucideIcon } from "lucide-react";
+import { AppWindow, Calculator, ClipboardList, Compass, Gamepad2, Globe, History, Link, Power, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { SearchGroup, SearchItem, SearchMessage, SearchOption, SearchSheet } from "../../../../dashboard/packages/ui/src/search/search-panel";
 import { KEY_GLYPHS, KeyHint, type HintKey } from "../../../../dashboard/packages/ui/src/shortcuts/key-cap";
 
@@ -33,7 +35,12 @@ const ACTION_KEYS: readonly HintKey[] = [
     IS_MAC ? { cap: "\u2318", name: "Command" } : { cap: "Ctrl", name: "Control" },
     { cap: "K", name: "K" }
 ];
-const USE_KEYS: readonly HintKey[] = [IS_MAC ? { cap: "\u2318", name: "Command" } : { cap: "Ctrl", name: "Control" }, { cap: KEY_GLYPHS.enter, name: "Enter" }];
+const MOD_KEY: HintKey = IS_MAC ? { cap: "\u2318", name: "Command" } : { cap: "Ctrl", name: "Control" };
+const PASTE_KEYS: readonly HintKey[] = [MOD_KEY, { cap: KEY_GLYPHS.enter, name: "Enter" }];
+const USE_KEYS: readonly HintKey[] = [MOD_KEY, { cap: "Shift", name: "Shift" }, { cap: KEY_GLYPHS.enter, name: "Enter" }];
+const PLAIN_KEYS: readonly HintKey[] = [MOD_KEY, { cap: "Alt", name: "Alt" }, { cap: "C", name: "C" }];
+const BOTH_KEYS: readonly HintKey[] = [MOD_KEY, { cap: "Alt", name: "Alt" }, { cap: "Shift", name: "Shift" }, { cap: "C", name: "C" }];
+const HISTORY_KEYS: readonly HintKey[] = [MOD_KEY, { cap: "Y", name: "Y" }];
 
 /** The panel's words, in one place for a translation (Raycast's action names). */
 const TEXT = {
@@ -44,6 +51,14 @@ const TEXT = {
     quickAiLabel: "Ask Polar what you typed",
     copyAnswer: "Copy Answer",
     useAnswer: "Put Answer in Search",
+    pasteAnswer: "Paste Answer",
+    copyPlain: "Copy Unformatted Answer",
+    copyBoth: "Copy Question and Answer",
+    history: "Show History",
+    historyTitle: "Calculator history",
+    historyEmpty: "Nothing calculated in the last 3 months.",
+    historyNothing: "No calculation matches.",
+    carryOn: "Type + - x / to carry on",
     cardLabel: (question: string, answer: string) => `${question} = ${answer}. Enter copies it.`,
     actionsOf: (title: string) => `Actions for ${title}`,
     action: { "treat-as-game": "Treat as Game", "treat-as-app": "Treat as Application" } satisfies Record<LauncherRowAction, string>
@@ -109,6 +124,8 @@ function Launcher() {
     const [panel, setPanel] = useState<{ row: LauncherRow; version: number; active: number; } | null>(null);
     /** The number of the answer the rows on screen came from, which an action names. */
     const [version, setVersion] = useState<number | null>(null);
+    /** The calculator's history (Raycast's Show History), listed instead of the results; `null` while closed. */
+    const [history, setHistory] = useState<{ entries: readonly CalculationEntry[]; active: number; } | null>(null);
     const field = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
     /** Each query numbered, so a slow answer never replaces a newer one. */
@@ -141,6 +158,7 @@ function Launcher() {
         void search("");
         window.polarisLauncher.onOpened((typed) => {
             setPanel(null);
+            setHistory(null);
             setQuery(typed);
             void search(typed);
             field.current?.focus();
@@ -156,9 +174,66 @@ function Launcher() {
         setQuery(text);
         void search(text);
     };
+    /** Typing: an operator right after an answer carries on from it, as on a calculator. */
+    const type = (text: string) => {
+        const row = rows[active];
+        const carried = row?.kind === "answer" && answeredText.current === query ? continueQuery(query, text, row.use, field.current?.selectionStart === text.length) : null;
+        change(carried ?? text);
+    };
+    /** Kept on this computer for 3 months, newest first, bounded (`calculator-history`). */
+    const remember = (row: LauncherRow | undefined) => {
+        if (row?.kind !== "answer" || !row.use || !row.card) return;
+        const now = Date.now();
+        try {
+            const kept = recordCalculation(parseHistory(localStorage.getItem(HISTORY_STORAGE_KEY), now), query, row.card.answer, now);
+            localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(kept));
+        } catch {
+            // Storage that is full or refused only costs the history entry.
+        }
+    };
     const choose = (index: number) => {
         const row = rows[index];
-        if (row) void window.polarisLauncher.run(row.id);
+        if (!row) return;
+        remember(row);
+        void window.polarisLauncher.run(row.id);
+    };
+    /** Text onto the clipboard and the panel away, as copying an answer does. */
+    const copyText = (text: string) => {
+        void navigator.clipboard.writeText(text).catch(() => undefined);
+        void window.polarisLauncher.hide();
+    };
+    const pasteText = (text: string) => {
+        if (window.polarisLauncher.paste) void window.polarisLauncher.paste(text);
+        else copyText(text);
+    };
+    const openHistory = () => {
+        setHistory({ entries: parseHistory(localStorage.getItem(HISTORY_STORAGE_KEY), Date.now()), active: 0 });
+        field.current?.focus();
+    };
+    const closeHistory = () => {
+        setHistory(null);
+        field.current?.focus();
+    };
+    const shownHistory = history ? searchHistory(history.entries, query) : [];
+    const onHistoryKey = (event: KeyboardEvent<HTMLInputElement>, open: { entries: readonly CalculationEntry[]; active: number; }) => {
+        const next = stepActive(event.key, open.active, shownHistory.length);
+        const entry = shownHistory[open.active];
+        if (next !== null) {
+            event.preventDefault();
+            setHistory({ ...open, active: next });
+        } else if (event.key === "Enter") {
+            if (event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!entry) return;
+            if (event.shiftKey) {
+                setHistory(null);
+                change(entry.question);
+            } else if (IS_MAC ? event.metaKey : event.ctrlKey) pasteText(entry.answer);
+            else copyText(entry.answer);
+        } else if (event.key === "Escape" || launcherKeyAction(event, { mac: IS_MAC, row: undefined, quickAi: false }) === "history") {
+            event.preventDefault();
+            closeHistory();
+        }
     };
     const clearClips = () => {
         void window.polarisLauncher.clearClipboard().then(() => search(query));
@@ -208,6 +283,7 @@ function Launcher() {
     };
     const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
         if (panel) return onPanelKey(event, panel);
+        if (history) return onHistoryKey(event, history);
         if (isActionsKey(event)) {
             event.preventDefault();
             openPanel();
@@ -219,10 +295,25 @@ function Launcher() {
             askPolar();
             return;
         }
+        if (keyAction === "history") {
+            event.preventDefault();
+            openHistory();
+            return;
+        }
         if (keyAction === "use-answer") {
             event.preventDefault();
+            remember(rows[active]);
             change(rows[active]?.use ?? query);
             field.current?.focus();
+            return;
+        }
+        const answerRow = rows[active];
+        if (answerRow && (keyAction === "paste-answer" || keyAction === "copy-plain" || keyAction === "copy-both")) {
+            event.preventDefault();
+            remember(answerRow);
+            if (keyAction === "paste-answer") pasteText(answerRow.use ?? answerRow.title);
+            else if (keyAction === "copy-plain") copyText(answerRow.plain ?? answerRow.use ?? answerRow.title);
+            else copyText(questionAndAnswer(query.trim(), answerRow.card?.answer ?? answerRow.title));
             return;
         }
         const next = stepActive(event.key, active, rows.length);
@@ -250,13 +341,13 @@ function Launcher() {
             dim={false}
             onClose={() => void window.polarisLauncher.hide()}
             query={query}
-            onQueryChange={change}
+            onQueryChange={type}
             onFieldKeyDown={onKey}
             placeholder="Search Polaris, apps and the web, or type a sum"
             fieldLabel="Search"
             fieldRef={field}
             fieldProps={{ enterKeyHint: "go" }}
-            activeId={panel ? entryId(panel.active) : rows.length ? rowId(active) : undefined}
+            activeId={history ? entryId(history.active) : panel ? entryId(panel.active) : rows.length ? rowId(active) : undefined}
             listId={LIST_ID}
             listLabel="Results"
             listRef={list}
@@ -284,15 +375,26 @@ function Launcher() {
                         <KeyHint keys={MOVE_KEYS} label="Move" />
                         <KeyHint keys={OPEN_KEYS} label={TEXT.open} />
                     </span>
-                    {!panel && activeRow?.kind === "answer" ? (
+                    {history ? (
+                        <button type="button" onClick={closeHistory} className={FOOTER_BUTTON}>
+                            <KeyHint keys={CLOSE_KEYS} label={TEXT.back} />
+                        </button>
+                    ) : !panel && activeRow?.kind === "answer" ? (
                         activeRow.use ? (
                             <span className="flex min-w-0 items-center gap-3">
                                 <button type="button" onClick={() => choose(active)} className={FOOTER_BUTTON}>
                                     <KeyHint className="flex-row-reverse" keys={OPEN_KEYS} label={TEXT.copyAnswer} />
                                 </button>
+                                <button type="button" onClick={() => pasteText(activeRow.use ?? activeRow.title)} className={FOOTER_BUTTON}>
+                                    <KeyHint className="flex-row-reverse" keys={PASTE_KEYS} label={TEXT.pasteAnswer} />
+                                </button>
                                 <button type="button" onClick={() => change(activeRow.use ?? query)} className={FOOTER_BUTTON}>
                                     <KeyHint className="flex-row-reverse" keys={USE_KEYS} label={TEXT.useAnswer} />
                                 </button>
+                                <button type="button" onClick={openHistory} className={FOOTER_BUTTON}>
+                                    <KeyHint className="flex-row-reverse" keys={HISTORY_KEYS} label={TEXT.history} />
+                                </button>
+                                <span className="hidden truncate text-xs text-muted-foreground sm:inline" title={TEXT.carryOn}>{TEXT.carryOn}</span>
                             </span>
                         ) : (
                             <KeyHint keys={CLOSE_KEYS} label="Close" />
@@ -319,7 +421,26 @@ function Launcher() {
                 </>
             }
         >
-            {panel ? (
+            {history ? (
+                shownHistory.length === 0 ? (
+                    <SearchMessage>{history.entries.length === 0 ? TEXT.historyEmpty : TEXT.historyNothing}</SearchMessage>
+                ) : (
+                    <SearchGroup label={TEXT.historyTitle}>
+                        {shownHistory.map((entry, position) => (
+                            <SearchOption
+                                key={`${entry.at}-${entry.question}`}
+                                id={entryId(position)}
+                                selected={position === history.active}
+                                label={TEXT.cardLabel(entry.question, entry.answer)}
+                                onSelect={() => copyText(entry.answer)}
+                                onHover={() => setHistory({ ...history, active: position })}
+                            >
+                                <SearchItem icon={<History className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />} label={`${entry.question} = ${entry.answer}`} />
+                            </SearchOption>
+                        ))}
+                    </SearchGroup>
+                )
+            ) : panel ? (
                 <SearchGroup label={TEXT.actionsOf(panel.row.title)}>
                     {panelEntries(panel.row).map((entry, position) => {
                         const Icon = entry.id === "open" ? (panel.row.game ? Gamepad2 : KINDS[panel.row.kind].icon) : ACTION_ICONS[entry.id];
