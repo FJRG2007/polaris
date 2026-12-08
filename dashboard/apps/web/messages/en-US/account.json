@@ -486,6 +486,43 @@
                 "none": "None",
                 "read": "Read",
                 "write": "Read and write"
+            },
+            "quick": {
+                "full": "Full",
+                "read": "Read only",
+                "none": "None"
+            },
+            "custom": "Custom",
+            "quickOf": "{group}: quick choice",
+            "requested": "Requested",
+            "dangerous": "Sensitive",
+            "dangerousHint": "Moves money, deletes records or changes settings",
+            "domainOf": "Access to {group}",
+            "domainLevel": {
+                "edit": "Edit",
+                "view": "View",
+                "none": "None"
+            },
+            "general": "General",
+            "more": "+{count} more",
+            "fewer": "Show less",
+            "domains": {
+                "menu": "Menu",
+                "orders": "Orders",
+                "reservations": "Reservations",
+                "customers": "Customers",
+                "staff": "Staff",
+                "stock": "Stock",
+                "cash": "Cash",
+                "settings": "Settings",
+                "reports": "Reports",
+                "payments": "Payments",
+                "venues": "Venues",
+                "selforder": "Self-ordering",
+                "floor": "Floor plan",
+                "printing": "Printing",
+                "refunds": "Refunds",
+                "clock": "Clock-in"
             }
         },
         "reference": {
