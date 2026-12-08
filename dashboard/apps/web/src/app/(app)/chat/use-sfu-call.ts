@@ -66,7 +66,8 @@ import {
     handQueue,
     type CallSignal,
     type Reaction,
-    type ShownReaction
+    type ShownReaction,
+    withShown
 } from "./call-signals";
 import { useToast } from "@polaris/ui";
 import { useVoiceGate } from "./voice-gate";
@@ -2762,7 +2763,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * every fraction of a second for as long as anybody is in a call.
      */
     const show = useCallback((shown: ShownReaction) => {
-        setReactions((current) => [...current, shown]);
+        setReactions((current) => withShown(current, shown));
         const sweep = () => setReactions((current) => current.filter((entry) => entry.id !== shown.id));
         setTimeout(() => {
             // A sound's cue stays for as long as the sound is still coming or
