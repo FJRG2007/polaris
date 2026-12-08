@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import type { LauncherRowAction } from "@/shared/game-kinds";
 import type { LauncherRow, LauncherRowKind, PolarisLauncher } from "@/shared/launcher";
 import { highlightAfter, launcherKeyAction } from "@/shared/launcher";
+import { continueQuery } from "@/shared/quick-answer";
 import { CalculationCard } from "../../../../dashboard/packages/ui/src/search/calculation-card";
 import { groupRows, searchTerms, stepActive } from "../../../../dashboard/packages/ui/src/search/search-match";
 import { AppWindow, Calculator, ClipboardList, Compass, Gamepad2, Globe, Link, Power, Search, Sparkles, type LucideIcon } from "lucide-react";
@@ -44,6 +45,7 @@ const TEXT = {
     quickAiLabel: "Ask Polar what you typed",
     copyAnswer: "Copy Answer",
     useAnswer: "Put Answer in Search",
+    carryOn: "Type + - x / to carry on",
     cardLabel: (question: string, answer: string) => `${question} = ${answer}. Enter copies it.`,
     actionsOf: (title: string) => `Actions for ${title}`,
     action: { "treat-as-game": "Treat as Game", "treat-as-app": "Treat as Application" } satisfies Record<LauncherRowAction, string>
@@ -156,6 +158,12 @@ function Launcher() {
         setQuery(text);
         void search(text);
     };
+    /** Typing: an operator right after an answer carries on from it, as on a calculator. */
+    const type = (text: string) => {
+        const row = rows[active];
+        const carried = row?.kind === "answer" && answeredText.current === query ? continueQuery(query, text, row.use, field.current?.selectionStart === text.length) : null;
+        change(carried ?? text);
+    };
     const choose = (index: number) => {
         const row = rows[index];
         if (row) void window.polarisLauncher.run(row.id);
@@ -250,7 +258,7 @@ function Launcher() {
             dim={false}
             onClose={() => void window.polarisLauncher.hide()}
             query={query}
-            onQueryChange={change}
+            onQueryChange={type}
             onFieldKeyDown={onKey}
             placeholder="Search Polaris, apps and the web, or type a sum"
             fieldLabel="Search"
@@ -293,6 +301,7 @@ function Launcher() {
                                 <button type="button" onClick={() => change(activeRow.use ?? query)} className={FOOTER_BUTTON}>
                                     <KeyHint className="flex-row-reverse" keys={USE_KEYS} label={TEXT.useAnswer} />
                                 </button>
+                                <span className="truncate text-xs text-muted-foreground">{TEXT.carryOn}</span>
                             </span>
                         ) : (
                             <KeyHint keys={CLOSE_KEYS} label="Close" />

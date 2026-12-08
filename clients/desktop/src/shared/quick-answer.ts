@@ -49,6 +49,40 @@ export interface QuickAnswerCard {
 export interface QuickAnswerContext {
     readonly now?: number;
     readonly rates?: calc.CurrencyRates | null;
+    /** The last answer, as plain digits: what `ans` means in what is typed. */
+    readonly ans?: string | null;
+}
+
+/** An answer that is a bare number, the only kind a sum can carry on from. */
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+const CONTINUE_OPERATORS = "+-*/x^%";
+const TIGHT_OPERATORS = "*/x^%";
+
+/** `ans` in what is typed, spelled as the last answer in brackets; the text as
+ *  it is when there is no answer yet (and `ans` is then just an unknown word). */
+export function withAnswer(text: string, ans: string | null | undefined): string {
+    return ans && PLAIN_NUMBER.test(ans) ? text.replace(/\bans\b/gi, `(${ans})`) : text;
+}
+
+/**
+ * A physical calculator's "carry on": with an answer showing, an operator typed
+ * as the next character after the text starts the next step from that answer,
+ * `2+3` then `*` gives `5 *`. Null when the key is just text: the caret is not
+ * at the end, more than one character came in (a paste), the answer is not a
+ * bare number, the text is not a sum, or it is a sum whose last step the
+ * operator would bind tighter than (`2+3` then `*` is `2+3*...`, which the
+ * reader may mean).
+ */
+export function continueQuery(previous: string, typed: string, answer: string | null | undefined, caretAtEnd: boolean): string | null {
+    if (!caretAtEnd || !answer || !PLAIN_NUMBER.test(answer) || typed.length !== previous.length + 1 || !typed.startsWith(previous)) return null;
+    const operator = typed.slice(-1);
+    if (!CONTINUE_OPERATORS.includes(operator)) return null;
+    const sum = previous.trim();
+    if (!sum || /[+\-*/x^%(,]$/i.test(sum) || evaluate(sum) === null || /[a-z]\s+(to|in|as)\s+[a-z]/i.test(sum)) return null;
+    // Brackets folded away, a + or - between two terms is a lower step than * / ^ %.
+    const flat = sum.replace(/\([^()]*\)/g, "0");
+    if (TIGHT_OPERATORS.includes(operator) && /[\w.)]\s*[+-]/.test(flat.replace(/\d[eE][+-]/g, "0"))) return null;
+    return `${answer} ${operator}`;
 }
 
 /** The value of an arithmetic expression, or null when it is not one. The
@@ -69,7 +103,8 @@ export function convert(text: string): QuickAnswer | null {
 /** The quick answer to what was typed, or null. A bare number or word is not a question. */
 export function quickAnswer(text: string, context: QuickAnswerContext = {}): QuickAnswer | null {
     const label = text.trim();
-    const result = calc.calculation(label, { locale: LOCALE, vocabulary: VOCABULARY, ...context });
+    const { ans, ...rest } = context;
+    const result = calc.calculation(withAnswer(label, ans), { locale: LOCALE, vocabulary: VOCABULARY, ...rest });
     if (result === null) return null;
     const view = calculationCardView(result, label, { locale: LOCALE, now: context.now ?? Date.now(), readerZone: undefined, words: CALCULATION_CARD_WORDS_EN });
     const card: QuickAnswerCard = { question: calculationWords(label, VOCABULARY), ...view };
