@@ -19,7 +19,10 @@ const db = vi.hoisted(() => {
     const state = { runs: [] as Run[], venues: [] as { id: string; taxRates: unknown }[], seq: 0 };
     const find = (where: Record<string, unknown>) => state.runs.find((r) => Object.entries(where).every(([k, v]) => r[k] === v));
     const prisma = {
-        hospitalityVenue: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => state.venues.find((v) => v.id === where.id) ?? null) },
+        hospitalityVenue: {
+            findUnique: vi.fn(async ({ where }: { where: { id: string } }) => state.venues.find((v) => v.id === where.id) ?? null),
+            findFirst: vi.fn(async ({ where }: { where: { id: string } }) => state.venues.find((v) => v.id === where.id) ?? null)
+        },
         hospitalityImportRun: {
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
                 const run = find({ id: where.id });

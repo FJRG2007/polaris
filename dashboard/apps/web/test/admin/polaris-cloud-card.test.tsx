@@ -54,6 +54,7 @@ const UNLINKED: CloudView = {
     error: null,
     warnings: [],
     certificate: { expiresAt: null, error: null, retryAt: null },
+    gamesApp: true,
     games: [],
     gamesError: null
 };
@@ -197,6 +198,23 @@ describe("Polaris Cloud card", () => {
         expect(screen.getByText("203.0.113.7")).toBeTruthy();
         expect(screen.getByText("survival.mc.myhome.onpolaris.app")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Unlink server" })).toBeTruthy();
+    });
+
+    it("says nothing about game servers when the Game servers app is not installed", async () => {
+        serve({
+            ...UNLINKED,
+            state: "linked",
+            hostname: "myhome.onpolaris.app",
+            linkedAt: new Date().toISOString(),
+            plan: "free",
+            published: true,
+            gamesApp: false,
+            games: [{ label: "survival", port: 25570, hostname: "survival.mc.myhome.onpolaris.app" }]
+        });
+        render(<CloudCard />);
+        await screen.findByText("https://myhome.onpolaris.app");
+        expect(screen.queryByText("survival.mc.myhome.onpolaris.app")).toBeNull();
+        expect(document.body.textContent?.toLowerCase()).not.toContain("game");
     });
 
     it("says when the account unlinked this server, and offers to link again", async () => {

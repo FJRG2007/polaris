@@ -13,6 +13,7 @@
 import { prisma } from "@polaris/db";
 import { reportVenue, salesReport } from "./reports";
 import type { AppHostTypes } from "@polaris/app-host";
+import { shelfForUser, venueIsOnShelf, venueShelfWhere, type VenueShelf } from "./shelf";
 
 type AppFeedHandler = AppHostTypes["AppFeedHandler"];
 
@@ -26,8 +27,9 @@ function lastDay(month: string): string {
     return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
 }
 
-async function venues() {
+async function venues(shelf: VenueShelf) {
     const rows = await prisma.hospitalityVenue.findMany({
+        where: venueShelfWhere(shelf),
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
         select: { id: true, name: true, currency: true, taxId: true, businessName: true },
         take: 200
@@ -35,7 +37,9 @@ async function venues() {
     return { venues: rows };
 }
 
-async function month(venueId: string, period: string, now: Date) {
+async function month(shelf: VenueShelf, venueId: string, period: string, now: Date) {
+    // Another organization's venue reads as gone; one with no organization stays.
+    if (!(await venueIsOnShelf(shelf, venueId))) return { refused: "That venue no longer exists in Hospitality." };
     const venue = await reportVenue(venueId);
     if (!venue) return { refused: "That venue no longer exists in Hospitality." };
     const report = await salesReport(venue, { preset: "custom", from: `${period}-01`, to: lastDay(period) }, now);
@@ -98,13 +102,15 @@ async function month(venueId: string, period: string, now: Date) {
 }
 
 /** `{ op: "venues" }` or `{ op: "month", venueId, month: "YYYY-MM" }`. */
-const venueLedger: AppFeedHandler = async (input) => {
-    if (input.op === "venues") return { output: await venues() };
+const venueLedger: AppFeedHandler = async (input, context) => {
+    // A feed read carries no open workspace: the reader's personal shelf.
+    const shelf = await shelfForUser(context.userId);
+    if (input.op === "venues") return { output: await venues(shelf) };
     if (input.op === "month") {
         const venueId = typeof input.venueId === "string" ? input.venueId : "";
         const period = typeof input.month === "string" ? input.month : "";
         if (!UUID.test(venueId) || !MONTH.test(period)) return { refused: "Ask for a venue and a month written YYYY-MM." };
-        return month(venueId, period, new Date());
+        return month(shelf, venueId, period, new Date());
     }
     return { refused: "Ask for venues or for one venue's month." };
 };

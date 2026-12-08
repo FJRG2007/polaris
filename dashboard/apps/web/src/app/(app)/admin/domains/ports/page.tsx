@@ -1,7 +1,7 @@
 /**
- * Ports (/admin/domains/ports): the ports game servers and calls need open on the
- * router, the policy that hands them out, and the router steps to open them.
- * Admin-only.
+ * Ports (/admin/domains/ports): the ports calls need open on the router, and the
+ * router steps to open them. Admin-only. Game server ports are set in the Game
+ * servers app's settings, so this page says nothing about games without that app.
  *
  * Awaits nothing but the admin check: each card knocks on its ports, after the first paint.
  */

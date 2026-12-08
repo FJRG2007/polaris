@@ -425,7 +425,7 @@
         "menu": "Carta",
         "kitchen": "Cocina",
         "till": "Caja",
-        "devices": "Equipos",
+        "devices": "Dispositivos",
         "calling": "Recogida",
         "reservations": "Reservas",
         "display": "Pantalla cliente",
@@ -636,6 +636,8 @@
         "paceCount": "{count, plural, one {# hecho} other {# hechos}}"
     },
     "till": {
+        "zPinTitle": "Cierre con encargado",
+        "zPinBody": "El cierre (Z) necesita el PIN de un encargado.",
         "openTitle": "Abrir la caja",
         "float": "Fondo de caja",
         "floatHint": "El dinero que dejas en el cajón para dar cambio. Si no hay, déjalo vacío.",
@@ -838,8 +840,9 @@
         "credit": "Foto: {author}, {license}"
     },
     "devices": {
+        "staffMode": "Quién atiende: {mode}",
         "badCode": "Ese código no vale o ha caducado. Pide uno nuevo en el aparato.",
-        "linkTitle": "Vincular equipo",
+        "linkTitle": "Vincular dispositivo",
         "linkHint": "Abre Hostelería en la PDA, la caja o la pantalla de cocina y escribe el código que muestra.",
         "code": "Código",
         "name": "Nombre",
@@ -857,6 +860,10 @@
         "unlinkTitle": "¿Desvincular {name}?",
         "unlinkHint": "Deja de funcionar al momento y necesitará un código nuevo para volver a vincularse.",
         "cancel": "Cancelar",
+        "customerOff": "La pantalla del cliente está apagada en este local. Actívala antes en Ajustes.",
+        "thisDevice": "Este equipo",
+        "thisRole": "Rol: {role}",
+        "changeRole": "Cambiar rol",
         "notAllowed": "El rol de este dispositivo no lo incluye. Un encargado puede cambiarlo en Dispositivos.",
         "role": "Rol",
         "roleOf": "Rol de {name}",
@@ -864,22 +871,22 @@
         "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
         "actionsFor": "Acciones de {name}",
         "columns": {
-            "device": "Equipo",
+            "device": "Dispositivo",
             "role": "Rol",
             "lastSeen": "Visto",
             "linked": "Vinculado",
             "actions": "Acciones"
         },
         "roles": {
-            "handheld": "PDA de camarero",
-            "pos": "Terminal TPV",
+            "handheld": "PDA",
+            "pos": "Caja",
             "kds": "Pantalla de cocina",
             "customer": "Pantalla cliente",
             "kiosk": "Quiosco de pedidos"
         },
         "roleHints": {
-            "handheld": "Toma comandas en mesa y cobra. Sin cocina, tickets cobrados ni reservas.",
-            "pos": "La barra o la caja: comandas, cobros, tickets cobrados, recogida y reservas.",
+            "handheld": "Toma comandas y cobra en la mesa.",
+            "pos": "Cobra, abre el cajón e imprime tickets.",
             "kds": "Una partida de cocina o barra: sus comandas y el aviso de recogida. No toma pedidos ni cobra.",
             "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más.",
             "kiosk": "Una pantalla en la barra donde los clientes piden para llevar y pagan en caja. Nada más."
@@ -896,20 +903,20 @@
             "none": "Sin límite",
             "tablesShort": "{count, plural, one {Hasta # mesa} other {Hasta # mesas}}",
             "discountShort": "Desc. máx. {max}%",
-            "openTablesReached": "Este equipo ya tiene {max} mesas abiertas. Cierra una o pide a un admin que suba su límite.",
-            "discountOver": "Este equipo puede dar como mucho un {max}% de descuento. Pide a un admin que suba su límite."
+            "openTablesReached": "Este dispositivo ya tiene {max} mesas abiertas. Cierra una o pide a un encargado que suba su límite.",
+            "discountOver": "Este dispositivo puede dar como mucho un {max}% de descuento. Pide a un encargado que suba su límite."
         }
     },
     "link": {
-        "title": "Vincular equipo",
-        "hint": "En la pestaña Equipos de Hostelería, escribe este código. La pantalla se abre en cuanto quede vinculado.",
+        "title": "Vincular dispositivo",
+        "hint": "En la pestaña Dispositivos de Hostelería, escribe este código. La pantalla se abre en cuanto quede vinculado.",
         "code": "Código",
         "failed": "No se pudo pedir un código al servidor.",
         "retry": "Reintentar",
         "moving": "Pasando a la dirección local",
         "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
         "expires": "El código cambia cada 10 minutos hasta que se usa.",
-        "qr": "QR para vincular el equipo",
+        "qr": "QR para vincular el dispositivo",
         "qrHint": "O escanéalo con el móvil de un encargado para vincularlo desde allí."
     },
     "degraded": {
@@ -1131,7 +1138,7 @@
         "printerGone": "Esa impresora se quitó. Elige otra.",
         "printers": {
             "title": "Impresoras",
-            "hint": "En red, USB, serie, Bluetooth o cualquier impresora de este equipo. Imprime una prueba al añadirla.",
+            "hint": "En red, USB, serie, Bluetooth o cualquier impresora de este dispositivo. Imprime una prueba al añadirla.",
             "empty": "Aún no hay impresoras.",
             "name": "Nombre",
             "address": "Dirección",
@@ -1159,8 +1166,8 @@
             "codepage": "Caracteres",
             "cutter": "Corta el papel",
             "cutterHint": "Desactívalo si tiene barra de corte manual.",
-            "otherDevice": "Conectada a otro equipo",
-            "thisDevice": "Conectada a este equipo",
+            "otherDevice": "Conectada a otro dispositivo",
+            "thisDevice": "Conectada a este dispositivo",
             "savedTest": "Impresora guardada. Imprime una prueba para comprobarla.",
             "addressOptional": "Dirección en esta red"
         },
@@ -1233,7 +1240,7 @@
             "serial": "Serie o Bluetooth vinculado",
             "bluetooth": "Bluetooth",
             "system": "Diálogo de impresión",
-            "desktop": "Instalada en este equipo"
+            "desktop": "Instalada en este dispositivo"
         },
         "connect": {
             "lanHint": "La dirección sale en su página de prueba: mantén el botón de avance al encenderla.",
@@ -1249,8 +1256,8 @@
             "pickFailed": "El navegador no abrió la impresora: {reason}",
             "usbHint": "Conecta y enciende la impresora, y elígela en la lista que muestra el navegador.",
             "serialHint": "Para una impresora USB-serie, o una Bluetooth vinculada antes en el sistema.",
-            "bluetoothHint": "Enciende la impresora cerca de este equipo y elígela en la lista del navegador.",
-            "systemHint": "Imprime en cualquier impresora de este equipo, AirPrint incluido. Cada ticket pide tocar Imprimir.",
+            "bluetoothHint": "Enciende la impresora cerca de este dispositivo y elígela en la lista del navegador.",
+            "systemHint": "Imprime en cualquier impresora de este dispositivo, AirPrint incluido. Cada ticket pide tocar Imprimir.",
             "desktopHint": "Imprime en una impresora instalada en este ordenador, sin diálogo.",
             "baud": "Baudios",
             "osPrinter": "Impresora del ordenador",
@@ -1285,7 +1292,7 @@
                 "unsupported": "{surface, select, app {esta app no llega a ella.} other {este navegador no llega a ella.}}",
                 "needs-tap": "toca Reconectar para volver a usarla.",
                 "no-endpoint": "no acepta tickets por esta vía.",
-                "not-paired": "este equipo ya no la conoce. Elígela de nuevo en los ajustes del local."
+                "not-paired": "este dispositivo ya no la conoce. Elígela de nuevo en los ajustes del local."
             }
         },
         "virtual": {
@@ -1356,7 +1363,7 @@
             "other": "Responde otro servidor",
             "certificate": "Confía en el certificado"
         },
-        "certHint": "Cada equipo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
+        "certHint": "Cada dispositivo debe confiar una vez en el certificado del local: descárgalo en él y ábrelo.",
         "cert": "Certificado local",
         "internet": "Internet",
         "local": "Red local",
@@ -2164,9 +2171,9 @@
         "readyTitle": "{no} está listo"
     },
     "view": {
-        "button": "Equipo",
-        "title": "Este equipo",
-        "saved": "Solo se guarda en este equipo.",
+        "button": "Dispositivo",
+        "title": "Este dispositivo",
+        "saved": "Solo se guarda en este dispositivo.",
         "mode": "Diseño",
         "standard": "Estándar",
         "standardHint": "Todo a la vista, tamaño normal.",
@@ -2434,6 +2441,18 @@
         "countedOf": "{method} contado",
         "otherMethods": "Otras formas de pago",
         "otherMethodsHint": "Escribe lo que marca el datáfono o cada extracto en este turno. Deja vacío lo que no cuentes."
+    },
+    "customerScreen": {
+        "title": "Pantalla cliente",
+        "hint": "Una pantalla de cara al cliente junto a la caja. Apagada, no se ofrece al vincular y cobrar nunca la espera.",
+        "enabled": "Usar pantalla de cliente",
+        "shows": "Qué muestra",
+        "parts": {
+            "paying": "El importe al cobrar",
+            "thanks": "Gracias y cambio al pagar",
+            "receiptQr": "QR del ticket",
+            "idle": "Logo y nombre en reposo"
+        }
     },
     "drawerSetup": {
         "title": "Cajón",
@@ -3344,7 +3363,7 @@
     },
     "settingsPages": {
         "venue": "Local y ticket",
-        "device": "Este equipo",
+        "device": "Este dispositivo",
         "taxes": "Impuestos y redondeo",
         "service": "Servicio",
         "rooms": "Salas",
@@ -3408,7 +3427,7 @@
         "stationKeyTaken": "{name} se queda: el otro local ya tiene uno",
         "merge": "Se mueven todas las salas: los dos locales pasan a ser uno.",
         "staff": "Personal que va",
-        "devices": "Equipos que se van",
+        "devices": "Dispositivos que se van",
         "noneToPick": "Ninguno",
         "bookings": "{count, plural, one {# reserva futura se va con ellas} other {# reservas futuras se van con ellas}}",
         "priceChanges": "{count, plural, one {# producto pasará al precio del otro local} other {# productos pasarán al precio del otro local}}",

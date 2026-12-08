@@ -43,6 +43,7 @@ vi.mock("@polaris/db", () => {
     const client = {
         hospitalityVenue: {
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) => pick(db.venues.find((v) => v.id === where.id))),
+            findFirst: vi.fn(async ({ where }: { where: { id: string } }) => pick(db.venues.find((v) => v.id === where.id))),
             count: vi.fn(async ({ where }: { where: { loyaltyGroupId: string } }) => db.venues.filter((v) => v.loyaltyGroupId === where.loyaltyGroupId).length),
             findMany: vi.fn(async () => db.venues),
             update: vi.fn(async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(db.venues.find((v) => v.id === where.id)!, data))
@@ -113,7 +114,7 @@ vi.mock("@polaris/db", () => {
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
 vi.mock("@polaris-app/hospitality/src/lib/pricing", () => ({ repriceOrder: vi.fn(async () => undefined) }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key) }));
-vi.mock("@polaris/app-host", () => ({ host: { domainService: { appBaseUrl: async () => "https://polaris.example" } } }));
+vi.mock("@polaris/app-host", () => ({ host: { domainService: { appBaseUrl: async () => "https://polaris.example" }, workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null, activeAccount: async () => null } } }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit }));
 
 const loyalty = await import("@polaris-app/hospitality/src/lib/loyalty");

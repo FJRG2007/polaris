@@ -8,8 +8,9 @@
  * this card asks the service every few seconds whether it was approved and finishes
  * by itself, from any address (RFC 8628 device-flow polling). Typing the code the
  * page shows stays as a fallback, and is the only way on a service too old to poll. Once linked, the card shows the address, what it
- * points at, the certificate and the game servers published under it, all from
- * what the scheduled pass last saw - the screen never waits on the service.
+ * points at, the certificate and - with the Game servers app installed - the game
+ * servers published under it, all from what the scheduled pass last saw - the
+ * screen never waits on the service.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -330,30 +331,32 @@ function Linked(props: { view: CloudView; busy: boolean; onRefresh: () => void; 
                 <Notice key={warning.code}>{warning.message}</Notice>
             ))}
 
-            <div className="flex flex-col gap-2">
-                <div>
-                    <h3 className="font-medium">{t("domains.cloud.gamesTitle")}</h3>
-                    <p className={settingType.hint}>{t("domains.cloud.gamesHint")}</p>
+            {view.gamesApp ? (
+                <div className="flex flex-col gap-2">
+                    <div>
+                        <h3 className="font-medium">{t("domains.cloud.gamesTitle")}</h3>
+                        <p className={settingType.hint}>{t("domains.cloud.gamesHint")}</p>
+                    </div>
+                    {view.games.length === 0 ? (
+                        <p className={settingType.hint}>{t("domains.cloud.gamesEmpty")}</p>
+                    ) : (
+                        <ul className="flex flex-col gap-1">
+                            {view.games.map((game) => {
+                                const address = game.hostname ?? `${game.label}.mc.${view.hostname}`;
+                                return (
+                                    <li key={game.label} className="flex min-w-0 items-center gap-2">
+                                        <span className="min-w-0 truncate font-mono" title={address}>
+                                            {address}
+                                        </span>
+                                        <CopyButton value={address} />
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                    {view.gamesError ? <Notice>{view.gamesError.message}</Notice> : null}
                 </div>
-                {view.games.length === 0 ? (
-                    <p className={settingType.hint}>{t("domains.cloud.gamesEmpty")}</p>
-                ) : (
-                    <ul className="flex flex-col gap-1">
-                        {view.games.map((game) => {
-                            const address = game.hostname ?? `${game.label}.mc.${view.hostname}`;
-                            return (
-                                <li key={game.label} className="flex min-w-0 items-center gap-2">
-                                    <span className="min-w-0 truncate font-mono" title={address}>
-                                        {address}
-                                    </span>
-                                    <CopyButton value={address} />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-                {view.gamesError ? <Notice>{view.gamesError.message}</Notice> : null}
-            </div>
+            ) : null}
 
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" disabled={props.busy} onClick={props.onRefresh}>

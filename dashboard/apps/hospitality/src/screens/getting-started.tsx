@@ -65,7 +65,7 @@ export function GettingStarted(props: { venueId: string; onEditFloor: () => void
     return (
         <section className="flex min-w-0 shrink-0 flex-col gap-2 rounded-lg border border-border bg-background p-3" aria-labelledby="hospitality-getting-started">
             <div className="flex min-w-0 flex-wrap items-start gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                     <h2 id="hospitality-getting-started" className="text-sm font-semibold">{t("gettingStarted.title")}</h2>
                     <p className={HINT}>{t("gettingStarted.progress", { done, total: items.length })}</p>
                 </div>

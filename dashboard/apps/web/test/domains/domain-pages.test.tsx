@@ -41,12 +41,11 @@ function stub(name: string) {
 /** What each port card has found: null while its read is out, then whether it has
  *  anything to show. */
 const ports = vi.hoisted(() => ({
-    game: true as boolean | null,
     call: true as boolean | null
 }));
 
 /** A port card stand-in that reports, like the real one, once it knows. */
-function portCard(name: string, which: "game" | "call") {
+function portCard(name: string, which: "call") {
     return function PortCard({ onKnown }: { onKnown?: (shown: boolean) => void }) {
         const found = ports[which];
         useEffect(() => {
@@ -71,9 +70,6 @@ vi.mock("@/app/(app)/admin/domains/tailscale-card", () => ({
 vi.mock("@/app/(app)/admin/domains/cloud-card", () => ({
     CloudCard: stub("CloudCard")
 }));
-vi.mock("@/app/(app)/admin/domains/game-ports-card", () => ({
-    GamePortsCard: portCard("GamePortsCard", "game")
-}));
 vi.mock("@/app/(app)/admin/domains/call-ports-card", () => ({
     CallPortsCard: portCard("CallPortsCard", "call")
 }));
@@ -94,7 +90,7 @@ import SecurityPage from "@/app/(app)/admin/domains/security/page";
 import CertificatesPage from "@/app/(app)/admin/domains/certificates/page";
 import RemoteAccessPage from "@/app/(app)/admin/domains/remote-access/page";
 import { MovedAnchorRedirect } from "@/app/(app)/admin/domains/moved-anchor-redirect";
-import { MOVED_ANCHORS, movedAnchorHref } from "@/app/(app)/admin/domains/moved-anchors";
+import { GAME_SERVERS_SETTINGS, MOVED_ANCHORS, movedAnchorHref } from "@/app/(app)/admin/domains/moved-anchors";
 
 /** Each page, by address, and the cards it must draw. */
 const PAGES: Record<string, { page: () => Promise<React.ReactElement>; cards: string[] }> = {
@@ -103,7 +99,7 @@ const PAGES: Record<string, { page: () => Promise<React.ReactElement>; cards: st
         page: RemoteAccessPage,
         cards: ["CloudCard", "BackupAccessCard", "TailscaleCard"]
     },
-    "/admin/domains/ports": { page: PortsPage, cards: ["GamePortsCard", "CallPortsCard"] },
+    "/admin/domains/ports": { page: PortsPage, cards: ["CallPortsCard"] },
     "/admin/domains/certificates": {
         page: CertificatesPage,
         cards: ["LocalCertificate", "CertificateContactCard"]
@@ -143,7 +139,6 @@ const ANCHOR_OWNERS: Record<string, { card: string; file: string }> = {
 };
 
 beforeEach(() => {
-    ports.game = true;
     ports.call = true;
     session.requireAdmin.mockClear();
     router.replace.mockClear();
@@ -211,6 +206,9 @@ describe("an old link to /admin/domains#anchor", () => {
             const moved = movedAnchorHref(`#${id}`);
             const href = moved ? moved.split("#")[0]! : "/admin/domains";
             if (moved) expect(moved).toBe(`${href}#${id}`);
+            // The game ports left core admin: the Game servers app's settings draw
+            // that card (asserted in game-servers-out-of-core-admin.test.tsx).
+            if (href === GAME_SERVERS_SETTINGS) return;
             const markup = renderToStaticMarkup(withMessages(await PAGES[href]!.page()));
 
             expect(markup).toContain(`data-card="${owner.card}"`);
@@ -248,17 +246,7 @@ describe("an old link to /admin/domains#anchor", () => {
 describe("the Ports page", () => {
     const EMPTY = "Nothing on this server needs an open port right now.";
 
-    it("holds a skeleton, not the empty note, while the cards are still reading", async () => {
-        ports.game = null;
-        ports.call = null;
-        const view = render(withMessages(await PortsPage()));
-
-        expect(view.queryAllByTestId("ports-skeleton")).toHaveLength(2);
-        expect(view.container.textContent).not.toContain(EMPTY);
-    });
-
-    it("keeps the note back while one card is still reading", async () => {
-        ports.game = false;
+    it("holds a skeleton, not the empty note, while the card is still reading", async () => {
         ports.call = null;
         const view = render(withMessages(await PortsPage()));
 
@@ -266,8 +254,7 @@ describe("the Ports page", () => {
         expect(view.container.textContent).not.toContain(EMPTY);
     });
 
-    it("says nothing needs a port once both have read and found nothing", async () => {
-        ports.game = false;
+    it("says nothing needs a port once the card has read and found nothing", async () => {
         ports.call = false;
         const view = render(withMessages(await PortsPage()));
 
@@ -276,12 +263,18 @@ describe("the Ports page", () => {
     });
 
     it("shows a card that has something, and no note", async () => {
-        ports.game = true;
+        ports.call = true;
+        const view = render(withMessages(await PortsPage()));
+
+        expect(view.container.querySelector('[data-card="CallPortsCard"]')).not.toBeNull();
+        expect(view.queryAllByTestId("ports-skeleton")).toHaveLength(0);
+        expect(view.container.textContent).not.toContain(EMPTY);
+    });
+
+    it("says nothing about game servers, which set their ports in their own app", async () => {
         ports.call = false;
         const view = render(withMessages(await PortsPage()));
 
-        expect(view.container.querySelector('[data-card="GamePortsCard"]')).not.toBeNull();
-        expect(view.queryAllByTestId("ports-skeleton")).toHaveLength(0);
-        expect(view.container.textContent).not.toContain(EMPTY);
+        expect(view.container.textContent?.toLowerCase()).not.toContain("game");
     });
 });

@@ -41,6 +41,7 @@ vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBann
 vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenScreen: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/till-screen", () => ({ TillScreen: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/calling-screen", () => ({ CallingScreen: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/clock-screen", () => ({ ClockTerminal: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/delivery-screen", () => ({ DeliveryScreen: () => null }));

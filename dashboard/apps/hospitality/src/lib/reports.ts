@@ -391,8 +391,8 @@ function asReportVenue(venue: VenueRow, readerZone?: string | null): ReportVenue
 }
 
 /** The venue asked for (or the first one) with the zone its days are counted in and when they end. */
-export async function reportVenue(venueId: string | null, readerZone?: string | null): Promise<ReportVenue | null> {
-    const venue = await prisma.hospitalityVenue.findFirst({ where: venueId ? { id: venueId } : {}, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
+export async function reportVenue(venueId: string | null, readerZone?: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<ReportVenue | null> {
+    const venue = await prisma.hospitalityVenue.findFirst({ where: { ...(venueId ? { id: venueId } : {}), ...shelf }, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
     return venue ? asReportVenue(venue, readerZone) : null;
 }
 
@@ -434,8 +434,8 @@ export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "
 }
 
 /** The report a manager asked for: their venue (or the first), refused when there is none to read. */
-export async function readReport(input: ReportInput, now: Date = new Date()): Promise<SalesReport | null> {
-    const venue = await reportVenue(input.venueId, input.zone);
+export async function readReport(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<SalesReport | null> {
+    const venue = await reportVenue(input.venueId, input.zone, shelf);
     if (!venue) {
         if (input.venueId) throw new HospitalityRefusal("orders.gone");
         return null;
@@ -472,5 +472,5 @@ export async function readAllVenues(input: ReportInput, now: Date = new Date(), 
 export async function readReports(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
     const venues = await venueChoices(shelf);
     if (input.all && venues.length > 1) return { report: null, all: await readAllVenues(input, now, shelf), venues };
-    return { report: await readReport(input, now), all: null, venues };
+    return { report: await readReport(input, now, shelf), all: null, venues };
 }

@@ -23,10 +23,11 @@ export async function readRoomsSettingsAction(
     const input = scenarios.movesInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => {
+        const shelf = venueShelfWhere(await openVenueShelf(user));
         const [view, list, archived] = await Promise.all([
-            rooms.readRoomsSettings(input.data.venueId),
+            rooms.readRoomsSettings(input.data.venueId, Date.now(), shelf),
             moves.listMoves(input.data.venueId),
-            moves.listArchivedVenues(venueShelfWhere(await openVenueShelf(user)))
+            moves.listArchivedVenues(shelf)
         ]);
         return {
             view,
@@ -72,9 +73,10 @@ export async function previewMoveRoomsAction(
 ): Promise<Outcome<{ preview: moves.MovePreview }>> {
     const input = scenarios.movePreviewInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({
-        preview: await moves.previewMove(input.data)
-    }));
+    return outcome("hospitality.manage", async (user) => {
+        await moves.moveOnShelf(input.data, user);
+        return { preview: await moves.previewMove(input.data) };
+    });
 }
 
 export async function moveRoomsAction(raw: unknown): Promise<Outcome<{ venueId: string }>> {

@@ -149,6 +149,7 @@ export * from "./agent-clis.js";
 export * from "./agent-hook-files.js";
 export * from "./agent-sessions.js";
 export * from "./enigma.js";
+export * from "./subagent-models.js";
 export * from "./review.js";
 export * from "./trackers.js";
 export * from "./waf-rules.js";

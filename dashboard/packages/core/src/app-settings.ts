@@ -63,7 +63,7 @@ interface SettingBase<K extends string> {
  * snapshot so a page drawn by a newer Polaris never offers an older app a
  * setting it does not have.
  */
-export const APP_SETTING_FEATURES = ["overlayPin", "overlayLockKey", "overlayGames", "launcherStores"] as const;
+export const APP_SETTING_FEATURES = ["overlayPin", "overlayLockKey", "overlayGames", "launcherStores", "autoUpdate"] as const;
 
 export type AppSettingFeature = (typeof APP_SETTING_FEATURES)[number];
 
@@ -84,6 +84,7 @@ export type AppSettingEntry =
 export const APP_SETTINGS = [
     { key: "openAtLogin", kind: "toggle", category: "general", default: true },
     { key: "startMinimized", kind: "toggle", category: "general", default: true, dependsOn: "openAtLogin" },
+    { key: "updateAutomatically", kind: "toggle", category: "general", default: true, feature: "autoUpdate" },
     { key: "minimizeToTray", kind: "toggle", category: "window", default: true },
     { key: "launcher", kind: "toggle", category: "search", default: true },
     { key: "launcherBinding", kind: "shortcut", category: "search", default: "Alt+Space", dependsOn: "launcher" },
@@ -187,6 +188,7 @@ export const APP_SETTING_TOGGLES = [
     "overlayQuickActions",
     "overlayClickable",
     "voiceWidgetPinned",
+    "updateAutomatically",
     "hardwareAcceleration"
 ] as const;
 
@@ -272,6 +274,7 @@ const snapshotSchema = z.object({
     overlayQuickActions: z.boolean().catch(true),
     overlayClickable: z.boolean().catch(false),
     voiceWidgetPinned: z.boolean().catch(true),
+    updateAutomatically: z.boolean().catch(true),
     /** The overlay's lock key as chosen, in the dashboard's spelling; empty for the default keys. */
     overlayLockBinding: z.string().max(40).catch(""),
     /** The overlay's lock key as a person reads it, and what stops it when it is not held. */

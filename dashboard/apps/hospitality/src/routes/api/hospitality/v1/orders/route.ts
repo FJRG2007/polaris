@@ -21,7 +21,7 @@ const query = z.object({
 
 export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
-    if (q.venueId && !(await venueExists(q.venueId))) notFound();
+    if (q.venueId && !(await venueExists(q.venueId, call.caller.userId))) notFound();
     return {
         body: await readOrderPage({
             venueId: q.venueId ?? null,
@@ -30,7 +30,8 @@ export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async 
             to: q.to ?? null,
             updatedSince: q.updatedSince ?? null,
             take: q.take,
-            after: q.cursor
+            after: q.cursor,
+            userId: call.caller.userId
         })
     };
 });

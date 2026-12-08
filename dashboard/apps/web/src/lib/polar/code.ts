@@ -39,6 +39,7 @@ import {
 } from "@/lib/github-service";
 import { agentSkills, listSkills } from "@/lib/polar/skills/store";
 import { agentFor } from "@/lib/polar/agents/store";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { agentTaskPrompt } from "@/lib/polar/agents/shared";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { codeComposerFor, type CodeComposer } from "@/lib/polar/agents/composer-agents";
@@ -462,11 +463,12 @@ export type PolarCodeChoices = Awaited<ReturnType<typeof sessionChoicesAction>> 
  *  who cannot start a session. */
 export async function polarCodeChoices(user: SessionUser): Promise<PolarCodeChoices | null> {
     if ((await accessOf(user)) !== "manage") return null;
+    const org = await polarShelfOrg(user);
     const [choices, installUrl, skills, repos, githubConnected] = await Promise.all([
         sessionChoicesAction(),
         // Unknown is no button rather than no choices.
         githubAppInstallUrl().catch(() => null),
-        listSkills(user.id).catch(() => []),
+        listSkills(user.id, org).catch(() => []),
         // Every repository the person's GitHub account reaches, not only the
         // ones set up for agents (`reachable-repos.ts`).
         reachable.reachableRepoPage(user.id, repoOptions.repoOptionsInput.parse({})),
@@ -475,7 +477,7 @@ export async function polarCodeChoices(user: SessionUser): Promise<PolarCodeChoi
             () => false
         )
     ]);
-    const code = await codeComposerFor(user.id, choices.agents).catch(
+    const code = await codeComposerFor(user.id, choices.agents, org).catch(
         (error: unknown): CodeComposer => {
             console.error("polar: could not list the composer's sources", error);
             return { sources: [], personas: [], polarPolicy: { models: [], modelPolicy: "preferred" } };
@@ -563,7 +565,7 @@ async function promptWithAgent(
 ): Promise<{ prompt: string; rules: PermissionRule[] } | { error: string } | null> {
     const body = input as { agentId?: unknown; cli?: unknown } | null;
     if (body?.agentId === undefined || body.agentId === null) return null;
-    const agent = typeof body.agentId === "string" ? await agentFor(user.id, body.agentId) : null;
+    const agent = typeof body.agentId === "string" ? await agentFor(user.id, body.agentId, await polarShelfOrg(user)) : null;
     // An agent is a persona over whatever model was picked: its instructions
     // lead the task on any engine.
     if (!agent) {
