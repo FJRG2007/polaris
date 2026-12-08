@@ -958,6 +958,7 @@
         "stayed": "{count} se quedaron con {from}.",
         "kept": "guardada {when}",
         "notOnServer": "{name} no está en el servidor.",
+        "busyNote": "El servidor estaba demasiado ocupado para responder. Vuelve a leer la bolsa en un momento.",
         "lastCopyNote": "Es la última copia que guardó Polaris. No se puede mover nada de ella, pero un objeto soltado en una casilla se guarda y se le da cuando entre.",
         "noCopyNote": "Polaris aún no tiene copia de su bolsa - se guarda una cada diez minutos mientras juega - así que se dibuja vacía. No se puede sacar nada de ella, pero un objeto soltado en una casilla se guarda y se le da cuando entre.",
         "unreadable": "{count, plural, one {# montón era demasiado grande} other {# montones eran demasiado grandes}} para una sola respuesta del servidor, así que no {count, plural, one {se dibuja} other {se dibujan}} aquí.",

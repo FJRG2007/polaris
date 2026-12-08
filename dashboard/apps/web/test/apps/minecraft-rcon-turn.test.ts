@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { inRconTurn } from "@polaris-app/game-servers/src/lib/minecraft/rcon-turn";
+import { inBackground, inRconTurn } from "@polaris-app/game-servers/src/lib/minecraft/rcon-turn";
 
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -50,5 +50,81 @@ describe("one RCON exchange at a time", () => {
             other = true;
         });
         expect(await slow).toBe(true);
+    });
+});
+
+/**
+ * A bag read opened while a scheduled pass was sending hundreds of probes waited
+ * for the whole pass, timed out, and fell back to a copy (BUG-0355). What a person
+ * asks for goes ahead of queued background turns, without ever cutting one.
+ */
+describe("interactive turns go first", () => {
+    it("runs a person's turn before background turns that were queued earlier", async () => {
+        const seen: string[] = [];
+        const slice = (name: string) =>
+            inBackground(() =>
+                inRconTurn("server-e", async () => {
+                    seen.push(`${name} start`);
+                    await later(5);
+                    seen.push(`${name} end`);
+                })
+            );
+        const pass = [slice("bg1"), slice("bg2"), slice("bg3")];
+        await later(1);
+        const read = inRconTurn("server-e", async () => {
+            seen.push("read");
+        });
+        await Promise.all([...pass, read]);
+        expect(seen).toEqual(["bg1 start", "bg1 end", "read", "bg2 start", "bg2 end", "bg3 start", "bg3 end"]);
+    });
+
+    it("never starves background work behind a stream of interactive turns", async () => {
+        const seen: string[] = [];
+        const turn = (name: string) =>
+            inRconTurn("server-f", async () => {
+                seen.push(name);
+                await later(1);
+            });
+        const first = turn("i0");
+        const background = inBackground(() => inRconTurn("server-f", async () => void seen.push("bg")));
+        const rest = Array.from({ length: 8 }, (_, index) => turn(`i${index + 1}`));
+        await Promise.all([first, background, ...rest]);
+        expect(seen.indexOf("bg")).toBeGreaterThan(0);
+        expect(seen.indexOf("bg")).toBeLessThanOrEqual(5);
+    });
+
+    it("keeps the priority of the caller for turns its work starts later", async () => {
+        const seen: string[] = [];
+        const hold = inRconTurn("server-g", () => later(10).then(() => void seen.push("hold")));
+        const background = inBackground(async () => {
+            await later(1);
+            return inRconTurn("server-g", async () => void seen.push("bg"));
+        });
+        await later(3);
+        const read = inRconTurn("server-g", async () => void seen.push("read"));
+        await Promise.all([hold, background, read]);
+        expect(seen).toEqual(["hold", "read", "bg"]);
+    });
+
+    it("does not hand a background turn's priority to the interactive turn that runs after it", async () => {
+        const seen: string[] = [];
+        const slice = (name: string) =>
+            inBackground(() =>
+                inRconTurn("server-h", async () => {
+                    seen.push(name);
+                    await later(5);
+                })
+            );
+        const first = slice("bg1");
+        let followUp: Promise<void> | undefined;
+        const read = inRconTurn("server-h", async () => {
+            seen.push("read");
+            setTimeout(() => (followUp = inRconTurn("server-h", async () => void seen.push("follow-up"))), 0);
+            await later(5);
+        });
+        const rest = [slice("bg2"), slice("bg3")];
+        await Promise.all([first, read, ...rest]);
+        await followUp;
+        expect(seen).toEqual(["bg1", "read", "follow-up", "bg2", "bg3"]);
     });
 });

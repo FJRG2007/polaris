@@ -698,6 +698,36 @@ async function overSessionEach(
     return answers;
 }
 
+/** Lines one RCON turn sends before it lets someone else's turn go. */
+const SESSION_SLICE = 16;
+
+/**
+ * `overSessionEach` in turns of `SESSION_SLICE` lines, so a pass that sends
+ * hundreds of them lets a bag read or a typed command in between rather than
+ * holding the server until the last line (BUG-0355). Each slice stays whole -
+ * its answers are read before anything else is sent.
+ *
+ * The answers for the lines the session took, in order. Shorter than `lines`
+ * when the session was gone at the start of a slice; the caller sends the rest
+ * the old way.
+ */
+async function overSessionSlices(
+    install: MinecraftInstall,
+    ports: RuntimePorts,
+    lines: readonly string[]
+): Promise<(string | null)[]> {
+    const answers: (string | null)[] = [];
+    for (let start = 0; start < lines.length; start += SESSION_SLICE) {
+        const slice = lines.slice(start, start + SESSION_SLICE);
+        const kept = await inRconTurn(install.installedAppId, () =>
+            overSessionEach(install, ports, slice)
+        );
+        if (kept === null) break;
+        answers.push(...kept);
+    }
+    return answers;
+}
+
 async function sendOneCommand(
     ports: RuntimePorts,
     install: MinecraftInstall,
@@ -874,20 +904,24 @@ async function sendGameCommands(
     const commands = given.map((argv) => forThePlayersIn(install, argv));
     for (const argv of commands) assertSafeCommand(argv);
     if (commands.length === 0) return [];
+    const answers: (string | null)[] = [];
     if (install.edition === "java") {
-        const kept = await inRconTurn(install.installedAppId, () =>
-            overSessionEach(install, ports, commands.map((argv) => argv.join(" ")))
+        const kept = await overSessionSlices(
+            install,
+            ports,
+            commands.map((argv) => argv.join(" "))
         );
-        if (kept !== null) return kept.map((answer) => answer?.replace(/\n+$/, "") ?? null);
+        answers.push(...kept.map((answer) => answer?.replace(/\n+$/, "") ?? null));
+        if (answers.length === commands.length) return answers;
     }
-    if (install.edition !== "java" || sayEachInput(commands) === null) {
-        const answers: (string | null)[] = [];
-        for (const argv of commands)
+    // What the session did not take - all of it, or the rest after it went away.
+    const rest = commands.slice(answers.length);
+    if (install.edition !== "java" || sayEachInput(rest) === null) {
+        for (const argv of rest)
             answers.push(await sendGameCommand(ports, install, argv).catch(() => null));
         return answers;
     }
-    const answers: (string | null)[] = [];
-    for (const batch of batchesOf(commands, (argv) => argv.join(" "))) {
+    for (const batch of batchesOf(rest, (argv) => argv.join(" "))) {
         const result = await inRconTurn(install.installedAppId, () =>
             withTimeout(
                 ports.runIn(install.container, ["sh", "-c", piped(sayEachInput(batch)!)]),
@@ -942,18 +976,14 @@ async function sendGameLines(
         for (const line of lines) await sendOneCommand(ports, install, [line]);
         return;
     }
-    const kept = await inRconTurn(install.installedAppId, () =>
-        overSessionEach(install, ports, lines)
-    );
-    if (kept !== null) {
-        // One the session did not answer is sent again on its own, as a batch
-        // the console tool refused is.
-        for (const [index, answer] of kept.entries()) {
-            if (answer === null) await sendOneCommand(ports, install, [lines[index]!]);
-        }
-        return;
+    const kept = await overSessionSlices(install, ports, lines);
+    // One the session did not answer is sent again on its own, as a batch the
+    // console tool refused is.
+    for (const [index, answer] of kept.entries()) {
+        if (answer === null) await sendOneCommand(ports, install, [lines[index]!]);
     }
-    for (const batch of batchesOf(lines, (line) => line)) {
+    if (kept.length === lines.length) return;
+    for (const batch of batchesOf(lines.slice(kept.length), (line) => line)) {
         const result = await inRconTurn(install.installedAppId, () =>
             withTimeout(
                 ports.runIn(install.container, ["sh", "-c", piped(`${batch.join("\n")}\n`)]),

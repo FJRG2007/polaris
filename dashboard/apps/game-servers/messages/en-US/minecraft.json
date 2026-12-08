@@ -958,6 +958,7 @@
         "stayed": "{count} stayed with {from}.",
         "kept": "kept {when}",
         "notOnServer": "{name} is not on the server.",
+        "busyNote": "The server was too busy to answer just now. Read the bag again in a moment.",
         "lastCopyNote": "This is the last copy Polaris kept. Nothing in it can be moved, but an item dropped onto a slot is saved and given to them when they join.",
         "noCopyNote": "Polaris has no copy of their bag yet - one is kept every ten minutes while they play - so it is drawn empty. Nothing can be moved out of it, but an item dropped onto a slot is saved and given to them when they join.",
         "unreadable": "{count, plural, one {# stack was} other {# stacks were}} too large for the server to hand over in one reply, so {count, plural, one {it is} other {they are}} not drawn here.",
