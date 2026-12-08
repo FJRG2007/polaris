@@ -311,7 +311,7 @@ const ART_ROUTE_PREFIX = "/api/activity/game-art/";
 /** The store id an `artRoute` address names, or null for any other address. */
 export function refOfArtRoute(url: string | null | undefined): string | null {
     if (!url?.startsWith(ART_ROUTE_PREFIX)) return null;
-    const encoded = url.slice(ART_ROUTE_PREFIX.length).split("?")[0];
+    const encoded = url.slice(ART_ROUTE_PREFIX.length).split("?")[0] ?? "";
     try {
         const ref = decodeURIComponent(encoded);
         return isArtRef(ref) ? ref : null;
