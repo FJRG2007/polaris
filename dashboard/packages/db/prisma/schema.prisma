@@ -13434,6 +13434,10 @@ model Place {
     /// Both null until then, and sun automations wait for it.
     latitude       Float?
     longitude      Float?
+    /// The organization whose shelf this place is on, or null for the personal
+    /// shelf - every place made before places could belong to one. Stamped from
+    /// the open workspace when the place is created. Bare uuid.
+    orgId          String? @db.Uuid
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
@@ -13448,6 +13452,7 @@ model Place {
     panels      PlacePanel[]
 
     @@index([installedAppId])
+    @@index([orgId])
 }
 
 // A wall panel at a place: a grid of cards (a device, a room, a clock) drawn

@@ -17,6 +17,7 @@
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { HomeError } from "./home-error";
+import { onShelf, placeShelfWhere, type PlaceShelf } from "./shelf";
 import { PLACE_KINDS, placeLocationSchema, type PlaceView } from "./place-kinds";
 import type { Coordinate } from "@polaris/core";
 
@@ -38,10 +39,18 @@ const FIRST_PLACE = "Home";
  * Cameras added before places existed are adopted here, into the first place.
  * That repair belongs on this path and nowhere else - it is the one place that
  * knows both that a camera has no place and which place it should have.
+ *
+ * With a `shelf`, only the places on that workspace's shelf: the personal one
+ * is every place that belongs to no organization (all of them, before places
+ * could), an organization's is the places made while it was open. A shelf this
+ * person is not a member of lists nothing and creates nothing. Without one,
+ * every place of the install, for callers that name places rather than show a
+ * workspace (the MCP tools).
  */
-export async function listPlaces(installedAppId: string): Promise<PlaceView[]> {
+export async function listPlaces(installedAppId: string, shelf?: PlaceShelf): Promise<PlaceView[]> {
+    if (shelf && !shelf.member) return [];
     const rows = await prisma.place.findMany({
-        where: { installedAppId },
+        where: { installedAppId, ...(shelf ? placeShelfWhere(shelf) : {}) },
         orderBy: { createdAt: "asc" },
         select: {
             id: true,
@@ -50,13 +59,16 @@ export async function listPlaces(installedAppId: string): Promise<PlaceView[]> {
             address: true,
             latitude: true,
             longitude: true,
+            orgId: true,
             _count: { select: { cameras: true } }
         }
     });
 
-    const places = rows.length > 0 ? rows : [await createFirstPlace(installedAppId)];
-    const first = places[0];
-    if (first) {
+    const places = rows.length > 0 ? rows : [await createFirstPlace(installedAppId, shelf?.orgId ?? null)];
+    // Only a personal place adopts: cameras from before places existed were the
+    // install's, never an organization's.
+    const first = places.find((row) => !row.orgId);
+    if (first && !shelf?.orgId) {
         // A camera set up before this existed keeps working and turns up where
         // somebody would look for it, rather than vanishing from a list that now
         // filters by something it does not have.
@@ -64,7 +76,7 @@ export async function listPlaces(installedAppId: string): Promise<PlaceView[]> {
             where: { installedAppId, placeId: null },
             data: { placeId: first.id }
         });
-        if (adopted.count > 0) return listPlaces(installedAppId);
+        if (adopted.count > 0) return listPlaces(installedAppId, shelf);
     }
 
     return places.map((row) => ({
@@ -126,9 +138,9 @@ export async function placesHolding(
         .map((place) => ({ ...place, cameras: seen.get(place.id) ?? 0 }));
 }
 
-async function createFirstPlace(installedAppId: string) {
+async function createFirstPlace(installedAppId: string, orgId: string | null) {
     const created = await prisma.place.create({
-        data: { installedAppId, name: FIRST_PLACE, kind: "house" },
+        data: { installedAppId, name: FIRST_PLACE, kind: "house", orgId },
         select: {
             id: true,
             name: true,
@@ -136,17 +148,19 @@ async function createFirstPlace(installedAppId: string) {
             address: true,
             latitude: true,
             longitude: true,
+            orgId: true,
             _count: { select: { cameras: true } }
         }
     });
     return created;
 }
 
-/** One place of this house, or null. Scoped by the install: an id from somewhere
- *  else must not resolve. */
-export async function getPlace(installedAppId: string, id: string): Promise<PlaceView | null> {
+/** One place of this house, or null. Scoped by the install, and by the shelf
+ *  when one is given: an id from somewhere else must not resolve. */
+export async function getPlace(installedAppId: string, id: string, shelf?: PlaceShelf): Promise<PlaceView | null> {
+    if (shelf && !shelf.member) return null;
     const row = await prisma.place.findFirst({
-        where: { id, installedAppId },
+        where: { id, installedAppId, ...(shelf ? placeShelfWhere(shelf) : {}) },
         select: {
             id: true,
             name: true,
@@ -193,13 +207,29 @@ function locationData(location: Coordinate | null | undefined) {
     return { latitude: parsed.data.latitude, longitude: parsed.data.longitude };
 }
 
-export async function createPlace(installedAppId: string, input: PlaceInput): Promise<PlaceView> {
+/**
+ * The place a change is about, refused when it is not on the shelf the person
+ * has open or when their role there may not change places.
+ */
+async function placeToChange(installedAppId: string, id: string, shelf: PlaceShelf | undefined) {
+    if (shelf && !shelf.canManage) throw new HomeError("You do not have access to that");
+    const row = await prisma.place.findFirst({
+        where: { id, installedAppId },
+        select: { id: true, orgId: true, _count: { select: { cameras: true } } }
+    });
+    if (!row || (shelf && !onShelf(shelf, row.orgId))) throw new HomeError("Place not found");
+    return row;
+}
+
+export async function createPlace(installedAppId: string, input: PlaceInput, shelf?: PlaceShelf): Promise<PlaceView> {
+    if (shelf && !shelf.canManage) throw new HomeError("You do not have access to that");
     const name = input.name.trim();
     if (!name) throw new HomeError("Give it a name");
     const kind = (PLACE_KINDS as readonly string[]).includes(input.kind) ? input.kind : "other";
     const row = await prisma.place.create({
         data: {
             installedAppId,
+            orgId: shelf?.orgId ?? null,
             name,
             kind,
             address: input.address.trim() || null,
@@ -219,13 +249,10 @@ export async function createPlace(installedAppId: string, input: PlaceInput): Pr
 export async function updatePlace(
     installedAppId: string,
     id: string,
-    input: PlaceInput
+    input: PlaceInput,
+    shelf?: PlaceShelf
 ): Promise<PlaceView> {
-    const existing = await prisma.place.findFirst({
-        where: { id, installedAppId },
-        select: { id: true }
-    });
-    if (!existing) throw new HomeError("Place not found");
+    await placeToChange(installedAppId, id, shelf);
     const name = input.name.trim();
     if (!name) throw new HomeError("Give it a name");
     const kind = (PLACE_KINDS as readonly string[]).includes(input.kind) ? input.kind : "other";
@@ -261,13 +288,10 @@ export async function updatePlace(
 export async function setPlaceLocation(
     installedAppId: string,
     id: string,
-    location: Coordinate | null
+    location: Coordinate | null,
+    shelf?: PlaceShelf
 ): Promise<Coordinate | null> {
-    const existing = await prisma.place.findFirst({
-        where: { id, installedAppId },
-        select: { id: true }
-    });
-    if (!existing) throw new HomeError("Place not found");
+    await placeToChange(installedAppId, id, shelf);
     const row = await prisma.place.update({
         where: { id },
         data: locationData(location),
@@ -284,16 +308,14 @@ export async function setPlaceLocation(
  * silently picks one of those is how somebody loses four cameras and their
  * footage. Emptying it first is one more step and states which was meant.
  */
-export async function deletePlace(installedAppId: string, id: string): Promise<void> {
-    const place = await prisma.place.findFirst({
-        where: { id, installedAppId },
-        select: { id: true, _count: { select: { cameras: true } } }
-    });
-    if (!place) throw new HomeError("Place not found");
+export async function deletePlace(installedAppId: string, id: string, shelf?: PlaceShelf): Promise<void> {
+    const place = await placeToChange(installedAppId, id, shelf);
     if (place._count.cameras > 0) {
         throw new HomeError("Move or remove its cameras first");
     }
-    const remaining = await prisma.place.count({ where: { installedAppId } });
+    // The last place of its own shelf stays, so every workspace keeps somewhere
+    // for cameras to be.
+    const remaining = await prisma.place.count({ where: { installedAppId, orgId: place.orgId } });
     if (remaining <= 1) throw new HomeError("There has to be somewhere for cameras to be");
     await prisma.place.delete({ where: { id } });
     await host.accessGrants.dropGrantsFor("place.place", id);
