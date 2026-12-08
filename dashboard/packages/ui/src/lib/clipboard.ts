@@ -171,6 +171,11 @@ function isPromiseLike(value: unknown): value is PromiseLike<string> {
  * through a range, hence contentEditable plus setSelectionRange, and readOnly
  * keeps the keyboard from opening. The node is removed before this returns, so
  * a copied secret is never left in the page.
+ *
+ * Inside an open dialog the node goes into that dialog: its focus trap pulls
+ * focus back from anything outside it the moment it is focused, the selection
+ * goes with it, and the copy command then copies nothing (BUG-0345). If focus
+ * still does not land on the node, nothing is claimed as copied.
  */
 export function copyWithSelection(text: string): boolean {
     if (typeof document === "undefined" || !document.body) return false;
@@ -183,9 +188,11 @@ export function copyWithSelection(text: string): boolean {
     const active = document.activeElement as HTMLElement | null;
     const selection = document.getSelection();
     const saved = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-    document.body.appendChild(field);
+    const trap = active?.closest?.<HTMLElement>('[role="dialog"],[role="alertdialog"]');
+    (trap ?? document.body).appendChild(field);
     try {
         field.focus({ preventScroll: true });
+        if (document.activeElement !== field) return false;
         field.select();
         field.setSelectionRange(0, text.length);
         return typeof document.execCommand === "function" && document.execCommand("copy");
