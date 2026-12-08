@@ -20,6 +20,11 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { KNOWN_GAMES } from "@/main/known-games";
 import {
     GameWatcher,
+    isMinecraftCommandLine,
+    isMinecraftTitle,
+    MINECRAFT_JAVA_MARKERS,
+    minecraftFromArgs,
+    parsePsMinecraft,
     matchGame,
     parseCmdline,
     parseProcessList,
@@ -473,5 +478,74 @@ describe("listing programs on Windows", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("Minecraft: Java Edition", () => {
+    const vanilla =
+        "C:\\Users\\fixture\\AppData\\Roaming\\.minecraft\\runtime\\java-runtime-delta\\bin\\javaw.exe -Xmx2G -Dminecraft.launcher.brand=minecraft-launcher -cp libs.jar net.minecraft.client.main.Main --gameDir C:\\Users\\fixture\\AppData\\Roaming\\.minecraft --assetsDir assets";
+
+    it("knows the client by its command line, whichever launcher started it", () => {
+        expect(isMinecraftCommandLine(vanilla)).toBe(true);
+        expect(isMinecraftCommandLine("javaw -cp fabric.jar net.fabricmc.loader.impl.launch.knot.KnotClient")).toBe(true);
+        expect(isMinecraftCommandLine("javaw -cp NewLaunch.jar org.prismlauncher.EntryPoint")).toBe(true);
+        expect(isMinecraftCommandLine("javaw -cp NewLaunch.jar org.multimc.EntryPoint")).toBe(true);
+        expect(isMinecraftCommandLine("java cpw.mods.bootstraplauncher.BootstrapLauncher --launchTarget forgeclient")).toBe(true);
+        expect(isMinecraftCommandLine("javaw -cp lunar.jar com.moonsworth.lunar.genesis.Genesis")).toBe(true);
+    });
+
+    it("never calls another Java program, or a Minecraft server, Minecraft", () => {
+        expect(isMinecraftCommandLine("javaw -jar C:\\tools\\fixture-ide.jar")).toBe(false);
+        expect(isMinecraftCommandLine("java -Xmx4G -jar server.jar nogui")).toBe(false);
+        expect(isMinecraftCommandLine("java -cp fabric-server.jar net.fabricmc.loader.impl.launch.knot.KnotServer nogui")).toBe(false);
+        expect(isMinecraftCommandLine("java cpw.mods.bootstraplauncher.BootstrapLauncher --launchTarget forgeserver")).toBe(false);
+    });
+
+    it("knows the client by its window title", () => {
+        expect(isMinecraftTitle("Minecraft 1.21.4")).toBe(true);
+        expect(isMinecraftTitle("Minecraft* 1.20.1 - Multiplayer (3rd-party Server)")).toBe(true);
+        expect(isMinecraftTitle("Minecraft")).toBe(true);
+        expect(isMinecraftTitle("Minecraft NeoForge* 1.21.1 - Multiplayer (3rd-party Server)")).toBe(true);
+        expect(isMinecraftTitle("Minecraft Fabric 1.20.4")).toBe(true);
+        expect(isMinecraftTitle("Minecraft Launcher")).toBe(false);
+        expect(isMinecraftTitle("Minecraft Server")).toBe(false);
+        expect(isMinecraftTitle("Fixture IDE")).toBe(false);
+    });
+
+    it("reads the Windows reader's mark, with or without the window column", () => {
+        const text = "javaw\tC:\\fixture\\javaw.exe\t\tw\tm\njava\t\t\t\tm\njavaw\tC:\\fixture\\javaw.exe\t\tw\n";
+        expect(parseProcessList(text)).toEqual([
+            { name: "javaw.exe", path: "C:\\fixture\\javaw.exe", windowed: true, minecraft: true },
+            { name: "java.exe", minecraft: true },
+            { name: "javaw.exe", path: "C:\\fixture\\javaw.exe", windowed: true }
+        ]);
+    });
+
+    it("is reported under the Java program's own key, which is what the plugin moves to the Games knob", () => {
+        expect(matchGame([{ name: "explorer.exe" }, { name: "javaw.exe", minecraft: true }])).toEqual({ key: "javaw.exe", name: "Minecraft" });
+        expect(matchGame([{ name: "java", minecraft: true }])).toEqual({ key: "java", name: "Minecraft" });
+        expect(matchGame(["javaw.exe", "java.exe"])).toBeNull();
+        // A flag on something that is not a Java runtime is not believed.
+        expect(matchGame([{ name: "fixture.exe", minecraft: true }])).toBeNull();
+        // A game on the list still wins.
+        expect(matchGame([{ name: "javaw.exe", minecraft: true }, "eldenring.exe"])?.name).toBe("Elden Ring");
+    });
+
+    it("reads Linux command lines and macOS ps, where a folder can have a space", () => {
+        expect(minecraftFromArgs(["/usr/lib/jvm/java-21/bin/java", "-cp", "x.jar", "net.minecraft.client.main.Main"])).toEqual({ name: "java", minecraft: true });
+        expect(minecraftFromArgs(["/usr/bin/java", "-jar", "server.jar", "nogui"])).toBeNull();
+        expect(minecraftFromArgs(["/usr/bin/python3", "net.minecraft.client.main.Main"])).toBeNull();
+        const ps = [
+            "/usr/sbin/cfprefsd agent",
+            "/Users/fixture/Library/Application Support/minecraft/runtime/java-runtime-delta/mac-os/bin/java -Xmx2G net.minecraft.client.main.Main --assetsDir x",
+            "/usr/bin/java -jar server.jar nogui",
+            ""
+        ].join("\n");
+        expect(parsePsMinecraft(ps)).toEqual([{ name: "java", minecraft: true }]);
+    });
+
+    it("compiles every marker into the Windows reader, which must hold no single quote", () => {
+        expect(READER_SOURCE).not.toContain("'");
+        for (const marker of MINECRAFT_JAVA_MARKERS) expect(READER_SOURCE).toContain(JSON.stringify(marker));
     });
 });
