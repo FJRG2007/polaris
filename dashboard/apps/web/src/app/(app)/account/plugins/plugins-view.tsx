@@ -35,6 +35,9 @@ import {
 } from "@polaris/ui";
 import {
     PLUGIN_CATEGORIES,
+    applyPluginPageRequest,
+    pluginHasPages,
+    pluginPageCount,
     pluginReleases,
     pluginRequirements,
     pluginText,
@@ -46,6 +49,7 @@ import {
     type PluginEntry,
     type PluginHostAction,
     type PluginManifest,
+    type PluginPageRequest,
     type PluginSetting,
     type PluginSettingGroup,
     type PluginSettingValue,
@@ -57,6 +61,7 @@ import {
     pluginOffer,
     usePlugins,
     usePluginSettings,
+    changePluginPages,
     changePluginSettings,
     keepPluginSettings,
     useInstallPlugin,
@@ -77,6 +82,7 @@ import { PluginProfiles } from "./plugin-profiles";
 import { DiscordConnection } from "./discord-connection";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
 import { DeviceReplica, replicaLayout } from "./device-replica";
+import { PluginPageBar, pagePatch, pageView } from "./plugin-pages";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
 import { DetailBack, DetailFacts, DetailHeader, DetailReleases, DetailSection, Fact } from "@/components/store-detail";
@@ -802,6 +808,8 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
     const frame = usePluginFrame(bridge, manifest.id);
     const setValues = (next: Record<string, PluginSettingValue>) => changePluginSettings(manifest.id, manifest.version, next);
     const ownActions = useMemo(() => (manifest.actions ?? []).map((action) => ({ value: action.value, label: pluginText(action.label, locale) })), [manifest.actions, locale]);
+    // The page picked above the keys; until one is, the page the device is on.
+    const [picked, setPicked] = useState<number | null>(null);
 
     // A search result names one setting or group (`#setting-<key>`, `#group-<key>`); they are drawn only once the values arrive.
     const loaded = values !== null;
@@ -826,7 +834,7 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
      * another; when the app refuses one, the ones it took are put back too.
      */
     const change = (patch: Record<string, PluginSettingValue>) => {
-        const keys = Object.keys(patch).filter((key) => values[key] !== patch[key]);
+        const keys = Object.keys(patch).filter((key) => (values[key] ?? null) !== patch[key]);
         if (keys.length === 0) return;
         const before = values;
         setValues({ ...values, ...patch });
@@ -852,9 +860,41 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
 
     if (part.kind === "transfer") return <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} />;
 
+    // A device with pages: the keys drawn are the picked page's, and a change lands on that page's own keys.
+    const paged = pluginHasPages(manifest.settings) && sections.some(({ settings }) => settings.some((setting) => setting.paged === true));
+    const count = pluginPageCount(values);
+    const pageNo = paged ? Math.min(Math.max(picked ?? (live?.page ? live.page.index + 1 : 1), 1), count) : 1;
+    const view = paged ? pageView(manifest.settings, values, pageNo) : values;
+    const pageChange = (patch: Record<string, PluginSettingValue>) => change(paged ? pagePatch(manifest.settings, patch, pageNo) : patch);
+    // The replica draws the picked page itself, so the device's own page moves nothing under it.
+    const shownLive = paged && live?.page ? { ...live, page: { ...live.page, slots: undefined } } : live;
+
+    /** Applied here at once, then by the app; its answer replaces it, a refusal puts it back. */
+    const changePages = async (request: PluginPageRequest): Promise<string | null> => {
+        const before = values;
+        const guess = applyPluginPageRequest(manifest.settings, values, request);
+        const pickedBefore = picked;
+        if (guess.ok) {
+            setValues(guess.values);
+            setPicked(guess.page);
+        }
+        const answer = await changePluginPages(bridge, manifest.id, request);
+        if (answer.ok) {
+            changePluginSettings(manifest.id, manifest.version, readPluginSettingValues(manifest.settings, answer.values));
+            setPicked(answer.page);
+            return null;
+        }
+        setValues(before);
+        setPicked(pickedBefore);
+        const reason = say(t, `pages.error.${answer.error}`);
+        if (request.op !== "page-rename") toast.show({ title: reason });
+        return reason;
+    };
+
     return (
         <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
+            {paged ? <PluginPageBar values={values} page={pageNo} onSelect={setPicked} onRequest={changePages} /> : null}
             {sections.map(({ group, settings }) => {
                 if (onDevice(group) && group && layout) {
                     // The knobs and the buttons are one device: each one's screen draws all of it, with its own controls selected first.
@@ -865,13 +905,13 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
                             focus={group.key}
                             manifest={manifest}
                             layout={layout}
-                            values={values}
-                            live={live}
+                            values={view}
+                            live={shownLive}
                             levels={levels}
                             frame={frame}
                             locale={locale}
-                            onChange={change}
-                            control={(setting) => <SettingControl setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} width="w-full" />}
+                            onChange={pageChange}
+                            control={(setting) => <SettingControl setting={setting} value={view[setting.key] ?? null} locale={locale} onChange={(value) => pageChange({ [setting.key]: value })} width="w-full" />}
                         />
                         </div>
                     );
@@ -880,7 +920,7 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
                     <SettingGroup key={group?.key ?? ""} group={group} locale={locale} note={group ? (live?.notes?.find((item) => item.group === group.key) ?? null) : null}>
                         {settings.map((setting) => (
                             <div key={setting.key} id={pluginSettingAnchor(setting.key)} className="min-w-0 scroll-mt-24">
-                                <SettingRow setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} />
+                                <SettingRow setting={setting} value={view[setting.key] ?? null} locale={locale} onChange={(value) => pageChange({ [setting.key]: value })} />
                             </div>
                         ))}
                     </SettingGroup>

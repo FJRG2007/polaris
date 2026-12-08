@@ -2831,6 +2831,34 @@
             "macos": "macOS",
             "linux": "Linux"
         },
+        "pages": {
+            "title": "Páginas",
+            "numbered": "Página {page}",
+            "add": "Añadir página",
+            "rename": "Renombrar",
+            "renameTitle": "Renombrar la página {page}",
+            "nameLabel": "Nombre",
+            "nameHint": "Déjalo vacío para mostrar el número de página.",
+            "nameLong": "Usa {max} caracteres o menos.",
+            "full": "Un dispositivo admite hasta {max} páginas.",
+            "first": "Ya es la primera página.",
+            "last": "Ya es la última página.",
+            "moveLeft": "Mover a la izquierda",
+            "moveRight": "Mover a la derecha",
+            "duplicate": "Duplicar",
+            "delete": "Eliminar",
+            "only": "La única página no se puede eliminar.",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteBody": "Sus teclas se van con ella.",
+            "error": {
+                "update": "Actualiza Polaris para escritorio para cambiar las páginas.",
+                "not-found": "Esa página ya no existe.",
+                "full": "Este dispositivo ya tiene todas las páginas que admite.",
+                "last": "La única página no se puede eliminar.",
+                "name": "Ese nombre es demasiado largo.",
+                "failed": "Las páginas no cambiaron. Inténtalo de nuevo."
+            }
+        },
         "profiles": {
             "title": "Perfiles",
             "pick": "Perfil",

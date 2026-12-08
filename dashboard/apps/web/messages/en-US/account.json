@@ -2831,6 +2831,34 @@
             "macos": "macOS",
             "linux": "Linux"
         },
+        "pages": {
+            "title": "Pages",
+            "numbered": "Page {page}",
+            "add": "Add page",
+            "rename": "Rename",
+            "renameTitle": "Rename page {page}",
+            "nameLabel": "Name",
+            "nameHint": "Leave it empty to show the page number.",
+            "nameLong": "Use {max} characters or fewer.",
+            "full": "A device holds up to {max} pages.",
+            "first": "This is already the first page.",
+            "last": "This is already the last page.",
+            "moveLeft": "Move left",
+            "moveRight": "Move right",
+            "duplicate": "Duplicate",
+            "delete": "Delete",
+            "only": "The only page can't be deleted.",
+            "deleteTitle": "Delete {name}?",
+            "deleteBody": "Its keys go with it.",
+            "error": {
+                "update": "Update Polaris for desktop to change pages.",
+                "not-found": "That page no longer exists.",
+                "full": "This device already has the most pages it can hold.",
+                "last": "The only page can't be deleted.",
+                "name": "That name is too long.",
+                "failed": "The pages didn't change. Try again."
+            }
+        },
         "profiles": {
             "title": "Profiles",
             "pick": "Profile",
