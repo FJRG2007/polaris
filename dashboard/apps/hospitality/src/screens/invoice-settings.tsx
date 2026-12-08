@@ -7,6 +7,7 @@
  * the month after paying, `model/invoices`). The till can always issue one.
  */
 
+import { z } from "zod";
 import { Input, Select } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
 import { Field } from "./menu-screen";
@@ -16,6 +17,10 @@ export interface InvoiceSettings {
     readonly businessName: string;
     readonly taxId: string;
     readonly address: string;
+    /** Printed under the address on every ticket. */
+    readonly phone: string;
+    readonly email: string;
+    readonly website: string;
     readonly invoicePrefix: string;
     /** Null: until the end of the month after paying; 0: never online. */
     readonly invoiceRequestDays: number | null;
@@ -43,17 +48,18 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
         ...days.map((d) => ({ value: String(d), label: t("invoice.settings.windows.days", { count: d }) })),
         { value: "0", label: t("invoice.settings.windows.off") }
     ];
+    const emailOk = contactEmailValid(v.email);
     const missing = !(v.businessName.trim() && v.taxId.trim() && v.address.trim());
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("invoice.settings.title")}</legend>
             {missing ? <p className="text-xs text-muted-foreground">{t("invoice.settings.missing")}</p> : null}
             <Field label={t("invoice.settings.legalName")}>
-                <Input value={v.businessName} maxLength={120} autoComplete="organization" onChange={(e) => set({ businessName: e.target.value })} />
+                <Input id="venue-legal-name" value={v.businessName} maxLength={120} autoComplete="organization" onChange={(e) => set({ businessName: e.target.value })} />
             </Field>
             <div className="grid min-w-0 grid-cols-2 gap-3">
                 <Field label={t("invoice.settings.taxId")}>
-                    <Input value={v.taxId} maxLength={32} autoComplete="off" onChange={(e) => set({ taxId: e.target.value })} />
+                    <Input id="venue-tax-id" value={v.taxId} maxLength={32} autoComplete="off" onChange={(e) => set({ taxId: e.target.value })} />
                 </Field>
                 <Field label={t("invoice.settings.prefix")}>
                     <Input
@@ -74,7 +80,32 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
                       : t("invoice.errors.check")}
             </p>
             <Field label={t("invoice.settings.address")}>
-                <Input value={v.address} maxLength={240} autoComplete="street-address" onChange={(e) => set({ address: e.target.value })} />
+                <Input id="venue-address" value={v.address} maxLength={240} autoComplete="street-address" onChange={(e) => set({ address: e.target.value })} />
+            </Field>
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label={t("invoice.settings.phone")}>
+                    <Input id="venue-phone" type="tel" value={v.phone} maxLength={40} autoComplete="tel" onChange={(e) => set({ phone: e.target.value })} />
+                </Field>
+                <Field label={t("invoice.settings.email")}>
+                    <Input
+                        id="venue-email"
+                        type="email"
+                        value={v.email}
+                        maxLength={160}
+                        autoComplete="email"
+                        onChange={(e) => set({ email: e.target.value })}
+                        aria-invalid={!emailOk || undefined}
+                        aria-describedby={emailOk ? undefined : "venue-email-hint"}
+                    />
+                </Field>
+            </div>
+            {emailOk ? null : (
+                <p id="venue-email-hint" className="text-xs text-danger-ink">
+                    {t("invoice.settings.badEmail")}
+                </p>
+            )}
+            <Field label={t("invoice.settings.website")}>
+                <Input id="venue-website" type="url" value={v.website} maxLength={200} autoComplete="url" onChange={(e) => set({ website: e.target.value })} />
             </Field>
             <Field label={t("invoice.settings.window")}>
                 <Select
@@ -88,8 +119,20 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
     );
 }
 
+/** The contact email as stored: trimmed and lowercased. */
+export function contactEmail(text: string): string {
+    return text.trim().toLowerCase();
+}
+
+/** Empty, or an address the server will take. */
+export function contactEmailValid(text: string): boolean {
+    const clean = contactEmail(text);
+    return clean === "" || z.string().email().safeParse(clean).success;
+}
+
 /** Whether the invoicing fields can be saved as they stand. */
 export function invoiceSettingsReady(value: InvoiceSettings, ticketPrefix: string): boolean {
+    if (!contactEmailValid(value.email)) return false;
     const prefix = typedPrefix(value.invoicePrefix);
     return prefix !== null && prefix !== ticketPrefix && rectifyingPrefix(prefix) !== ticketPrefix;
 }
