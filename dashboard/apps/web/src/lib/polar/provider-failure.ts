@@ -173,7 +173,7 @@ const BUSY = /upstream|model[_ ]rate[_ ]limit|overloaded|over capacity|at capaci
  *  model "not found, try pulling it first", OpenAI's "does not exist or you do
  *  not have access to it", Groq's decommissioned models. */
 const MODEL =
-    /model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported|(does not|doesn't) support (chat completions|this endpoint))/i;
+    /inference profile|on-demand throughput|model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported|(does not|doesn't) support (chat completions|this endpoint))/i;
 /** The key is not set up for this call, in the words of a 400 that names no
  *  reason of its own: Anthropic's `invalid_request_error` "This API key is not
  *  scoped to a workspace, so this request must include the
