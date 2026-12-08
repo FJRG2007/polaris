@@ -136,8 +136,9 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
         Boolean(opening.data?.favorite)
     );
 
+    const appUrl = hostUi.appUrl.useAppUrl();
     const copyLink = () => {
-        void writeClipboardText(new URL(recordHref(object, id), window.location.origin).toString())
+        void writeClipboardText(new URL(recordHref(object, id), appUrl).toString())
             .then(() => toast.show({ title: t("record.linkCopied") }))
             .catch(() => undefined);
     };

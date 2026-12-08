@@ -10,8 +10,9 @@
  * itself crosses with `child.send("socket", sock)`, Node's own handle passing
  * over the IPC channel (the same mechanism the `cluster` module uses).
  *
- * Nothing here starts yet: the deployment still runs the gateway inside the
- * WebSocket sidecar. These are the two halves the long-lived service will use.
+ * desktop-gateway-service.mjs runs both halves: its supervisor listens with
+ * `createHandoffServer`, and each worker it forks takes sockets with
+ * `acceptHandoffs`.
  */
 
 import net from "node:net";

@@ -488,9 +488,10 @@ export function EventEditor({
 function CopyLink({ objectId, label }: { objectId: string; label: string }) {
     const [copied, setCopied] = useState(false);
     const t = useCalendarT();
+    const appUrl = hostUi.appUrl.useAppUrl();
     const copy = async () => {
         try {
-            await writeClipboardText(`${window.location.origin}${eventPath(objectId)}`);
+            await writeClipboardText(`${appUrl}${eventPath(objectId)}`);
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         } catch {

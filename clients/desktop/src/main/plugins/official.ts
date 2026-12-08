@@ -223,7 +223,7 @@ export function parseOfficial(text: string): { imported: (Omit<StreamControlImpo
  * official app are then put on the plugin, and the pages it had are kept
  * beside them (`layout.json`) for the plugin to take as it learns each one.
  */
-export async function answerOfficial(runner: OfficialRunner, manager: Pick<PluginManager, "install" | "setSetting">, id: string, request: OfficialRequest, write: (name: string, text: string) => Promise<void>, installed: (requires: readonly string[]) => Promise<void> = async () => undefined, driverInUse: () => Promise<boolean> = async () => false): Promise<unknown> {
+export async function answerOfficial(runner: OfficialRunner, manager: Pick<PluginManager, "install" | "setSetting" | "profile">, id: string, request: OfficialRequest, write: (name: string, text: string) => Promise<void>, installed: (requires: readonly string[]) => Promise<void> = async () => undefined, driverInUse: () => Promise<boolean> = async () => false): Promise<unknown> {
     switch (request.kind) {
         case "look": {
             const [{ found, imported }, backup, driver] = await Promise.all([runner.look(), runner.readBackup(), driverInUse().catch(() => false)]);
@@ -240,6 +240,10 @@ export async function answerOfficial(runner: OfficialRunner, manager: Pick<Plugi
             if (!done.ok) return done;
             const install = await manager.install(id, request.accepted);
             if (!install.ok) return { ok: false, reason: "install", install: install.reason };
+            // The import's pages replace the ones the plugin had: the later pages go, then as many as Stream Control had are added, before their values are set (a value past the last page is dropped).
+            const pages = Math.max(1, ...Object.keys(done.values).map((key) => Number(key.split("@")[1] ?? 1) || 1));
+            for (let tries = 0; tries < 16; tries++) if (!(await manager.profile(id, { op: "page-delete", page: 2 })).ok) break;
+            for (let page = 2; page <= pages; page++) await manager.profile(id, { op: "page-add" });
             for (const [key, value] of Object.entries(done.values)) await manager.setSetting(id, key, value);
             if (done.layout) await write("layout.json", JSON.stringify(done.layout));
             await installed(request.requires);

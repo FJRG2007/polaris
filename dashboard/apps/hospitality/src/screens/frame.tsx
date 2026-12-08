@@ -23,6 +23,13 @@ import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
 /** The screens that lay out their own panes; every other one scrolls as a page. */
 const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "pass", "calling", "display"]);
 
+/**
+ * The screens whose title stands alone: Settings lists its own sections and
+ * holds this device's view settings on its Device page, so a hint and the
+ * Device button would only repeat what is already on screen.
+ */
+const BARE_TITLE: ReadonlySet<string> = new Set(["settings"]);
+
 /** Whether the screen at this tab lays out its own panes. */
 export function isWorkspace(tab: string): boolean {
     return WORKSPACES.has(tab);
@@ -64,6 +71,8 @@ export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
  * title where the bar has no room.
  */
 export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
+    const bare = BARE_TITLE.has(props.tab);
+    const hint = bare ? undefined : props.hint;
     return (
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
@@ -73,9 +82,9 @@ export function TabFrame(props: { title: string; tab: string; hint?: string; ven
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}
                 </h1>
-                <ViewMenu hint={props.hint} />
+                <ViewMenu hint={hint} menu={!bare} />
             </div>
-            <PhoneHint hint={props.hint} />
+            <PhoneHint hint={hint} />
             <DegradedBanner />
             <PrintAgent />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>

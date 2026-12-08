@@ -9,6 +9,7 @@
  * functions that print. Save sends the kind being edited.
  */
 
+import Link from "next/link";
 import { Save } from "lucide-react";
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { ListSkeleton } from "./skeleton-shapes";
@@ -17,9 +18,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ticketLabels, ticketWords } from "../model/ticket-words";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { samplePrint, type SampleWords } from "../model/ticket-samples";
+import { venueLocale } from "../model/money-format";
+import { settingsHref, type SettingsPage } from "../model/settings-sections";
 import { Button, Select, Switch, cn, useToast } from "@polaris/ui";
 import { readCashSettingsAction, saveTemplateAction } from "../actions/cash-settings";
-import { blockLines, columnsOf, styleOf, type PrintDocument } from "@polaris/core/receipt-print";
+import { blockLines, columnsOf, imageSvg, PRINT_DOTS, styleOf, type PrintDocument } from "@polaris/core/receipt-print";
 import { DEFAULT_TEMPLATE, TEMPLATE_KINDS, TEMPLATE_LINE_MAX, TEMPLATE_LINES_MAX, TEMPLATE_SWITCHES, type TemplateKind, type TicketTemplate } from "../model/ticket-templates";
 
 const PAPERS = ["80", "58"] as const;
@@ -76,6 +79,7 @@ export function TicketTemplatesPanel({ venueId }: { venueId: string }) {
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("templates.title")}</legend>
             <p className={HINT}>{t("templates.hint")}</p>
+            <MissingVenueDetails venue={state.venue} />
             <div role="tablist" aria-label={t("templates.title")} className="flex min-w-0 flex-wrap gap-2">
                 {TEMPLATE_KINDS.map((k) => (
                     <Button key={k} type="button" role="tab" aria-selected={kind === k} className={TOUCH} variant={kind === k ? "primary" : "outline"} onClick={() => choose(k)}>
@@ -136,7 +140,9 @@ export function paperFont(columns: number): string {
 
 function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; venue: CashSettings["venue"] }) {
     const t = useHospitalityT();
-    const locale = useHospitalityLocale();
+    const language = useHospitalityLocale();
+    // Amounts and dates as the venue's country writes them, like the printed paper.
+    const locale = useMemo(() => venueLocale(language, props.venue.country), [language, props.venue.country]);
     const [paper, setPaper] = useState<(typeof PAPERS)[number]>("80");
     const document = useMemo<PrintDocument | null>(() => {
         const words: SampleWords = {
@@ -146,14 +152,15 @@ function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; ve
             items: { drink: t("templates.sample.drink"), dish: t("templates.sample.dish"), side: t("templates.sample.side") },
             table: t("templates.sample.table"),
             waiter: t("templates.sample.waiter"),
-            station: t("stations.kitchen")
+            station: t("stations.kitchen"),
+            discounts: { line: t("templates.sample.lineDiscount"), order: t("templates.sample.orderDiscount") }
         };
         try {
-            return samplePrint(props.kind, props.template, props.venue, words, ticketLabels(t), locale, new Date(), t("print.order.waiter"));
+            return samplePrint(props.kind, props.template, props.venue, words, ticketLabels(t), locale, new Date(), t("print.order.waiter"), props.venue.logoRaster?.[paper] ?? null);
         } catch {
             return null;
         }
-    }, [props.kind, props.template, props.venue, t, locale]);
+    }, [props.kind, props.template, props.venue, t, locale, paper]);
     const profile = { paper, codepage: "cp858" as const };
     const columns = columnsOf(profile);
     return (
@@ -180,6 +187,11 @@ function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; ve
                                     </span>
                                 );
                             }
+                            if (block.type === "image") {
+                                // As wide on screen as on the paper: the paper's dots are its columns.
+                                const src = `data:image/svg+xml,${encodeURIComponent(imageSvg(block))}`;
+                                return <img key={index} src={src} alt="" className="mx-auto my-1 block" style={{ width: `${(block.width / PRINT_DOTS[paper]) * columns}ch`, maxWidth: "100%" }} />;
+                            }
                             if (block.type === "qr") return <span key={index} className="my-1 block text-center">[QR]</span>;
                             if (block.type === "feed") return <span key={index} className="block whitespace-pre">{"\n".repeat(Math.max(0, block.lines - 1))}</span>;
                             if (block.type === "cut") return <span key={index} className="my-1 block border-t border-dashed border-black/60" aria-hidden />;
@@ -192,5 +204,45 @@ function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; ve
                 </div>
             </div>
         </>
+    );
+}
+
+/** The venue details a Spanish receipt needs, and the one it can do without (the logo), each linked to where it is set. */
+const VENUE_DETAILS: ReadonlyArray<{ key: "legalName" | "taxId" | "address" | "phone" | "logo"; id: string; page: SettingsPage; missing: (venue: CashSettings["venue"]) => boolean }> = [
+    { key: "legalName", id: "venue-legal-name", page: "invoicing", missing: (v) => !v.businessName.trim() },
+    { key: "taxId", id: "venue-tax-id", page: "invoicing", missing: (v) => !v.taxId.trim() },
+    { key: "address", id: "venue-address", page: "invoicing", missing: (v) => !v.address.trim() },
+    { key: "phone", id: "venue-phone", page: "invoicing", missing: (v) => !v.phone.trim() },
+    { key: "logo", id: "venue-logo", page: "venue", missing: (v) => !v.logoRaster }
+];
+
+/** What the receipt's header is still missing, each a link to its field: scrolled to when it is on this screen, opened when it is not. */
+function MissingVenueDetails({ venue }: { venue: CashSettings["venue"] }) {
+    const t = useHospitalityT();
+    const missing = VENUE_DETAILS.filter((detail) => detail.missing(venue));
+    if (missing.length === 0) return null;
+    return (
+        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border px-3 py-2 text-sm">
+            <p className="font-medium">{t("templates.missing.intro")}</p>
+            <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                {missing.map((detail) => (
+                    <li key={detail.key} className="min-w-0">
+                        <Link
+                            href={`${settingsHref(detail.page)}#${detail.id}`}
+                            className="underline underline-offset-2"
+                            onClick={(event) => {
+                                const field = document.getElementById(detail.id);
+                                if (!field) return;
+                                event.preventDefault();
+                                field.scrollIntoView({ behavior: "smooth", block: "center" });
+                                field.focus({ preventScroll: true });
+                            }}
+                        >
+                            {t(`templates.missing.${detail.key}`)}
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }

@@ -248,7 +248,8 @@
             "domainsManage": "Añadir y verificar los dominios de la organización",
             "vaultManage": "Gestionar las colecciones y los miembros de la bóveda compartida",
             "driveManage": "Añadir y cambiar los archivos de la organización",
-            "mailManage": "Repartir los buzones de la organización"
+            "mailManage": "Repartir los buzones de la organización",
+            "agentsManage": "Iniciar las sesiones de agentes de la organización y gestionar sus entornos"
         }
     },
     "settings": {

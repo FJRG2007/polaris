@@ -219,6 +219,11 @@ services:
       # script. The mount point is created for the `node` user in the Dockerfile:
       # left to Docker it would belong to root and this container could not write.
       - polaris-call-keys:/call-keys
+      # Shared with the desktop-gateway service: the key both sides check tickets
+      # with, the tickets already spent, and the gateway bundle this image ships.
+      # Written here at every boot, so the gateway picks up an update without being
+      # recreated. Created for `node` in the Dockerfile, like the one above.
+      - polaris-desktop-gateway:/desktop-gateway
       # Dedicated SSH key + pinned known_hosts for the Docker connector, mounted
       # read-only. Written by the installer; empty (and ignored) when a host had
       # nothing to provision it against.
@@ -560,6 +565,54 @@ services:
       # (a power cut that took the router down too) can install them again.
       - polaris-hostd-cache:/var/cache/polaris-hostd
 
+  # --- Remote desktop gateway (full edition) -------------------------------
+  # RDP and VNC sessions opened in the browser, in a container an update does not
+  # recreate, so a session stays open while Update replaces the web container.
+  # It runs the bundle the web container copies onto the shared volume at boot
+  # and moves new sessions onto a newer one by itself.
+  #
+  # Its router outranks the dashboard's own /api/deploy/ws router (102 over 100)
+  # only while this container is healthy: Traefik leaves an unhealthy or stopped
+  # container out of its configuration, and the router goes with it, so desktop
+  # sessions fall back to the gateway inside the web container. /healthz answers
+  # 503 until the dashboard has written the shared key, so a gateway that cannot
+  # check tickets yet is never routed to.
+  desktop-gateway:
+    profiles: ["full"]
+    image: ghcr.io/fjrg2007/polaris-dashboard:${POLARIS_IMAGE_TAG:-latest}
+    pull_policy: ${POLARIS_WEB_PULL_POLICY:-always}
+    entrypoint: ["node", "apps/web/desktop-gateway-service.bundle.cjs"]
+    restart: unless-stopped
+    environment:
+      POLARIS_DESKTOP_SECRET_FILE: /desktop-gateway/secret
+      POLARIS_DESKTOP_CALLBACK_URL: http://web:3000
+    labels:
+      - "polaris.role=edge"
+      - "traefik.enable=true"
+      - "traefik.docker.network=polaris_default"
+      - "traefik.http.routers.polaris-desktop.rule=PathPrefix(`/api/deploy/ws/desktop`)"
+      - "traefik.http.routers.polaris-desktop.entrypoints=websecure"
+      - "traefik.http.routers.polaris-desktop.tls=true"
+      - "traefik.http.routers.polaris-desktop.service=polaris-desktop"
+      - "traefik.http.routers.polaris-desktop.priority=102"
+      - "traefik.http.services.polaris-desktop.loadbalancer.server.port=3002"
+    networks:
+      - default
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - polaris-desktop-gateway:/desktop-gateway
+    expose:
+      - "3002"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "node -e \"fetch('http://127.0.0.1:3002/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # --- Edge proxy -----------------------------------------------------------
   # Traefik is the single edge for both the dashboard and deployed apps. It binds
   # 80/443 and discovers every service by its container labels: the dashboard (on
@@ -876,3 +929,4 @@ volumes:
   polaris-edge-intel:
   polaris-mc-routes:
   polaris-call-keys:
+  polaris-desktop-gateway:

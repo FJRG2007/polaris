@@ -226,8 +226,8 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
 export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[]; venues: Array<{ id: string; name: string }>; gate: staff.StaffGateView }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => {
-        const [people, venues, gate] = await Promise.all([staff.readServers(input.data.venueId), listVenues(), staff.readStaffGate(input.data.venueId)]);
+    return outcome("hospitality.manage", async (user) => {
+        const [people, venues, gate] = await Promise.all([staff.readServers(input.data.venueId), listVenues(user), staff.readStaffGate(input.data.venueId)]);
         // The other venues, for someone who also works at them.
         return { staff: people, venues: venues.filter((v) => v.id !== input.data.venueId), gate };
     });

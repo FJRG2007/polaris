@@ -16,6 +16,7 @@ import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import { audit, type Actor } from "./audit";
+import { mayAssign, openVenueShelf, stampOrg, venueShelfWhere, type VenueShelf } from "./shelf";
 import {
     effectiveRate,
     presetFor,
@@ -75,6 +76,12 @@ export interface VenueView {
     readonly businessName: string;
     readonly taxId: string;
     readonly address: string;
+    /** Contact lines printed under the address; missing on a cached copy. */
+    readonly phone?: string;
+    readonly email?: string;
+    readonly website?: string;
+    /** The venue's logo picture ("" none); missing on a cached copy. */
+    readonly logo?: string;
     readonly currency: string;
     readonly footer: string;
     readonly ticketPrefix: string;
@@ -113,6 +120,8 @@ export interface VenueView {
     readonly tipPool?: TipPool;
     /** Option ids sold out ("86") here; missing on a cached copy (none). */
     readonly soldOutOptions?: string[];
+    /** The organization it belongs to; null: none (listed on every shelf). Missing on a cached copy. */
+    readonly orgId?: string | null;
 }
 
 /** What the till, the pay dialog and the bill need of a venue. */
@@ -224,6 +233,8 @@ export interface MenuView {
     readonly stations?: StationChoice[];
     /** The shared option groups products use; missing on a cached copy (none). */
     readonly modifierSets?: ModifierSetView[];
+    /** The open organization a venue may be assigned to by this person; null when none. Missing on a cached copy. */
+    readonly assignOrg?: { readonly id: string; readonly name: string } | null;
 }
 
 const groups = z.array(modifierGroupSchema);
@@ -240,6 +251,10 @@ const VENUE_SELECT = {
     businessName: true,
     taxId: true,
     address: true,
+    phone: true,
+    email: true,
+    website: true,
+    logo: true,
     currency: true,
     footer: true,
     ticketPrefix: true,
@@ -262,7 +277,8 @@ const VENUE_SELECT = {
     tipsEnabled: true,
     tipPercents: true,
     tipPool: true,
-    soldOutOptions: true
+    soldOutOptions: true,
+    orgId: true
 } as const;
 
 /**
@@ -341,13 +357,13 @@ const PRODUCT_SELECT = {
  * one this device used last) its prices and best sellers are read alongside
  * the catalog instead of after it, so the whole read is one database round.
  */
-export async function readMenu(venueId: string | null): Promise<MenuView> {
+export async function readMenu(venueId: string | null, shelf: VenueShelf | null = null): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
     const [rows, categories, products, sets] = await Promise.all([
         prisma.hospitalityVenue.findMany({
-            where: { archivedAt: null },
+            where: { AND: [{ archivedAt: null }, venueShelfWhere(shelf)] },
             select: VENUE_SELECT,
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 200
@@ -411,6 +427,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     return {
         venues,
         venueId: venue?.id ?? null,
+        assignOrg: shelf?.orgId && shelf.member && shelf.canManage ? { id: shelf.orgId, name: shelf.orgName } : null,
         ...(t
             ? {
                   stations: stations.map((s) => ({
@@ -477,7 +494,8 @@ const TAX_FIELDS = {
  * with what it was and what it became, in the same transaction.
  */
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
-    const { id, taxRates, discountLimits, tenders, tipPool, ...rest } = input;
+    const { id, taxRates, discountLimits, tenders, tipPool, orgId, logoRaster, ...rest } = input;
+    const belongs = await venueOrgChange(id, orgId, actor);
     // The full invoices are a series of their own: never sharing the tickets' prefix.
     if (
         input.invoicePrefix &&
@@ -488,12 +506,14 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
+        ...belongs,
         ...(preset
             ? {
                   pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax,
                   cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents
               }
             : {}),
+        ...(rest.logo !== undefined ? { logoRaster: logoRasterValue(rest.logo, logoRaster) } : {}),
         ...(discountLimits !== undefined
             ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue }
             : {}),
@@ -544,10 +564,54 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
         return row;
     });
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
+    // The customer screen shows the venue's name and logo while it waits.
+    publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "display" });
     return saved.id;
 }
 
+/**
+ * The printer rasters kept with a logo: none without a logo, and none for a
+ * logo sent without them (it prints nothing rather than an old picture). A
+ * save that leaves the logo out never reaches here and keeps what it had.
+ */
+function logoRasterValue(
+    logo: string,
+    rasters: VenueInput["logoRaster"]
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    return logo && rasters ? (rasters as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
 const SERIES_FIELDS = { taxId: true, ticketPrefix: true, invoicePrefix: true } as const;
+
+/**
+ * The organization a save leaves the venue in (`lib/shelf`). A new venue
+ * belongs to the open organization, which takes a member who manages its
+ * venues; on the personal shelf it belongs to none. Moving a venue between
+ * none and the open organization takes the same permission, and a venue that
+ * belongs to another organization is moved only from that one.
+ */
+async function venueOrgChange(
+    id: string | null | undefined,
+    orgId: string | null | undefined,
+    actor: Actor
+): Promise<{ orgId?: string | null }> {
+    if (!id) {
+        const shelf = await openVenueShelf(actor);
+        if (orgId !== undefined) {
+            if (!mayAssign(shelf, orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
+            return { orgId };
+        }
+        if (shelf?.orgId && shelf.member && !shelf.canManage) throw new HospitalityRefusal("venues.orgManageOnly");
+        return { orgId: stampOrg(shelf) };
+    }
+    if (orgId === undefined) return {};
+    const current = await prisma.hospitalityVenue.findUnique({ where: { id }, select: { orgId: true } });
+    if (!current || current.orgId === orgId) return {};
+    const shelf = await openVenueShelf(actor);
+    if (current.orgId !== null && !mayAssign(shelf, current.orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
+    if (!mayAssign(shelf, orgId)) throw new HospitalityRefusal("venues.orgManageOnly");
+    return { orgId };
+}
 
 /**
  * Refuses a save that puts this venue on a numbering series another venue of
@@ -1323,10 +1387,11 @@ export async function createVenue(
     return id;
 }
 
-/** Every venue, in the order the rail lists them: the first is the default. */
-export function listVenues(): Promise<{ id: string; name: string }[]> {
+/** Every venue the caller's open shelf lists, in the order the rail lists them: the first is the default. */
+export async function listVenues(actor: Actor): Promise<{ id: string; name: string }[]> {
+    const shelf = venueShelfWhere(await openVenueShelf(actor));
     return prisma.hospitalityVenue.findMany({
-        where: { archivedAt: null },
+        where: { AND: [{ archivedAt: null }, shelf] },
         select: { id: true, name: true },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
         take: 500

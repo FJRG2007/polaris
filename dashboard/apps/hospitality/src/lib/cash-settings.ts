@@ -14,6 +14,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readTenders, TENDER_PREFIX } from "../model/tenders";
 import { DRAWER_METHODS, readCashDrawer, type CashDrawer } from "../model/cash-drawer";
+import { readLogoRasters, type LogoRasters } from "../model/logo-raster";
 import { readTemplates, type TemplateKind, type TicketTemplate, type TicketTemplates } from "../model/ticket-templates";
 
 export interface CashSettings {
@@ -22,14 +23,25 @@ export interface CashSettings {
     readonly templates: TicketTemplates;
     /** Every way to pay the venue takes, built-in first, then its own tenders (not archived). */
     readonly methods: { method: string; name: string | null; inDrawer: boolean }[];
-    /** The venue's header, for the template preview. */
-    readonly venue: { name: string; businessName: string; taxId: string; address: string; footer: string; currency: string; country: string };
+    /** The venue's header, for the template preview; `logoRaster` is the printed logo, null when none is set. */
+    readonly venue: {
+        name: string;
+        businessName: string;
+        taxId: string;
+        address: string;
+        phone: string;
+        logo: string;
+        logoRaster: LogoRasters | null;
+        footer: string;
+        currency: string;
+        country: string;
+    };
 }
 
 export async function readCashSettings(venueId: string): Promise<CashSettings> {
     const row = await prisma.hospitalityVenue.findUnique({
         where: { id: venueId },
-        select: { cashDrawer: true, voidApproval: true, ticketTemplates: true, tenders: true, name: true, businessName: true, taxId: true, address: true, footer: true, currency: true, country: true }
+        select: { cashDrawer: true, voidApproval: true, ticketTemplates: true, tenders: true, name: true, businessName: true, taxId: true, address: true, phone: true, logo: true, logoRaster: true, footer: true, currency: true, country: true }
     });
     if (!row) throw new HospitalityRefusal("orders.gone");
     const tenders = readTenders(row.tenders).filter((x) => !x.archived);
@@ -41,7 +53,18 @@ export async function readCashSettings(venueId: string): Promise<CashSettings> {
             ...DRAWER_METHODS.map((method) => ({ method, name: null, inDrawer: method === "cash" })),
             ...tenders.map((x) => ({ method: `${TENDER_PREFIX}${x.id}`, name: x.name, inDrawer: x.inDrawer }))
         ],
-        venue: { name: row.name, businessName: row.businessName, taxId: row.taxId, address: row.address, footer: row.footer, currency: row.currency, country: row.country }
+        venue: {
+            name: row.name,
+            businessName: row.businessName,
+            taxId: row.taxId,
+            address: row.address,
+            phone: row.phone,
+            logo: row.logo,
+            logoRaster: readLogoRasters(row.logoRaster),
+            footer: row.footer,
+            currency: row.currency,
+            country: row.country
+        }
     };
 }
 

@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { createDisplayFormat, DISPLAY_DEFAULTS } from "@polaris/core";
-import { formatMoney, formatRate, typedAmount } from "@polaris-app/hospitality/src/model/money-format";
+import { formatMoney, formatRate, typedAmount, venueLocale } from "@polaris-app/hospitality/src/model/money-format";
 
 const spanish = createDisplayFormat({ ...DISPLAY_DEFAULTS, language: "es-ES", currency: "USD" });
 const english = createDisplayFormat({ ...DISPLAY_DEFAULTS, language: "en-US", currency: "EUR" });
@@ -32,5 +32,18 @@ describe("hospitality money and rates follow display preferences", () => {
     it("gives an amount back for a field in the reader's decimal mark, without grouping", () => {
         expect(typedAmount(spanish, 123450)).toBe("1234,50");
         expect(typedAmount(english, 123450)).toBe("1234.50");
+    });
+});
+
+describe("venueLocale", () => {
+    it("writes an English till's amounts the way the venue's country does", () => {
+        const at = new Intl.NumberFormat(venueLocale("en-US", "ES"), { style: "currency", currency: "EUR" }).format(5);
+        expect(at.replace(/\s/g, " ")).toBe("5,00 €");
+        expect(venueLocale("en-US", "es-cn")).toBe(venueLocale("en-US", "ES"));
+    });
+
+    it("follows the language when the venue has no country yet", () => {
+        expect(venueLocale("en-US", "")).toBe("en-US");
+        expect(venueLocale("en-GB", null)).toBe("en-GB");
     });
 });

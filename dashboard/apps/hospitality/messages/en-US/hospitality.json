@@ -81,7 +81,10 @@
         "footerHint": "Printed at the bottom of every ticket, up to {lines} lines.",
         "footerTooLong": "Too long: up to {lines} lines and {max} characters.",
         "footerPlaceholder": "Thank you for your visit!",
-        "saved": "Settings saved"
+        "saved": "Settings saved",
+        "logo": "Logo",
+        "logoHint": "Printed at the top of receipts and shown on the customer screen.",
+        "logoFailed": "This image could not be read. Try a PNG or JPG."
     },
     "menu": {
         "title": "Menu",
@@ -1578,7 +1581,11 @@
                 "off": "Not online"
             },
             "windowHint": "Customers ask from the QR on their receipt. The till can always issue one.",
-            "missing": "Add the legal name, tax ID and address to issue invoices."
+            "missing": "Add the legal name, tax ID and address to issue invoices.",
+            "phone": "Phone",
+            "email": "Email",
+            "website": "Website",
+            "badEmail": "Not an email address"
         }
     },
     "display": {
@@ -1593,7 +1600,14 @@
         "change": "Your change",
         "scan": "Scan for your receipt",
         "tillScreen": "Customer screen",
-        "tillOff": "Off"
+        "tillOff": "Off",
+        "setup": {
+            "title": "Setting up this screen",
+            "screen": "Open it on a second monitor or a tablet facing the customer.",
+            "bill": "The bill shows here while the pay dialog is open at the till.",
+            "number": "Pick the same screen number here and at the till.",
+            "dismiss": "Got it"
+        }
     },
     "overview": {
         "label": "Service",
@@ -2476,7 +2490,8 @@
             "waiter": "Waiter's name",
             "taxes": "Tax breakdown",
             "qr": "QR to the receipt",
-            "buzz": "Beep on printing"
+            "buzz": "Beep on printing",
+            "logo": "Logo"
         },
         "taxesHint": "Leave on unless your tax rules allow a total without it.",
         "copies": "Copies",
@@ -2491,7 +2506,17 @@
             "dish": "Grilled squid",
             "side": "Fries",
             "table": "Table 12",
-            "waiter": "Ana"
+            "waiter": "Ana",
+            "lineDiscount": "Happy hour",
+            "orderDiscount": "Regular customer"
+        },
+        "missing": {
+            "intro": "The receipt header is missing:",
+            "legalName": "Legal name",
+            "taxId": "Tax ID",
+            "address": "Address",
+            "phone": "Phone",
+            "logo": "Logo (optional)"
         }
     },
     "splitPrint": {
@@ -3423,7 +3448,10 @@
         "archiveChecks": "{count, plural, one {It has # check open. Close it first.} other {It has # checks open. Close them first.}}",
         "archiveTill": "Its till is open. Close its Z first.",
         "archiveDevices": "{count, plural, one {# device is still linked to it. Move or unlink it first.} other {# devices are still linked to it. Move or unlink them first.}}",
-        "archiveLast": "It is the only open venue."
+        "archiveLast": "It is the only open venue.",
+        "orgManageOnly": "Only someone who manages this organization's venues can do that.",
+        "belongsTo": "Belongs to",
+        "noOrg": "No organization (every workspace)"
     },
     "brands": {
         "pick": "Brand",

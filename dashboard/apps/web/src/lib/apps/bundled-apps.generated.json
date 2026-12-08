@@ -2015,6 +2015,7 @@
                         },
                         "path": "/hospitality/settings",
                         "icon": "Store",
+                        "group": "Venue",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2031,30 +2032,12 @@
                     },
                     {
                         "label": {
-                            "en-US": "This device",
-                            "es-ES": "Este equipo"
-                        },
-                        "path": "/hospitality/settings/device",
-                        "icon": "MonitorSmartphone",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "view",
-                                "es-ES": "vista"
-                            },
-                            {
-                                "en-US": "screen",
-                                "es-ES": "pantalla"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
                             "en-US": "Taxes and rounding",
                             "es-ES": "Impuestos y redondeo"
                         },
                         "path": "/hospitality/settings/taxes",
                         "icon": "Percent",
+                        "group": "Venue",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2077,11 +2060,53 @@
                     },
                     {
                         "label": {
+                            "en-US": "Invoices",
+                            "es-ES": "Facturas"
+                        },
+                        "path": "/hospitality/settings/invoicing",
+                        "icon": "FileText",
+                        "group": "Venue",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "invoice",
+                                "es-ES": "factura"
+                            },
+                            {
+                                "en-US": "billing"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Staff",
+                            "es-ES": "Personal"
+                        },
+                        "path": "/hospitality/settings/staff",
+                        "icon": "Users",
+                        "group": "Team",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "waiters",
+                                "es-ES": "camareros"
+                            },
+                            {
+                                "en-US": "managers"
+                            },
+                            {
+                                "en-US": "pin"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
                             "en-US": "Service",
                             "es-ES": "Servicio"
                         },
                         "path": "/hospitality/settings/service",
                         "icon": "ConciergeBell",
+                        "group": "Floor",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2099,6 +2124,7 @@
                         },
                         "path": "/hospitality/settings/rooms",
                         "icon": "LayoutGrid",
+                        "group": "Floor",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2121,6 +2147,7 @@
                         },
                         "path": "/hospitality/settings/stations",
                         "icon": "ChefHat",
+                        "group": "Floor",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2138,6 +2165,7 @@
                         },
                         "path": "/hospitality/settings/extras",
                         "icon": "Layers",
+                        "group": "Sales",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2161,6 +2189,7 @@
                         },
                         "path": "/hospitality/settings/payments",
                         "icon": "CreditCard",
+                        "group": "Sales",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2178,70 +2207,12 @@
                     },
                     {
                         "label": {
-                            "en-US": "Invoices",
-                            "es-ES": "Facturas"
-                        },
-                        "path": "/hospitality/settings/invoicing",
-                        "icon": "FileText",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "invoice",
-                                "es-ES": "factura"
-                            },
-                            {
-                                "en-US": "billing"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
-                            "en-US": "Staff",
-                            "es-ES": "Personal"
-                        },
-                        "path": "/hospitality/settings/staff",
-                        "icon": "Users",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "waiters",
-                                "es-ES": "camareros"
-                            },
-                            {
-                                "en-US": "managers"
-                            },
-                            {
-                                "en-US": "pin"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
-                            "en-US": "Printers",
-                            "es-ES": "Impresoras"
-                        },
-                        "path": "/hospitality/settings/printers",
-                        "icon": "Printer",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "receipt printer"
-                            },
-                            {
-                                "en-US": "kitchen printer"
-                            },
-                            {
-                                "en-US": "esc/pos"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
                             "en-US": "Guest menu and ordering",
                             "es-ES": "Carta y pedidos de clientes"
                         },
                         "path": "/hospitality/settings/guests",
                         "icon": "QrCode",
+                        "group": "Sales",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2263,6 +2234,7 @@
                         },
                         "path": "/hospitality/settings/gifts",
                         "icon": "Gift",
+                        "group": "Sales",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {
@@ -2281,11 +2253,53 @@
                     },
                     {
                         "label": {
+                            "en-US": "This device",
+                            "es-ES": "Este equipo"
+                        },
+                        "path": "/hospitality/settings/device",
+                        "icon": "MonitorSmartphone",
+                        "group": "Devices",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "view",
+                                "es-ES": "vista"
+                            },
+                            {
+                                "en-US": "screen",
+                                "es-ES": "pantalla"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Printers",
+                            "es-ES": "Impresoras"
+                        },
+                        "path": "/hospitality/settings/printers",
+                        "icon": "Printer",
+                        "group": "Devices",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "receipt printer"
+                            },
+                            {
+                                "en-US": "kitchen printer"
+                            },
+                            {
+                                "en-US": "esc/pos"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
                             "en-US": "Import from another POS",
                             "es-ES": "Importar desde otro TPV"
                         },
                         "path": "/hospitality/settings/import",
                         "icon": "FileInput",
+                        "group": "Data",
                         "permission": "hospitality.manage",
                         "keywords": [
                             {

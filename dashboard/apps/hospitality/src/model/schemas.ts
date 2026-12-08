@@ -13,6 +13,7 @@ import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
 import { tipPoolSchema } from "./tip-pool";
 import { translationsSchema } from "./menu-translations";
+import { logoRastersSchema } from "./logo-raster";
 import { setMenuSchema } from "./set-menus";
 import { buffetSchema } from "./buffet";
 import { dayPricesSchema } from "./menu-days";
@@ -79,12 +80,22 @@ export function footerFits(text: string): boolean {
 
 const ticketFooter = z.string().max(FOOTER_MAX * 2).transform(normalFooter).refine(footerFits).default("");
 
+/** Where a venue's logo is stored: one of the app's own pictures, never a link elsewhere. */
+export const VENUE_LOGO_PREFIX = "/api/hospitality/images?i=";
+
 export const venueInput = z.object({
     id: id.nullable(),
     name: name(80),
     businessName: z.string().trim().max(120).default(""),
     taxId: z.string().trim().max(32).default(""),
     address: z.string().trim().max(240).default(""),
+    // Left out by an older screen: the venue keeps its contact details and logo.
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().toLowerCase().max(160).pipe(z.union([z.literal(""), z.string().email()])).optional(),
+    website: z.string().trim().max(200).optional(),
+    logo: z.string().trim().max(500).refine((url) => url === "" || url.startsWith(VENUE_LOGO_PREFIX)).optional(),
+    /** The logo in printer dots per paper width (model/logo-raster), made where the logo was chosen. */
+    logoRaster: logoRastersSchema.nullable().optional(),
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
     footer: ticketFooter,
     ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
@@ -106,7 +117,9 @@ export const venueInput = z.object({
     tipsEnabled: z.boolean().optional(),
     tipPercents: tipPercentList.optional(),
     // Left out by an older screen: the venue keeps how it shares tips.
-    tipPool: tipPoolSchema.optional()
+    tipPool: tipPoolSchema.optional(),
+    // The organization it belongs to (null: none, every shelf). Left out: it keeps the one it has.
+    orgId: z.string().uuid().nullable().optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 
