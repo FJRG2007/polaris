@@ -906,6 +906,11 @@ export async function syncFirewallBans(
         await import("./minecraft/lucky-race-service")
             .then((service) => service.applyLuckyRaceSetup(ownerId, install.id, install.config))
             .catch(() => undefined);
+        // A Shrinking world server's border grows from 0,0, so its spawn is moved
+        // there, once, or a first join lands outside the border and dies.
+        await import("./minecraft/shrinking-world-service")
+            .then((service) => service.applyShrinkingWorldSpawn(ownerId, install.id, install.config))
+            .catch(() => undefined);
         // A server on the Skyblock 2.1 map gets the islands the map is missing,
         // put into its sky once, with nobody stopping it.
         await import("./minecraft/skyblock-islands-service")
