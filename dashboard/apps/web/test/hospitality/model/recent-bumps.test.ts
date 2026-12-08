@@ -21,9 +21,9 @@ describe("hospitality recent bumps", () => {
     it("groups a check's lines into one ticket, the latest bump first", () => {
         const tickets = recent.recentBumps([line("a", "o1", 10), line("b", "o2", 2), line("c", "o1", 5)], now);
         expect(tickets.map((t) => t.orderId)).toEqual(["o2", "o1"]);
-        expect(tickets[1].lines.map((l) => l.id)).toEqual(["a", "c"]);
-        expect(tickets[1].readyAt).toBe(ago(5).toISOString());
-        expect(tickets[1].table).toBe("T-o1");
+        expect(tickets[1]!.lines.map((l) => l.id)).toEqual(["a", "c"]);
+        expect(tickets[1]!.readyAt).toBe(ago(5).toISOString());
+        expect(tickets[1]!.table).toBe("T-o1");
     });
 
     it("leaves out a bump older than 30 minutes and a line with no bump time", () => {
@@ -36,7 +36,7 @@ describe("hospitality recent bumps", () => {
         const lines = Array.from({ length: 25 }, (_, i) => line(`l${i}`, `o${i}`, i));
         const tickets = recent.recentBumps(lines, now);
         expect(tickets).toHaveLength(recent.RECENT_LIMIT);
-        expect(tickets[0].orderId).toBe("o0");
+        expect(tickets[0]!.orderId).toBe("o0");
         expect(tickets.at(-1)?.orderId).toBe("o19");
     });
 

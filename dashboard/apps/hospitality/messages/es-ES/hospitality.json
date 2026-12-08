@@ -4043,5 +4043,19 @@
             "undoing": "Deshaciendo",
             "undone": "Deshecha"
         }
+    },
+    "gettingStarted": {
+        "title": "Primeros pasos",
+        "progress": "{done} de {total} hechos",
+        "hide": "Ocultar",
+        "done": "Hecho",
+        "steps": {
+            "products": "Añade productos",
+            "taxes": "Fija impuestos",
+            "tables": "Coloca mesas",
+            "printer": "Elige impresora",
+            "staff": "Añade personal",
+            "device": "Vincula un equipo"
+        }
     }
 }

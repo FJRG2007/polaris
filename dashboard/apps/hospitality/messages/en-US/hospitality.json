@@ -4043,5 +4043,19 @@
             "undoing": "Reverting",
             "undone": "Undone"
         }
+    },
+    "gettingStarted": {
+        "title": "Getting started",
+        "progress": "{done} of {total} done",
+        "hide": "Hide",
+        "done": "Done",
+        "steps": {
+            "products": "Add products",
+            "taxes": "Set up taxes",
+            "tables": "Place tables",
+            "printer": "Pick a till printer",
+            "staff": "Add your staff",
+            "device": "Pair a device"
+        }
     }
 }

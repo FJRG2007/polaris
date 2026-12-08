@@ -64,6 +64,7 @@ import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
 import { FloorSearch } from "./floor-search";
+import { GettingStarted } from "./getting-started";
 import { checkFound, floorMatch, tableFound } from "../model/floor-search";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
@@ -247,6 +248,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
+                {manager && !editing ? <GettingStarted venueId={venueId} onEditFloor={() => setEditing(true)} /> : null}
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1" role="group" aria-label={t("floor.rooms")}>
                         {service.rooms.map((r) => (
