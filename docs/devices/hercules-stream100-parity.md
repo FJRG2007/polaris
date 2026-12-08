@@ -38,7 +38,7 @@ Status: **have** (before this change), **added** (this change), **not yet**
 | Stream Control | Polaris | Status |
 | --- | --- | --- |
 | Drag a source or action onto the drawing of the device | the device replica editor | have |
-| Knob: one app, several apps on one knob | categories that follow calls, music, games, browser, system, other | have (by category; a hand-picked list is imported, not driven) |
+| Knob: one app, several apps on one knob | categories that follow calls, music, games, browser, system, other | have (by category or a knob's own list, both set by dragging programs onto them in the view) |
 | Knob: output device | `output` | have |
 | Knob press: mute | have | have |
 | Mute all / selected / push-to-mute / solo / set a preset volume | device actions: mute all, solo, hold to mute, preset volume | have (0.1.28) |

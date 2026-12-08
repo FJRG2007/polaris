@@ -14,7 +14,17 @@
             </section>
             <div class="screen" id="screen" role="img"></div>
             <p class="caption" id="caption"></p>
+            <section class="programs" id="programs" aria-labelledby="programs-title">
+                <h2 class="programs-title" id="programs-title"></h2>
+                <p class="caption programs-hint" id="programs-hint"></p>
+                <input class="programs-search" id="programs-search" type="search" autocomplete="off" spellcheck="false" />
+                <ul class="program-list programs-running" id="programs-running"></ul>
+                <p class="caption" id="programs-empty" hidden></p>
+                <p class="programs-notice" id="programs-notice" role="status" hidden></p>
+                <div class="zones" id="programs-zones"></div>
+            </section>
         </main>
+        <script src="programs.js"></script>
         <script src="view.js"></script>
     </body>
 </html>

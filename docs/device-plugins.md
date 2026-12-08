@@ -227,6 +227,20 @@ origin) and speaks `postMessage` (`apps/web/src/lib/device-plugin-view.ts`):
   with no driver of its own). The setup itself is a requirement (below), not a
   setting.
 
+The Hercules Stream 100 view (`hercules-stream100/any/view/`) also carries the
+program panel: the running programs from `programs.look` (searchable, a letter
+badge each, a dot when one is playing) beside a zone per category (Calls,
+Music, Games, Browser, System, Other) and per knob. A zone lists what counts
+there automatically, what was added by hand, and what was taken out (struck
+through; a click restores it). Dragging a program onto a zone puts it there;
+dragging it back to the list or pressing its `x` takes it out; without a mouse,
+pick a chip and press "Put here". Every change rewrites the `programs` setting
+through `settings.set` in the device's own syntax (`2: Spotify`, `games+: javaw`,
+`music-: Discord`, at most 16 programs a list and 200 characters), and is put
+back when the app refuses it. The rules live in `programs.js`, apart from the
+drawing, so they are tested (`clients/desktop/test/main/plugins/hercules-programs.test.ts`).
+The Games zone points to Account > Privacy, where a game is added to show in your status.
+
 ## Requirements and host actions
 
 A manifest may list, per platform, what the client sets up for the plugin to
