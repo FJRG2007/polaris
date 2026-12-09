@@ -5,6 +5,9 @@
  * now, and read the Bedrock account's own model list. Administrators only.
  */
 
+import { z } from "zod";
+import { addKey, type KeyActionResult } from "@/lib/agents/model-key-actions";
+import { instanceScope } from "../providers/scope";
 import { INSTANCE, heldModelKey, listModelKeys } from "@/lib/agents/model-keys";
 import { readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { listBedrock } from "@/lib/marketplace/bedrock";
@@ -39,4 +42,23 @@ export async function refreshBedrockAction(): Promise<BedrockListResult> {
     } catch {
         return { ok: false, reason: "refused" };
     }
+}
+
+/** The provider slug Hugging Face keys are stored under (see the AI provider catalogue). */
+const HF_PROVIDER = "huggingface";
+
+/** Whether the deployment already holds an enabled Hugging Face token. */
+export async function huggingFaceStatusAction(): Promise<{ connected: boolean }> {
+    await requireAdmin();
+    const keys = await listModelKeys(INSTANCE);
+    return { connected: keys.some(item => item.provider === HF_PROVIDER && item.enabled) };
+}
+
+const tokenSchema = z.object({ token: z.string().trim().min(1).max(512).regex(/^\S+$/) });
+
+/** Stores a Hugging Face token as the deployment's `huggingface` key, through the same write the provider keys screen uses. */
+export async function connectHuggingFaceAction(input: unknown): Promise<KeyActionResult> {
+    const parsed = tokenSchema.safeParse(input);
+    if (!parsed.success) return { error: "token" };
+    return addKey(await instanceScope(), { provider: HF_PROVIDER, name: "Hugging Face", secret: parsed.data.token });
 }
