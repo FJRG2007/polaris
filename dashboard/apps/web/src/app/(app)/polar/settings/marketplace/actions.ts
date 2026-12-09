@@ -44,7 +44,7 @@ export async function removePickAction(input: unknown): Promise<void> {
 }
 
 /** Lists the model for the caller if chat does not already, and says where to open it. */
-export async function useInChatAction(input: unknown): Promise<{ href: string }> {
+export async function openInChatAction(input: unknown): Promise<{ href: string }> {
     const user = await requireUser();
     const { entryId } = entrySchema.pick({ entryId: true }).parse(input);
     await authorizeScope(user, { kind: "account" });

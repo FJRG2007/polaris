@@ -28,7 +28,7 @@ import {
     listPicksAction,
     removePickAction,
     searchMarketAction,
-    useInChatAction
+    openInChatAction
 } from "@/app/(app)/polar/settings/marketplace/actions";
 
 /** One scope the marketplace can add models for, named for the reader. */
@@ -243,9 +243,9 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; 
         }
     };
 
-    const useInChat = async (model: MarketItem) => {
+    const openInChat = async (model: MarketItem) => {
         setBusy(true);
-        const result = await runAction(() => useInChatAction({ entryId: model.id }), () => setError(t("pickError")));
+        const result = await runAction(() => openInChatAction({ entryId: model.id }), () => setError(t("pickError")));
         setBusy(false);
         if (result) router.push(result.href);
     };
@@ -348,7 +348,7 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; 
                 <p className={settingType.hint}>{t("empty")}</p>
             ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {items.map(model => <ModelCard key={model.id} model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void useInChat(model)} />)}
+                    {items.map(model => <ModelCard key={model.id} model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void openInChat(model)} />)}
                 </div>
             )}
 
