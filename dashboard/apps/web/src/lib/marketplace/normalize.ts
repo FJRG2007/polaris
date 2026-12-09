@@ -213,7 +213,11 @@ const HUB_KIND: Readonly<Record<string, MarketKind>> = {
 
 export const HUB_PIPELINES = Object.keys(HUB_KIND);
 
-export function normalizeHub(payload: unknown): MarketRow[] {
+/** Stamped on a Hub model that Inference Providers serves (the Hub's `inference_provider` filter). */
+export const HF_ROUTER_HOST = "hfrouter";
+
+/** `served`: the list came from `?inference_provider=all`, so every model in it is served by a provider. */
+export function normalizeHub(payload: unknown, served = false): MarketRow[] {
     const list = z.array(z.unknown()).safeParse(payload);
     if (!list.success) return [];
     const rows: MarketRow[] = [];
@@ -248,7 +252,7 @@ export function normalizeHub(payload: unknown): MarketRow[] {
             tags: wrapList(plain.filter(tag => tag.length <= 30).slice(0, 12)),
             score: null,
             scoreSource: "",
-            hosts: ",huggingface,",
+            hosts: served ? `,huggingface,${HF_ROUTER_HOST},` : ",huggingface,",
             downloads: Math.max(0, Math.floor(model.data.downloads ?? 0)),
             releasedAt: date(model.data.createdAt)
         });

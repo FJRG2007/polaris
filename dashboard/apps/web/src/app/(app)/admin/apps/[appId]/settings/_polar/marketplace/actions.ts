@@ -6,11 +6,15 @@
  * models is `polar/settings/marketplace/actions.ts`, for every scope.
  */
 
+import { z } from "zod";
+import { addKey, type KeyActionResult } from "@/lib/agents/model-key-actions";
+import { instanceScope } from "../providers/scope";
 import { INSTANCE, heldModelKey, listModelKeys } from "@/lib/agents/model-keys";
 import { readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { listBedrock } from "@/lib/marketplace/bedrock";
 import { refreshMarketplace, storeRows } from "@/lib/marketplace/refresh";
 import { requireAdmin } from "@/lib/session";
+import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
 
 export async function refreshMarketAction(): Promise<{ stored: number; failed: string[] }> {
     await requireAdmin();
@@ -34,4 +38,28 @@ export async function refreshBedrockAction(): Promise<BedrockListResult> {
     } catch {
         return { ok: false, reason: "refused" };
     }
+}
+
+/** The provider slug Hugging Face keys are stored under (see the AI provider catalog). */
+const HF_PROVIDER = "huggingface";
+
+/** Whether the deployment already holds an enabled Hugging Face token. */
+export async function huggingFaceStatusAction(): Promise<{ connected: boolean }> {
+    await requireAdmin();
+    const keys = await listModelKeys(INSTANCE);
+    return { connected: keys.some(item => item.provider === HF_PROVIDER && item.enabled) };
+}
+
+const tokenSchema = z.object({ token: z.string().trim().min(1).max(512).regex(/^\S+$/) });
+
+/** Stores a Hugging Face token as the deployment's `huggingface` key, through the same write the provider keys screen uses. */
+export async function connectHuggingFaceAction(input: unknown): Promise<KeyActionResult> {
+    await requireAdmin();
+    const parsed = tokenSchema.safeParse(input);
+    if (!parsed.success) return { error: "token" };
+    // Key names take letters, digits, hyphens and underscores only, and are
+    // unique per owner: the next free one, never a name the schema refuses.
+    const taken = new Set((await listModelKeys(INSTANCE)).map(key => key.name.trim().toLowerCase()));
+    const name = nextFreeName(keyNameBase("Hugging Face"), taken);
+    return addKey(await instanceScope(), { provider: HF_PROVIDER, name, secret: parsed.data.token });
 }

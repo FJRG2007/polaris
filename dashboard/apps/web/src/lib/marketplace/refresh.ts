@@ -40,15 +40,29 @@ async function download(url: string): Promise<{ json: unknown; next: string | nu
     return { json: JSON.parse(text) as unknown, next };
 }
 
+async function hubPages(first: string, served: boolean): Promise<MarketRow[]> {
+    const rows: MarketRow[] = [];
+    let url: string | null = first;
+    for (let page = 0; page < HUB_PAGES && url; page++) {
+        const { json, next } = await download(url);
+        rows.push(...normalizeHub(json, served));
+        url = next && next.startsWith("https://huggingface.co/") ? next : null; // enigma:allow-private-value - public API host
+    }
+    return rows;
+}
+
+/**
+ * Per task, the models Inference Providers serves come first (the Hub's
+ * `inference_provider=all` filter), so when the same model is also in the plain
+ * downloads list the served row is the one stored.
+ */
 async function hubRows(): Promise<MarketRow[]> {
     const rows: MarketRow[] = [];
     for (const pipeline of HUB_PIPELINES) {
-        let url: string | null = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
-        for (let page = 0; page < HUB_PAGES && url; page++) {
-            const { json, next } = await download(url);
-            rows.push(...normalizeHub(json));
-            url = next && next.startsWith("https://huggingface.co/") ? next : null; // enigma:allow-private-value - public API host
-        }
+        const base = `https://huggingface.co/api/models?pipeline_tag=${encodeURIComponent(pipeline)}&sort=downloads&direction=-1&limit=${HUB_PAGE_SIZE}`; // enigma:allow-private-value - public API host
+        // A failed served list only loses the "served" mark; the model list itself still loads.
+        rows.push(...await hubPages(`${base}&inference_provider=all`, true).catch(() => []));
+        rows.push(...await hubPages(base, false));
     }
     return rows;
 }

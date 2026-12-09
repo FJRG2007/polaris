@@ -18,7 +18,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CardSkeleton } from "@/app/(app)/admin/region-skeletons";
 import { aiProvidersHref } from "@/lib/connections/hub-href";
-import { Badge, Button, Card, CardBody, cn, Input, settingType } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    CopyButton,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType
+} from "@polaris/ui";
 import type { MarketItem, PickedModel } from "@/lib/marketplace/picks";
 import type { PickScope } from "@/lib/marketplace/pick-scope";
 import type { BedrockListResult } from "@/app/(app)/admin/apps/[appId]/settings/_polar/marketplace/actions";
@@ -42,6 +57,9 @@ export interface MarketScopeOption {
 export interface MarketAdminActions {
     refresh: () => Promise<{ stored: number; failed: string[] }>;
     loadBedrock: () => Promise<BedrockListResult>;
+    /** Whether the deployment holds a Hugging Face token, and storing one. */
+    huggingFaceStatus: () => Promise<{ connected: boolean }>;
+    connectHuggingFace: (input: { token: string }) => Promise<{ error?: string }>;
 }
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
@@ -99,11 +117,73 @@ function price(value: number | null, unknown: string): string {
     return value === 0 ? "$0" : `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
 }
 
-function ModelCard({ model, onToggle, onUse, busy }: {
+const HF_TOKENS_URL = "https://huggingface.co/settings/tokens/new?ownUserPermissions=inference.serverless.write&tokenType=fineGrained";
+
+/** Chat models Hugging Face serves through its router; the id a chat uses is `huggingface/<model>`. */
+function HuggingFaceUse({ model, connected, onConnect }: { model: MarketItem; connected: boolean | null; onConnect: () => void }) {
+    const t = useTranslations("modelMarket");
+    if (connected === null) return null;
+    return connected ? (
+        <div className="flex min-w-0 items-center gap-2">
+            <p className={cn(settingType.hint, "min-w-0 flex-1 truncate")} title={`huggingface/${model.modelId}`}>{t("hf.ready", { id: `huggingface/${model.modelId}` })}</p>
+            <CopyButton value={`huggingface/${model.modelId}`} label={model.name} className="shrink-0" />
+        </div>
+    ) : (
+        <div>
+            <Button size="sm" variant="secondary" onClick={onConnect}>{t("hf.use")}</Button>
+        </div>
+    );
+}
+
+function HuggingFaceDialog({ connectHuggingFace, onClose, onConnected }: {
+    connectHuggingFace: MarketAdminActions["connectHuggingFace"];
+    onClose: () => void;
+    onConnected: () => void;
+}) {
+    const t = useTranslations("modelMarket");
+    const [token, setToken] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const connect = async () => {
+        setBusy(true);
+        setError(null);
+        const result = await runAction(() => connectHuggingFace({ token }), () => setError(t("hf.failed")));
+        setBusy(false);
+        if (!result) return;
+        if (result.error) return setError(result.error === "token" ? t("hf.tokenInvalid") : result.error);
+        onConnected();
+    };
+
+    return (
+        <Dialog open onOpenChange={open => !open && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t("hf.title")}</DialogTitle>
+                    <DialogDescription>{t("hf.hint")}</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col gap-3">
+                    <Input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} placeholder={t("hf.token")} aria-label={t("hf.token")} maxLength={512} />
+                    <a className={cn(settingType.hint, "w-fit underline")} href={HF_TOKENS_URL} target="_blank" rel="noopener noreferrer">{t("hf.create")}</a>
+                    {error ? <p className={cn(settingType.hint, "text-danger")} role="alert">{error}</p> : null}
+                </div>
+                <DialogFooter>
+                    <Button variant="secondary" onClick={onClose} disabled={busy}>{t("hf.cancel")}</Button>
+                    <Button onClick={() => void connect()} disabled={busy || token.trim() === ""}>{t("hf.connect")}</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnectHf }: {
     model: MarketItem;
     onToggle: (model: MarketItem) => void;
     onUse: (model: MarketItem) => void;
     busy: boolean;
+    /** Null when this screen cannot connect Hugging Face (not an administrator) or has not asked yet. */
+    hfConnected: boolean | null;
+    onConnectHf: () => void;
 }) {
     const t = useTranslations("modelMarket");
     const grade = gradeSpeed(model.tokensPerSec);
@@ -167,6 +247,9 @@ function ModelCard({ model, onToggle, onUse, busy }: {
                 ) : (
                     <p className={settingType.hint}>{t("card.noChat")}</p>
                 )}
+                {model.source === "huggingface" && model.kind === "text" && list(model.hosts).includes("hfrouter") ? (
+                    <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
+                ) : null}
             </CardBody>
         </Card>
     );
@@ -186,6 +269,14 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; 
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const ticket = useRef(0);
+    const [hfConnected, setHfConnected] = useState<boolean | null>(null);
+    const [hfDialog, setHfDialog] = useState(false);
+
+    const huggingFaceStatus = admin?.huggingFaceStatus;
+    useEffect(() => {
+        if (!huggingFaceStatus) return;
+        void runAction(() => huggingFaceStatus(), () => setHfConnected(false)).then(result => setHfConnected(result?.connected ?? false));
+    }, [huggingFaceStatus]);
 
     const load = useCallback(async (cursor: string | null) => {
         const mine = ++ticket.current;
@@ -348,7 +439,7 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; 
                 <p className={settingType.hint}>{t("empty")}</p>
             ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {items.map(model => <ModelCard key={model.id} model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void openInChat(model)} />)}
+                    {items.map(model => <ModelCard key={model.id} model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void openInChat(model)} hfConnected={hfConnected} onConnectHf={() => setHfDialog(true)} />)}
                 </div>
             )}
 
@@ -356,6 +447,16 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; 
                 <div>
                     <Button variant="secondary" size="sm" onClick={() => void load(next)} disabled={busy}>{t("loadMore")}</Button>
                 </div>
+            ) : null}
+            {hfDialog && admin ? (
+                <HuggingFaceDialog
+                    connectHuggingFace={admin.connectHuggingFace}
+                    onClose={() => setHfDialog(false)}
+                    onConnected={() => {
+                        setHfDialog(false);
+                        setHfConnected(true);
+                    }}
+                />
             ) : null}
         </section>
     );

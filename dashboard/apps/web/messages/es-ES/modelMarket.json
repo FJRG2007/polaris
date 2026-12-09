@@ -27,6 +27,7 @@
     "host": {
         "bedrock": "Amazon Bedrock",
         "huggingface": "Hugging Face",
+        "hfrouter": "Hugging Face sin servidor",
         "vps": "VPS de Polaris"
     },
     "speed": {
@@ -64,7 +65,7 @@
         "no-key": "Conecta antes Amazon Bedrock en las claves de IA de arriba.",
         "unreadable": "No se pudo leer la credencial de Bedrock guardada. Vuelve a anadirla.",
         "refused": "Bedrock rechazo la peticion. Revisa la region y que la clave pueda listar modelos.",
-        "huggingface": "Hugging Face: los modelos se listan; el alojamiento con Inference Providers o Endpoints aun no esta conectado.",
+        "huggingface": "Hugging Face: los modelos se listan, y los que sirve Inference Providers se usan con un token de Hugging Face. Los Inference Endpoints dedicados no estan conectados.",
         "vps": "VPS de Polaris: alojar en tus servidores aun no se conecta desde aqui.",
         "agentcore": "Amazon Bedrock AgentCore ejecuta agentes, no modelos, asi que no se ofrece como lugar donde alojar uno."
     },
@@ -81,5 +82,17 @@
         "title": "Anadidos",
         "remove": "Quitar {name}"
     },
-    "pickError": "No se guardo el cambio. Intentalo de nuevo."
+    "pickError": "No se guardo el cambio. Intentalo de nuevo.",
+    "hf": {
+        "use": "Usar con Hugging Face",
+        "ready": "Listo para usar como {id}",
+        "title": "Conectar Hugging Face",
+        "hint": "Hugging Face sirve este modelo con sus Inference Providers. Un solo token cubre todos los modelos que sirve; Hugging Face lo factura.",
+        "token": "Token de Hugging Face",
+        "create": "Crear un token",
+        "cancel": "Cancelar",
+        "connect": "Conectar",
+        "tokenInvalid": "Pega el token sin espacios.",
+        "failed": "No se pudo guardar el token. Intentalo de nuevo."
+    }
 }

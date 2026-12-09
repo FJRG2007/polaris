@@ -89,4 +89,10 @@ describe("normalizeHub", () => {
         expect(rows[0].hosts).toBe(",huggingface,");
         expect(rows[0].kind).toBe("tts");
     });
+
+    it("marks a model Inference Providers serves, only when the list is the served one", () => {
+        const payload = [{ id: "org/chat", pipeline_tag: "text-generation", tags: [], downloads: 1 }];
+        expect(normalizeHub(payload)[0].hosts).toBe(",huggingface,");
+        expect(normalizeHub(payload, true)[0].hosts).toBe(",huggingface,hfrouter,");
+    });
 });

@@ -30,7 +30,7 @@ import { enabledKeyless, KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
 import { BUDGET_WEBHOOK_SETTING } from "@/lib/agents/key-budget-alerts";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { MarketSection } from "@/components/polar/model-market";
-import { refreshBedrockAction, refreshMarketAction } from "../marketplace/actions";
+import { connectHuggingFaceAction, huggingFaceStatusAction, refreshBedrockAction, refreshMarketAction } from "../marketplace/actions";
 import { GatewaySettingsCard } from "./gateway-settings-card";
 import { DeploymentUsageCard } from "./deployment-usage-card";
 
@@ -78,7 +78,7 @@ export async function PolarProvidersScreen() {
                 <Suspense fallback={<CardSkeleton lines={1} />}>
                     <Catalog />
                 </Suspense>
-                <MarketSection scopes={[{ id: "instance", label: "", scope: { kind: "instance" } }]} admin={{ refresh: refreshMarketAction, loadBedrock: refreshBedrockAction }} />
+                <MarketSection scopes={[{ id: "instance", label: "", scope: { kind: "instance" } }]} admin={{ refresh: refreshMarketAction, loadBedrock: refreshBedrockAction, huggingFaceStatus: huggingFaceStatusAction, connectHuggingFace: connectHuggingFaceAction }} />
             </div>
         </Messages>
     );
