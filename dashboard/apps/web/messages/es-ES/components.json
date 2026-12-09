@@ -1685,7 +1685,9 @@
                 "unsupported": "Polaris ya no puede conectarse a él como necesita.",
                 "unlisted": "El índice público de modelos ya no lo incluye."
             }
-        }
+        },
+        "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",

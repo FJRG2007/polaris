@@ -1685,7 +1685,9 @@
                 "unsupported": "Polaris can no longer reach it the way it needs to.",
                 "unlisted": "The public model index no longer lists it."
             }
-        }
+        },
+        "editHintCloud": "Change how it connects, or leave a field blank to keep what is stored.",
+        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below."
     },
     "signinDialog": {
         "title": "Sign in to {tool}",
