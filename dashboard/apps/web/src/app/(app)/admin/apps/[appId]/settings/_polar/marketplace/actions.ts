@@ -14,6 +14,7 @@ import { listBedrock } from "@/lib/marketplace/bedrock";
 import { refreshMarketplace, searchMarket, storeRows } from "@/lib/marketplace/refresh";
 import { marketSearchSchema } from "@/lib/marketplace/search";
 import { requireAdmin } from "@/lib/session";
+import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
 
 export async function searchMarketAction(input: unknown) {
     await requireAdmin();
@@ -44,7 +45,7 @@ export async function refreshBedrockAction(): Promise<BedrockListResult> {
     }
 }
 
-/** The provider slug Hugging Face keys are stored under (see the AI provider catalogue). */
+/** The provider slug Hugging Face keys are stored under (see the AI provider catalog). */
 const HF_PROVIDER = "huggingface";
 
 /** Whether the deployment already holds an enabled Hugging Face token. */
@@ -58,7 +59,12 @@ const tokenSchema = z.object({ token: z.string().trim().min(1).max(512).regex(/^
 
 /** Stores a Hugging Face token as the deployment's `huggingface` key, through the same write the provider keys screen uses. */
 export async function connectHuggingFaceAction(input: unknown): Promise<KeyActionResult> {
+    await requireAdmin();
     const parsed = tokenSchema.safeParse(input);
     if (!parsed.success) return { error: "token" };
-    return addKey(await instanceScope(), { provider: HF_PROVIDER, name: "Hugging Face", secret: parsed.data.token });
+    // Key names take letters, digits, hyphens and underscores only, and are
+    // unique per owner: the next free one, never a name the schema refuses.
+    const taken = new Set((await listModelKeys(INSTANCE)).map(key => key.name.trim().toLowerCase()));
+    const name = nextFreeName(keyNameBase("Hugging Face"), taken);
+    return addKey(await instanceScope(), { provider: HF_PROVIDER, name, secret: parsed.data.token });
 }
