@@ -3,17 +3,21 @@
 /**
  * The model marketplace: cards from the stored catalog, filtered and paged by
  * the server. Speed and price show only what a source published; a model with
- * no figure says so instead of being graded on a guess.
+ * no figure says so instead of being graded on a guess. A model is added for
+ * one scope at a time (the person, an organization, the deployment) and shows
+ * in Polar's model picker for the people that scope covers.
  */
 
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { RefreshCw, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import { gradeSpeed } from "@/lib/marketplace/speed";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CardSkeleton } from "@/app/(app)/admin/region-skeletons";
-import { connectHuggingFaceAction, huggingFaceStatusAction, refreshBedrockAction, refreshMarketAction, searchMarketAction } from "./actions";
+import { aiProvidersHref } from "@/lib/connections/hub-href";
 import {
     Badge,
     Button,
@@ -30,7 +34,33 @@ import {
     Input,
     settingType
 } from "@polaris/ui";
-import { MARKET_HOSTS, MARKET_KINDS, MARKET_SPEEDS, type MarketCard } from "@/lib/marketplace/search";
+import type { MarketItem, PickedModel } from "@/lib/marketplace/picks";
+import type { PickScope } from "@/lib/marketplace/pick-scope";
+import type { BedrockListResult } from "@/app/(app)/admin/apps/[appId]/settings/_polar/marketplace/actions";
+import { MARKET_HOSTS, MARKET_KINDS, MARKET_SPEEDS } from "@/lib/marketplace/search";
+import {
+    addPickAction,
+    listPicksAction,
+    removePickAction,
+    searchMarketAction,
+    openInChatAction
+} from "@/app/(app)/polar/settings/marketplace/actions";
+
+/** One scope the marketplace can add models for, named for the reader. */
+export interface MarketScopeOption {
+    id: string;
+    label: string;
+    scope: PickScope;
+}
+
+/** What only an administrator of the deployment does with the catalog itself. */
+export interface MarketAdminActions {
+    refresh: () => Promise<{ stored: number; failed: string[] }>;
+    loadBedrock: () => Promise<BedrockListResult>;
+    /** Whether the deployment holds a Hugging Face token, and storing one. */
+    huggingFaceStatus: () => Promise<{ connected: boolean }>;
+    connectHuggingFace: (input: { token: string }) => Promise<{ error?: string }>;
+}
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
 
@@ -90,7 +120,7 @@ function price(value: number | null, unknown: string): string {
 const HF_TOKENS_URL = "https://huggingface.co/settings/tokens/new?ownUserPermissions=inference.serverless.write&tokenType=fineGrained";
 
 /** Chat models Hugging Face serves through its router; the id a chat uses is `huggingface/<model>`. */
-function HuggingFaceUse({ model, connected, onConnect }: { model: MarketCard; connected: boolean | null; onConnect: () => void }) {
+function HuggingFaceUse({ model, connected, onConnect }: { model: MarketItem; connected: boolean | null; onConnect: () => void }) {
     const t = useTranslations("modelMarket");
     if (connected === null) return null;
     return connected ? (
@@ -105,7 +135,11 @@ function HuggingFaceUse({ model, connected, onConnect }: { model: MarketCard; co
     );
 }
 
-function HuggingFaceDialog({ onClose, onConnected }: { onClose: () => void; onConnected: () => void }) {
+function HuggingFaceDialog({ connectHuggingFace, onClose, onConnected }: {
+    connectHuggingFace: MarketAdminActions["connectHuggingFace"];
+    onClose: () => void;
+    onConnected: () => void;
+}) {
     const t = useTranslations("modelMarket");
     const [token, setToken] = useState("");
     const [busy, setBusy] = useState(false);
@@ -114,7 +148,7 @@ function HuggingFaceDialog({ onClose, onConnected }: { onClose: () => void; onCo
     const connect = async () => {
         setBusy(true);
         setError(null);
-        const result = await runAction(() => connectHuggingFaceAction({ token }), () => setError(t("hf.failed")));
+        const result = await runAction(() => connectHuggingFace({ token }), () => setError(t("hf.failed")));
         setBusy(false);
         if (!result) return;
         if (result.error) return setError(result.error === "token" ? t("hf.tokenInvalid") : result.error);
@@ -142,7 +176,15 @@ function HuggingFaceDialog({ onClose, onConnected }: { onClose: () => void; onCo
     );
 }
 
-function ModelCard({ model, hfConnected, onConnectHf }: { model: MarketCard; hfConnected: boolean | null; onConnectHf: () => void }) {
+function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnectHf }: {
+    model: MarketItem;
+    onToggle: (model: MarketItem) => void;
+    onUse: (model: MarketItem) => void;
+    busy: boolean;
+    /** Null when this screen cannot connect Hugging Face (not an administrator) or has not asked yet. */
+    hfConnected: boolean | null;
+    onConnectHf: () => void;
+}) {
     const t = useTranslations("modelMarket");
     const grade = gradeSpeed(model.tokensPerSec);
     const modalities = [...new Set([...list(model.inputs), ...list(model.outputs)])];
@@ -188,6 +230,23 @@ function ModelCard({ model, hfConnected, onConnectHf }: { model: MarketCard; hfC
                     {list(model.tags).slice(0, 4).map(tag => <Badge key={tag}>{tag}</Badge>)}
                 </div>
                 {model.releasedAt ? <p className={settingType.hint}>{t("card.released", { date: new Date(model.releasedAt).toLocaleDateString() })}</p> : null}
+                {model.use ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant={model.added ? "secondary" : "primary"} aria-pressed={model.added} disabled={busy} onClick={() => onToggle(model)}>
+                            {model.added ? t("card.remove") : t("card.add")}
+                        </Button>
+                        {model.use.hasKey ? (
+                            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onUse(model)}>{t("card.use")}</Button>
+                        ) : (
+                            <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>
+                                {t("card.needsKey", { provider: model.use.providerName })}{" "}
+                                <Link href={aiProvidersHref(true)} className="text-foreground underline underline-offset-2">{t("card.addConnection")}</Link>
+                            </p>
+                        )}
+                    </div>
+                ) : (
+                    <p className={settingType.hint}>{t("card.noChat")}</p>
+                )}
                 {model.source === "huggingface" && model.kind === "text" && list(model.hosts).includes("hfrouter") ? (
                     <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
                 ) : null}
@@ -196,10 +255,15 @@ function ModelCard({ model, hfConnected, onConnectHf }: { model: MarketCard; hfC
     );
 }
 
-export function MarketSection() {
+export function MarketSection({ scopes, admin }: { scopes: MarketScopeOption[]; admin?: MarketAdminActions }) {
     const t = useTranslations("modelMarket");
+    const router = useRouter();
+    const [scopeId, setScopeId] = useState(scopes[0]?.id ?? "");
+    const current = scopes.find(option => option.id === scopeId) ?? scopes[0];
+    const scope = useMemo<PickScope>(() => current?.scope ?? { kind: "account" }, [current]);
+    const [picked, setPicked] = useState<PickedModel[]>([]);
     const [filters, setFilters] = useState<Filters>(EMPTY);
-    const [items, setItems] = useState<MarketCard[] | null>(null);
+    const [items, setItems] = useState<MarketItem[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -208,9 +272,11 @@ export function MarketSection() {
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
 
+    const huggingFaceStatus = admin?.huggingFaceStatus;
     useEffect(() => {
-        void runAction(() => huggingFaceStatusAction(), () => setHfConnected(false)).then(result => setHfConnected(result?.connected ?? false));
-    }, []);
+        if (!huggingFaceStatus) return;
+        void runAction(() => huggingFaceStatus(), () => setHfConnected(false)).then(result => setHfConnected(result?.connected ?? false));
+    }, [huggingFaceStatus]);
 
     const load = useCallback(async (cursor: string | null) => {
         const mine = ++ticket.current;
@@ -227,14 +293,53 @@ export function MarketSection() {
             uncensored: filters.uncensored ? true : null,
             maxPriceIn: filters.maxPriceIn !== "" && Number.isFinite(max) ? max : null,
             minContext: filters.minContext !== "" && Number.isFinite(ctx) ? ctx : null,
-            cursor
+            cursor,
+            scope
         }), () => setError(t("error")));
         if (mine !== ticket.current) return;
         setBusy(false);
         if (!result) return;
         setItems(previous => (cursor && previous ? [...previous, ...result.items] : result.items));
         setNext(result.nextCursor);
-    }, [filters, t]);
+    }, [filters, scope, t]);
+
+    const loadPicked = useCallback(async () => {
+        const rows = await runAction(() => listPicksAction({ scope }), () => setError(t("error")));
+        if (rows) setPicked(rows);
+    }, [scope, t]);
+    useEffect(() => void loadPicked(), [loadPicked]);
+
+    // The card flips at once and goes back if the server refuses.
+    const toggle = async (model: MarketItem) => {
+        const next = !model.added;
+        const flip = (added: boolean) => setItems(previous => previous?.map(item => (item.id === model.id ? { ...item, added } : item)) ?? previous);
+        flip(next);
+        setError(null);
+        const done = await runAction(
+            () => (next ? addPickAction({ scope, entryId: model.id }) : removePickAction({ scope, entryId: model.id })).then(() => true),
+            () => setError(t("pickError"))
+        );
+        if (done) void loadPicked();
+        else flip(!next);
+    };
+
+    const removePicked = async (entry: PickedModel) => {
+        const before = picked;
+        setPicked(previous => previous.filter(item => item.entryId !== entry.entryId));
+        setItems(previous => previous?.map(item => (item.id === entry.entryId ? { ...item, added: false } : item)) ?? previous);
+        const done = await runAction(() => removePickAction({ scope, entryId: entry.entryId }).then(() => true), () => setError(t("pickError")));
+        if (!done) {
+            setPicked(before);
+            void load(null);
+        }
+    };
+
+    const openInChat = async (model: MarketItem) => {
+        setBusy(true);
+        const result = await runAction(() => openInChatAction({ entryId: model.id }), () => setError(t("pickError")));
+        setBusy(false);
+        if (result) router.push(result.href);
+    };
 
     // Typing waits a beat; every other filter applies at once.
     useEffect(() => {
@@ -247,7 +352,7 @@ export function MarketSection() {
     const refresh = async () => {
         setNote(null);
         setBusy(true);
-        const result = await runAction(() => refreshMarketAction(), () => setError(t("error")));
+        const result = admin ? await runAction(() => admin.refresh(), () => setError(t("error"))) : null;
         setBusy(false);
         if (!result) return;
         setNote(result.failed.length > 0 ? t("refreshFailed", { sources: result.failed.join(", ") }) : t("refreshed", { count: String(result.stored) }));
@@ -257,7 +362,7 @@ export function MarketSection() {
     const loadBedrock = async () => {
         setNote(null);
         setBusy(true);
-        const result = await runAction(() => refreshBedrockAction(), () => setError(t("error")));
+        const result = admin ? await runAction(() => admin.loadBedrock(), () => setError(t("error"))) : null;
         setBusy(false);
         if (!result) return;
         setNote(result.ok ? t("targets.bedrockLoaded", { count: String(result.models) }) : t(`targets.${result.reason}`));
@@ -271,13 +376,34 @@ export function MarketSection() {
                     <h2 className={cn(settingType.body, "font-medium")}>{t("title")}</h2>
                     <p className={settingType.hint}>{t("hint")}</p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={busy}>
-                    <RefreshCw className={cn("size-4 shrink-0", busy && "animate-spin")} />
-                    {t("refresh")}
-                </Button>
+                {admin ? (
+                    <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={busy}>
+                        <RefreshCw className={cn("size-4 shrink-0", busy && "animate-spin")} />
+                        {t("refresh")}
+                    </Button>
+                ) : null}
             </div>
 
-            <Card>
+            {scopes.length > 1 ? (
+                <Chips label={t("scope.title")} options={scopes.map(option => option.id)} value={current?.id ?? null} onChange={next => setScopeId(next ?? scopes[0]?.id ?? "")} render={id => scopes.find(option => option.id === id)?.label ?? id} />
+            ) : null}
+            {current ? <p className={settingType.hint}>{t(`scope.hint.${current.scope.kind}`)}</p> : null}
+
+            {picked.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("picked.title")}>
+                    <span className={cn(settingType.hint, "shrink-0")}>{t("picked.title")}</span>
+                    {picked.map(entry => (
+                        <Badge key={entry.entryId} className="max-w-full gap-1">
+                            <span className="min-w-0 truncate" title={`${entry.name} - ${entry.providerName}`}>{entry.name}</span>
+                            <button type="button" className="shrink-0" aria-label={t("picked.remove", { name: entry.name })} onClick={() => void removePicked(entry)}>
+                                <X className="size-3" />
+                            </button>
+                        </Badge>
+                    ))}
+                </div>
+            ) : null}
+
+            {admin ? <Card>
                 <CardBody className="space-y-2">
                     <p className={cn(settingType.body, "font-medium")}>{t("targets.title")}</p>
                     <p className={settingType.hint}>{t("targets.bedrock")}</p>
@@ -288,7 +414,7 @@ export function MarketSection() {
                     <p className={settingType.hint}>{t("targets.vps")}</p>
                     <p className={settingType.hint}>{t("targets.agentcore")}</p>
                 </CardBody>
-            </Card>
+            </Card> : null}
 
             {note ? <p className={settingType.hint} role="status">{note}</p> : null}
 
@@ -313,7 +439,7 @@ export function MarketSection() {
                 <p className={settingType.hint}>{t("empty")}</p>
             ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {items.map(model => <ModelCard key={model.id} model={model} hfConnected={hfConnected} onConnectHf={() => setHfDialog(true)} />)}
+                    {items.map(model => <ModelCard key={model.id} model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void openInChat(model)} hfConnected={hfConnected} onConnectHf={() => setHfDialog(true)} />)}
                 </div>
             )}
 
@@ -322,8 +448,9 @@ export function MarketSection() {
                     <Button variant="secondary" size="sm" onClick={() => void load(next)} disabled={busy}>{t("loadMore")}</Button>
                 </div>
             ) : null}
-            {hfDialog ? (
+            {hfDialog && admin ? (
                 <HuggingFaceDialog
+                    connectHuggingFace={admin.connectHuggingFace}
                     onClose={() => setHfDialog(false)}
                     onConnected={() => {
                         setHfDialog(false);

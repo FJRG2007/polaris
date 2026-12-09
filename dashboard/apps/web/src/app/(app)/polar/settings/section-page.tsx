@@ -15,6 +15,7 @@ import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
+import { AccountMarket } from "./marketplace/account-market";
 import { polarAccessFor } from "@/lib/polar/access";
 import { PolarConnectors } from "./polar-connectors";
 import { getTranslations } from "@/lib/i18n/request";
@@ -440,7 +441,7 @@ export async function SettingsSectionPage({
                 </Suspense>
             );
         case "providers":
-            return <ProvidersSection userId={user.id} />;
+            return <ProvidersSection user={user} />;
         case "usage":
             return <PolarUsageSettings />;
         case "local-models": {
@@ -469,7 +470,7 @@ export async function SettingsSectionPage({
  * defaults, here for their own. Its words are the account's, where the screen
  * lived before it moved under Polar.
  */
-async function ProvidersSection({ userId }: { userId: string }) {
+async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
         <section className="flex flex-col gap-2">
@@ -478,7 +479,10 @@ async function ProvidersSection({ userId }: { userId: string }) {
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
             </div>
             <Suspense fallback={<ListSkeleton />}>
-                <AccountProvidersPanel userId={userId} narrow />
+                <AccountProvidersPanel userId={user.id} narrow />
+            </Suspense>
+            <Suspense fallback={<ListSkeleton />}>
+                <AccountMarket user={user} />
             </Suspense>
         </section>
     );

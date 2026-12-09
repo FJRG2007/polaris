@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
     remoteComputerRoutes RemoteComputerRoute[]
     chatGroupInvitesSent     ChatGroupInvite[] @relation("ChatGroupInviter")
@@ -7183,6 +7184,7 @@ model PublicIpChange {
 // large they may get are administrator settings rather than schema (see
 // ORGANIZATION_POLICY in @polaris/core).
 model Organization {
+    modelMarketPicks  ModelMarketPick[]
     cloudAccounts     CloudAccount[]
     remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
@@ -22978,4 +22980,33 @@ model RemoteDesktopSession {
     @@index([userId, requestedAt])
     @@index([requestedAt])
     @@index([orgId, requestedAt])
+}
+
+// A marketplace model somebody added for themselves, an organization or the whole
+// deployment, so Polar's model picker lists it for the people that scope covers.
+// The provider, model id and name are copied from the catalog row: the catalog
+// drops a retired model, and an added one must keep working and stay removable.
+model ModelMarketPick {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    // "instance", "account:<user id>" or "org:<organization id>".
+    ownerKey   String
+    // Set for the scopes that have an owner row, so deleting it deletes the picks.
+    userId     String?  @db.Uuid
+    orgId      String?  @db.Uuid
+    // ModelMarketEntry.id; not a relation, the catalog replaces its rows.
+    entryId    String
+    // The Polaris provider slug and the provider's own model id.
+    provider   String
+    model      String
+    name       String
+    addedById  String?  @db.Uuid
+    createdAt  DateTime @default(now())
+
+    user User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+    @@unique([ownerKey, entryId])
+    @@index([ownerKey])
+    @@index([userId])
+    @@index([orgId])
 }

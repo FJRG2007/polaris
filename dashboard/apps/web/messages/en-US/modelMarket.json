@@ -46,7 +46,13 @@
         "openWeights": "Open weights",
         "uncensored": "Uncensored",
         "unknown": "n/a",
-        "released": "Released {date}"
+        "released": "Released {date}",
+        "add": "Add",
+        "remove": "Remove",
+        "use": "Use in chat",
+        "needsKey": "Needs a {provider} key.",
+        "addConnection": "Add a connection",
+        "noChat": "Not available in chat yet."
     },
     "empty": "No models match these filters.",
     "loadMore": "Load more",
@@ -63,6 +69,20 @@
         "vps": "Polaris VPS: hosting on your own servers is not connected from here yet.",
         "agentcore": "Amazon Bedrock AgentCore runs agents, not models, so it is not offered as a place to host one."
     },
+    "scope": {
+        "title": "Add models for",
+        "account": "Just me",
+        "hint": {
+            "account": "Shown in your own model picker, on your own provider keys.",
+            "org": "Shown in the model picker of everyone in this organization, on their keys.",
+            "instance": "Shown in everyone's model picker here, on their own keys or the shared ones."
+        }
+    },
+    "picked": {
+        "title": "Added",
+        "remove": "Remove {name}"
+    },
+    "pickError": "The change was not saved. Try again.",
     "hf": {
         "use": "Use with Hugging Face",
         "ready": "Ready to use as {id}",

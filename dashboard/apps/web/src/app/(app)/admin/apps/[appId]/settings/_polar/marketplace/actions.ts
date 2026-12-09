@@ -1,8 +1,9 @@
 "use server";
 
 /**
- * The model marketplace for the deployment: search the stored catalog, refresh it
- * now, and read the Bedrock account's own model list. Administrators only.
+ * The model marketplace's catalog for the deployment: refresh it now and read the
+ * Bedrock account's own model list. Administrators only. Searching and adding
+ * models is `polar/settings/marketplace/actions.ts`, for every scope.
  */
 
 import { z } from "zod";
@@ -11,15 +12,9 @@ import { instanceScope } from "../providers/scope";
 import { INSTANCE, heldModelKey, listModelKeys } from "@/lib/agents/model-keys";
 import { readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { listBedrock } from "@/lib/marketplace/bedrock";
-import { refreshMarketplace, searchMarket, storeRows } from "@/lib/marketplace/refresh";
-import { marketSearchSchema } from "@/lib/marketplace/search";
+import { refreshMarketplace, storeRows } from "@/lib/marketplace/refresh";
 import { requireAdmin } from "@/lib/session";
 import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
-
-export async function searchMarketAction(input: unknown) {
-    await requireAdmin();
-    return searchMarket(marketSearchSchema.parse(input));
-}
 
 export async function refreshMarketAction(): Promise<{ stored: number; failed: string[] }> {
     await requireAdmin();
