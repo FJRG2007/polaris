@@ -27,6 +27,7 @@
     "host": {
         "bedrock": "Amazon Bedrock",
         "huggingface": "Hugging Face",
+        "hfrouter": "Hugging Face serverless",
         "vps": "Polaris VPS"
     },
     "speed": {
@@ -58,8 +59,20 @@
         "no-key": "Connect Amazon Bedrock in the AI provider keys above first.",
         "unreadable": "The stored Bedrock credential could not be read. Add it again.",
         "refused": "Bedrock refused the request. Check the region and that the key may list models.",
-        "huggingface": "Hugging Face: models are listed; hosting through Inference Providers or Endpoints is not connected yet.",
+        "huggingface": "Hugging Face: models are listed, and the ones Inference Providers serves can be used with a Hugging Face token. Dedicated Inference Endpoints are not connected.",
         "vps": "Polaris VPS: hosting on your own servers is not connected from here yet.",
         "agentcore": "Amazon Bedrock AgentCore runs agents, not models, so it is not offered as a place to host one."
+    },
+    "hf": {
+        "use": "Use with Hugging Face",
+        "ready": "Ready to use as {id}",
+        "title": "Connect Hugging Face",
+        "hint": "Hugging Face serves this model through its Inference Providers. One token covers every model it serves; it is billed by Hugging Face.",
+        "token": "Hugging Face token",
+        "create": "Create a token",
+        "cancel": "Cancel",
+        "connect": "Connect",
+        "tokenInvalid": "Paste the token without spaces.",
+        "failed": "The token could not be saved. Try again."
     }
 }

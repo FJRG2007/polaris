@@ -9,7 +9,7 @@ import { FAST_TPS, SLOW_TPS } from "@/lib/marketplace/speed";
 
 export const MARKET_KINDS = ["text", "voice", "tts", "stt", "image", "embedding", "other"] as const;
 export const MARKET_SPEEDS = ["fast", "ok", "slow", "unmeasured"] as const;
-export const MARKET_HOSTS = ["bedrock", "huggingface", "vps"] as const;
+export const MARKET_HOSTS = ["bedrock", "huggingface", "hfrouter", "vps"] as const;
 
 export const marketSearchSchema = z.object({
     q: z.string().trim().max(100).default(""),
