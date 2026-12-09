@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
 import { chatStepGroup, chatStepKind } from "@/lib/polar/chat-step-group";
@@ -1338,6 +1339,9 @@ export function PolarChat({
         }
         if (fresh) {
             startNew(fresh === "1" ? null : fresh);
+            // "Use in chat" on a marketplace model: the new chat starts on it.
+            const onModel = modelFromAddress(params?.get(CHAT_MODEL_PARAM) ?? null);
+            if (onModel) setChoice(onModel);
             if (prompt) setInput(prompt);
             if (trying) {
                 setTemporary(true);

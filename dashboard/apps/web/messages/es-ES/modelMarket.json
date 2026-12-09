@@ -45,7 +45,13 @@
         "openWeights": "Pesos abiertos",
         "uncensored": "Sin censura",
         "unknown": "n/d",
-        "released": "Publicado {date}"
+        "released": "Publicado {date}",
+        "add": "Anadir",
+        "remove": "Quitar",
+        "use": "Abrir en chat",
+        "needsKey": "Necesita una clave de {provider}.",
+        "addConnection": "Anadir una conexion",
+        "noChat": "Aun no disponible en el chat."
     },
     "empty": "Ningun modelo coincide con estos filtros.",
     "loadMore": "Cargar mas",
@@ -61,5 +67,19 @@
         "huggingface": "Hugging Face: los modelos se listan; el alojamiento con Inference Providers o Endpoints aun no esta conectado.",
         "vps": "VPS de Polaris: alojar en tus servidores aun no se conecta desde aqui.",
         "agentcore": "Amazon Bedrock AgentCore ejecuta agentes, no modelos, asi que no se ofrece como lugar donde alojar uno."
-    }
+    },
+    "scope": {
+        "title": "Modelos para",
+        "account": "Solo yo",
+        "hint": {
+            "account": "Aparecen en tu selector de modelos, con tus propias claves.",
+            "org": "Aparecen en el selector de todos en esta organizacion, con sus claves.",
+            "instance": "Aparecen en el selector de todos aqui, con sus claves o las compartidas."
+        }
+    },
+    "picked": {
+        "title": "Anadidos",
+        "remove": "Quitar {name}"
+    },
+    "pickError": "No se guardo el cambio. Intentalo de nuevo."
 }

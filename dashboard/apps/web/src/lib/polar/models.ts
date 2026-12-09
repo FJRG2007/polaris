@@ -15,6 +15,7 @@
  */
 
 import * as core from "@polaris/core";
+import { withPicks } from "@/lib/marketplace/picks-read";
 import { keptKeyListedModels, keyListedModels, type KeyListedModel } from "@/lib/polar/key-models";
 import { copilotModel, gitlabModel, loginListsModel } from "@/lib/polar/login-models";
 import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models";
@@ -333,7 +334,13 @@ export async function polarModelOptions(
     { waitForWindows = false }: { waitForWindows?: boolean } = {}
 ): Promise<PolarProviderOption[]> {
     const granted = access ?? (await polarAccessFor(userId));
-    const options = await keyedModelOptions(userId, granted, waitForWindows);
+    const keyed = await keyedModelOptions(userId, granted, waitForWindows);
+    // The marketplace models added for this person, their organizations or the
+    // whole deployment, on the providers they have a key for.
+    const options = await withPicks(userId, keyed, (provider, pick) => ({
+        ...gatewayOption(provider.provider, provider.name, pick.model),
+        name: pick.name
+    }));
     // Nobody with a key of their own is sent to the free tier unasked: it may
     // keep prompts, so it is the default only when nothing else would answer.
     if (options.length > 0 || !(await zenFreeAllowed(granted))) return options;
