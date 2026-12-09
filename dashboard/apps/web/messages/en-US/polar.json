@@ -4321,9 +4321,11 @@
         "nav": "API",
         "title": "Polar as an API",
         "intro": "Point other programs at Polar: they use your models, routing and fallbacks, and what they spend shows in your usage.",
+        "manage": "Keys, URL tokens and client profiles are managed in",
+        "manageLink": "Account > API keys",
         "addresses": {
             "title": "Addresses",
-            "intro": "Each kind of client takes a different base address. All of them use a key from below.",
+            "intro": "Each kind of client takes a different base address. All of them use a key or URL token from Account > API keys.",
             "openai": "OpenAI-compatible",
             "openaiHint": "Chat completions, completions, responses, embeddings, images, audio, models and usage.",
             "anthropic": "Anthropic and Claude Code",
@@ -4337,52 +4339,6 @@
                 "loopback": "On, for clients on the Polaris server itself, with a key or URL token.",
                 "key": "On, for any client with a key or URL token."
             }
-        },
-        "keys": {
-            "title": "Keys",
-            "intro": "Polaris API keys that may only use Polar. Each can follow a client profile.",
-            "new": "New API key",
-            "newHint": "The key is shown once, right after it is made.",
-            "empty": "No keys made here yet. Keys made under Account > API keys with Polar access work too.",
-            "expires": "Expires",
-            "never": "Never",
-            "days": "{count, plural, one {In # day} other {In # days}}",
-            "revokeTitle": "Revoke {name}?",
-            "revokeHint": "Every client using it stops working at once. This cannot be undone."
-        },
-        "tokens": {
-            "title": "URL tokens",
-            "intro": "For a client that can only be given an address: the token goes in the address itself. Revoke one the moment it leaks.",
-            "new": "New URL token",
-            "newHint": "The address is shown once, right after it is made. Only a fingerprint of it is kept.",
-            "empty": "No URL tokens.",
-            "revokeTitle": "Revoke {name}?",
-            "revokeHint": "Every address with this token stops working at once."
-        },
-        "profiles": {
-            "title": "Client profiles",
-            "intro": "Rules a key or URL token is held to, whatever the client sends.",
-            "new": "New profile",
-            "editTitle": "Edit profile",
-            "editHint": "Changes apply to every key and URL token that follows this profile.",
-            "empty": "No profiles. A key without one is held only to your own routing.",
-            "label": "Profile",
-            "none": "No profile",
-            "noRules": "No rules yet",
-            "hasPrompt": "Enforced prompt",
-            "pinned": "Always {model}",
-            "tokenCap": "{count, plural, one {# token a month} other {# tokens a month}}",
-            "requestCap": "{count, plural, one {# request a month} other {# requests a month}}",
-            "prompt": "System prompt",
-            "promptPlaceholder": "You are the assistant for...",
-            "promptHint": "Sent first on every call. A client can add its own instructions after it, but cannot remove or replace it.",
-            "model": "Model",
-            "anyModel": "Whatever the client asks",
-            "monthlyTokens": "Tokens a month",
-            "monthlyRequests": "Requests a month",
-            "noCap": "No limit",
-            "deleteTitle": "Delete {name}?",
-            "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing."
         },
         "snippets": {
             "title": "Set up a client",
@@ -4411,13 +4367,6 @@
                 "ollama": "Most Ollama clients take the address. One that cannot send a key takes a URL token address instead."
             }
         },
-        "secret": {
-            "title": "Copy it now",
-            "once": "This is the only time it is shown. Store it somewhere safe.",
-            "key": "Key",
-            "tokenOpenai": "OpenAI-compatible address",
-            "tokenOllama": "Ollama address"
-        },
         "admin": {
             "title": "For this whole Polaris",
             "intro": "Only administrators see these. They apply to everybody's gateway calls.",
@@ -4436,26 +4385,15 @@
             "ollamaHint": "Every call still needs a key or URL token.",
             "saved": "Saved."
         },
-        "lastUsed": "Used <time></time>",
-        "neverUsed": "Never used",
-        "notLive": "Revoked or expired",
-        "name": "Name",
-        "edit": "Edit",
-        "delete": "Delete",
-        "revoke": "Revoke",
-        "create": "Create",
-        "cancel": "Cancel",
         "save": "Save",
-        "done": "Done",
         "errors": {
             "noAccess": "This account is not allowed to use Polar.",
             "viewingAs": "You are viewing as somebody else, so nothing can be changed.",
             "invalid": "Check the form and try again.",
             "not_found": "That is no longer there.",
             "too_many": "You have reached the most of these one account can have.",
-            "rateLimited": "Too many new keys in a short time. Try again later.",
-            "adminOnly": "Only an administrator can change this.",
-            "wholeNumber": "Limits are whole numbers above zero, or empty for none."
+            "rateLimited": "Too many new URL tokens in a short time. Try again later.",
+            "adminOnly": "Only an administrator can change this."
         }
     },
     "nativeLaunch": {

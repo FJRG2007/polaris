@@ -23,13 +23,11 @@
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@polaris/db";
-import { createApiKey, revokeApiKey } from "@polaris/auth";
 import { generateToken, hashToken, tokenMatchesHash } from "@polaris/core/tokens";
 import { monthStart } from "@/lib/polar/usage";
 
 /** Most profiles, keys and tokens one person may hold. */
 export const PROFILES_MOST = 50;
-export const KEYS_MOST = 100;
 export const TOKENS_MOST = 100;
 /** Longest system prompt a profile carries. */
 export const PROFILE_PROMPT_MAX = 20_000;
@@ -72,19 +70,6 @@ const PROFILE_SELECT = {
     monthlyRequests: true
 } as const;
 
-export interface GatewayKeyView {
-    id: string;
-    name: string;
-    prefix: string;
-    tail: string | null;
-    profileId: string | null;
-    createdAt: string;
-    lastUsedAt: string | null;
-    expiresAt: string | null;
-    /** Revoked, switched off or past its expiry: it answers nothing. */
-    live: boolean;
-}
-
 export interface UrlTokenView {
     id: string;
     name: string;
@@ -98,39 +83,17 @@ export interface UrlTokenView {
 
 export interface GatewayView {
     profiles: (GatewayProfile & { createdAt: string })[];
-    keys: GatewayKeyView[];
     tokens: UrlTokenView[];
 }
 
 /** Everything the screen lists for one person, each list bounded. */
-export async function gatewayView(userId: string, now = new Date()): Promise<GatewayView> {
-    const [profiles, keys, tokens] = await Promise.all([
+export async function gatewayView(userId: string): Promise<GatewayView> {
+    const [profiles, tokens] = await Promise.all([
         prisma.polarGatewayProfile.findMany({
             where: { userId },
             orderBy: { createdAt: "asc" },
             take: PROFILES_MOST,
             select: { ...PROFILE_SELECT, createdAt: true }
-        }),
-        prisma.polarGatewayKey.findMany({
-            where: { userId },
-            orderBy: { createdAt: "desc" },
-            take: KEYS_MOST,
-            select: {
-                profileId: true,
-                apiKey: {
-                    select: {
-                        id: true,
-                        name: true,
-                        prefix: true,
-                        tail: true,
-                        createdAt: true,
-                        lastUsedAt: true,
-                        expiresAt: true,
-                        revokedAt: true,
-                        enabled: true
-                    }
-                }
-            }
         }),
         prisma.polarGatewayToken.findMany({
             where: { userId },
@@ -150,20 +113,6 @@ export async function gatewayView(userId: string, now = new Date()): Promise<Gat
     ]);
     return {
         profiles: profiles.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
-        keys: keys.map(({ profileId, apiKey }) => ({
-            id: apiKey.id,
-            name: apiKey.name,
-            prefix: apiKey.prefix,
-            tail: apiKey.tail,
-            profileId,
-            createdAt: apiKey.createdAt.toISOString(),
-            lastUsedAt: apiKey.lastUsedAt?.toISOString() ?? null,
-            expiresAt: apiKey.expiresAt?.toISOString() ?? null,
-            live:
-                !apiKey.revokedAt &&
-                apiKey.enabled &&
-                (!apiKey.expiresAt || apiKey.expiresAt.getTime() > now.getTime())
-        })),
         tokens: tokens.map((row) => ({
             id: row.id,
             name: row.name,
@@ -181,7 +130,7 @@ export async function gatewayView(userId: string, now = new Date()): Promise<Gat
 export type GatewayRefusal = "not_found" | "too_many";
 
 /** Whether this person owns the profile; null always passes (no profile). */
-async function ownsProfile(userId: string, profileId: string | null): Promise<boolean> {
+export async function ownsProfile(userId: string, profileId: string | null): Promise<boolean> {
     if (!profileId) return true;
     const row = await prisma.polarGatewayProfile.findFirst({ where: { id: profileId, userId }, select: { id: true } });
     return row !== null;
@@ -214,8 +163,7 @@ export async function deleteProfile(userId: string, id: string): Promise<boolean
         if (!owned) return false;
         const bound = await tx.polarGatewayKey.findMany({
             where: { userId, profileId: id },
-            select: { apiKeyId: true },
-            take: KEYS_MOST
+            select: { apiKeyId: true }
         });
         if (bound.length > 0) {
             await tx.apiKey.updateMany({
@@ -234,54 +182,18 @@ export async function deleteProfile(userId: string, id: string): Promise<boolean
     return deleted;
 }
 
-/** Make a Polaris API key scoped to `polar.use`, bound to a profile or none.
- *  The secret is returned once and never again. */
-export async function createGatewayKey(
-    userId: string,
-    input: { name: string; profileId: string | null; expiresInDays: number }
-): Promise<{ id: string; secret: string } | GatewayRefusal> {
-    if (!(await ownsProfile(userId, input.profileId))) return "not_found";
-    const count = await prisma.polarGatewayKey.count({ where: { userId } });
-    if (count >= KEYS_MOST) return "too_many";
-    const created = await createApiKey(userId, {
-        name: input.name,
-        description: "",
-        environment: "production",
-        scopes: ["polar.use"],
-        groupIds: [],
-        allowedCidrs: [],
-        allowedCountries: [],
-        allowedContinents: [],
-        allowedUserAgents: [],
-        deniedUserAgents: [],
-        expiresInDays: input.expiresInDays
-    });
-    try {
-        await prisma.polarGatewayKey.create({
-            data: { apiKeyId: created.id, userId, profileId: input.profileId }
-        });
-    } catch (error) {
-        // A key whose binding was not written would be a key without its
-        // profile's rules: it is revoked rather than handed out.
-        await revokeApiKey(userId, created.id).catch(() => {});
-        throw error;
-    }
-    return { id: created.id, secret: created.secret };
-}
-
-/** Bind one of this person's gateway keys to another profile, or to none. */
+/** Bind one of this person's API keys to a client profile, or to none. A key
+ *  made under Account > API keys has no binding until it is given one, so this
+ *  writes the row when there is none yet. */
 export async function setKeyProfile(userId: string, apiKeyId: string, profileId: string | null): Promise<boolean> {
     if (!(await ownsProfile(userId, profileId))) return false;
-    const result = await prisma.polarGatewayKey.updateMany({ where: { apiKeyId, userId }, data: { profileId } });
-    forgetBindings();
-    return result.count > 0;
-}
-
-/** Revoke one of this person's gateway keys. */
-export async function revokeGatewayKey(userId: string, apiKeyId: string): Promise<boolean> {
-    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { apiKeyId: true } });
-    if (!row) return false;
-    await revokeApiKey(userId, apiKeyId);
+    const key = await prisma.apiKey.findFirst({ where: { id: apiKeyId, userId }, select: { id: true } });
+    if (!key) return false;
+    await prisma.polarGatewayKey.upsert({
+        where: { apiKeyId },
+        create: { apiKeyId, userId, profileId },
+        update: { profileId }
+    });
     forgetBindings();
     return true;
 }
@@ -435,4 +347,10 @@ export function capReached(
     if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests) return "requests";
     if (profile.monthlyTokens !== null && spend.tokens >= profile.monthlyTokens) return "tokens";
     return null;
+}
+
+/** The profile one of this person's keys is bound to, or null for a key with none. */
+export async function profileIdOfKey(userId: string, apiKeyId: string): Promise<string | null> {
+    const row = await prisma.polarGatewayKey.findFirst({ where: { apiKeyId, userId }, select: { profileId: true } });
+    return row?.profileId ?? null;
 }
