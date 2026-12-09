@@ -50,7 +50,12 @@ import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
 import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
-import { assertCloudSecretReadable, cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
+import {
+    assertCloudSecretReadable,
+    cloudBearer,
+    readCloudSecret,
+    type CloudCredential
+} from "@/lib/agents/cloud-credentials";
 import { freshLogin } from "@/lib/agents/provider-login-refresh";
 
 /** Whose keys a call is about: an account, or the deployment itself. */
@@ -282,6 +287,31 @@ export async function heldModelKey(
     if (!row) return null;
     const secret = readSecret(row);
     return { secret: secret === null ? null : spendableSecret(secret), workspaceId: workspaceOf(row.config) };
+}
+
+/** The stored cloud credential of one of this owner's keys, for the server to
+ *  merge an edit with - never handed to a screen. `credential` is null when the
+ *  row is not in the structured form (a raw key) or cannot be decrypted here;
+ *  the whole result is null when the owner holds no such key. */
+export async function heldCloudCredential(
+    owner: KeyOwner,
+    id: string
+): Promise<{ provider: string; credential: CloudCredential | null } | null> {
+    const row = await prisma.userModelKey.findFirst({
+        where: { id, userId: owner },
+        select: {
+            id: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        }
+    });
+    if (!row) return null;
+    const secret = readSecret(row);
+    const credential = secret === null ? null : readCloudSecret(secret);
+    return { provider: row.provider, credential: credential?.provider === row.provider ? credential : null };
 }
 
 /**

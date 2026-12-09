@@ -1943,7 +1943,8 @@
             "badPaste": "That isn't the address DigitalOcean returned to. Sign in again.",
             "denied": "The sign-in was canceled.",
             "gone": "That sign-in has expired. Start again.",
-            "invalid": "Some details are missing or not valid."
+            "invalid": "Some details are missing or not valid.",
+            "keepStored": "Leave blank to keep"
         }
     },
     "dns": {

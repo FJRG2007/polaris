@@ -208,6 +208,65 @@ export function readCloudSecret(secret: string): CloudCredential | null {
     }
 }
 
+/** The form fields that hold a secret: never sent back to a screen, and left
+ *  blank on an edit to keep the stored one. */
+export const CLOUD_SECRET_FIELDS = ["apiKey", "secretAccessKey", "sessionToken", "clientSecret", "token", "serviceAccount"] as const;
+
+function isBlank(value: unknown): boolean {
+    return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+}
+
+/**
+ * What an edit form sends, completed with what is stored: a secret left blank
+ * is taken from the stored credential, but only when the method is the one
+ * already stored - a new method needs its own secrets. Everything else is the
+ * form's. `stored` is null for a key that was never in the structured form.
+ * The result still goes through `cloudCredentialSchema`.
+ */
+export function mergeCloudDraft(
+    provider: CloudProvider,
+    stored: Record<string, unknown> | null,
+    draft: Record<string, unknown>
+): Record<string, unknown> {
+    const merged: Record<string, unknown> = { ...draft, provider };
+    if (!stored || stored.provider !== provider || stored.method !== draft.method) return merged;
+    // A session token belongs to the secret it was issued with: a new secret
+    // never inherits the old one's.
+    const retyped = !isBlank(merged.secretAccessKey);
+    for (const key of CLOUD_SECRET_FIELDS) {
+        if (key === "sessionToken" && retyped) continue;
+        if (isBlank(merged[key]) && !isBlank(stored[key])) merged[key] = stored[key];
+    }
+    // A sign-in's token carries its end date.
+    if (stored.method === "oauth" && isBlank(merged.expires)) merged.expires = stored.expires;
+    return merged;
+}
+
+/** What an edit form opens with: the stored method, its non-secret values as
+ *  the form's text, and which secrets are held. Null for a raw key. */
+export interface CloudEditView {
+    method: string;
+    values: Record<string, string>;
+    kept: string[];
+}
+
+export function cloudEditView(credential: CloudCredential | null): CloudEditView | null {
+    if (!credential) return null;
+    const values: Record<string, string> = {};
+    const kept: string[] = [];
+    for (const [key, value] of Object.entries(credential)) {
+        if (key === "provider" || key === "method" || key === "expires") continue;
+        if ((CLOUD_SECRET_FIELDS as readonly string[]).includes(key)) {
+            if (!isBlank(value)) kept.push(key);
+        } else if (key === "deployments" && Array.isArray(value)) {
+            values.deployments = value.join(", ");
+        } else if (typeof value === "string") {
+            values[key] = value;
+        }
+    }
+    return { method: credential.method, values, kept };
+}
+
 /** A cloud provider's secret that is not in the stored credential form. */
 export class RawCloudSecretError extends Error {
     constructor(readonly provider: CloudProvider) {

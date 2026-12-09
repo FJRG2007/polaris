@@ -20,11 +20,21 @@ import { readGatewayConfig } from "@/lib/integrations/registry";
 import { checkProviderKey } from "@/lib/agents/provider-key-check";
 import { refreshEndpointModelsWithKey } from "@/lib/agents/endpoint-models";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
-import { RawCloudSecretError } from "@/lib/agents/cloud-credentials";
+import {
+    RawCloudSecretError,
+    cloudCredentialSchema,
+    cloudEditView,
+    mergeCloudDraft,
+    writeCloudSecret,
+    type CloudEditView,
+    isCloudProvider
+} from "@/lib/agents/cloud-credentials";
+import { checkCloudCredential } from "@/lib/polar/cloud-models";
 import { createModelKeySchema, reorderModelKeysSchema, updateModelKeySchema } from "@polaris/core";
 import {
     createModelKey,
     deleteModelKey,
+    heldCloudCredential,
     heldModelKey,
     isStorableProvider,
     ownerHasModelKeyName,
@@ -304,6 +314,71 @@ export async function editKey(scope: KeyScope, input: unknown): Promise<KeyActio
         listModelsWith(provider, parsed.data.secret, retyped);
     revalidatePath(scope.path);
     return warning ? { warning } : {};
+}
+
+/** What a cloud key's edit form opens with. A raw key (stored before the
+ *  structured form, or unreadable here) opens on the method picker. */
+export type CloudEditRead = { state: "cloud"; view: CloudEditView } | { state: "raw" } | { state: "gone" };
+
+export async function readCloudKey(scope: KeyScope, input: unknown): Promise<CloudEditRead> {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { state: "gone" };
+    const held = await heldCloudCredential(scope.owner, parsed.data.id);
+    if (!held || !isCloudProvider(held.provider)) return { state: "gone" };
+    const view = cloudEditView(held.credential);
+    return view ? { state: "cloud", view } : { state: "raw" };
+}
+
+/** A cloud edit's answer: `reason` is one of the cloud form's own failures. */
+export type CloudEditResult = KeyActionResult & { reason?: string };
+
+/**
+ * Replace a cloud key's method and fields in place. A secret left blank is kept
+ * from the stored credential (merged here, never sent to the screen) when the
+ * method is unchanged; the result is held to the same schema and vendor check
+ * adding one is.
+ */
+export async function editCloudKey(scope: KeyScope, input: unknown): Promise<CloudEditResult> {
+    const words = await readerWords("api");
+    const parsed = z
+        .object({ id: z.string().uuid(), credential: z.record(z.string(), z.unknown()) })
+        .and(updateModelKeySchema.pick({ name: true, expiresAt: true }))
+        .safeParse(input);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? words("refusals.aiKeys.checkKey") };
+    const { id, name, expiresAt } = parsed.data;
+    if (await ownerHasModelKeyName(scope.owner, name, id)) return { error: NAME_TAKEN };
+    const held = await heldCloudCredential(scope.owner, id);
+    if (!held) return { error: words("refusals.aiKeys.keyGone") };
+    if (!isCloudProvider(held.provider)) return { error: words("refusals.aiKeys.checkKey") };
+
+    const draft = cloudCredentialSchema.safeParse(
+        mergeCloudDraft(held.provider, held.credential as Record<string, unknown> | null, parsed.data.credential)
+    );
+    if (!draft.success) return { reason: "invalid" };
+    const checked = await checkCloudCredential(draft.data);
+    if (!checked.ok) return { reason: checked.reason };
+
+    try {
+        const changed = await updateModelKey(scope.owner, id, {
+            name,
+            secret: writeCloudSecret(checked.credential),
+            expiresAt: expiresAt ? new Date(expiresAt) : null
+        });
+        if (!changed) return { error: words("refusals.aiKeys.keyGone") };
+    } catch (caught) {
+        const clash = conflict(caught);
+        if (clash) return { error: clash === "secret" ? SECRET_TAKEN : NAME_TAKEN };
+        throw caught;
+    }
+    await recordAudit({
+        actorId: scope.actorId,
+        action: `${scope.audit}.ai-key.replaced`,
+        targetType: "modelKey",
+        targetId: id,
+        metadata: { name }
+    });
+    revalidatePath(scope.path);
+    return {};
 }
 
 export async function removeKey(scope: KeyScope, input: unknown): Promise<KeyActionResult> {

@@ -24,6 +24,9 @@ import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
 import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
+import { CloudFields, EDIT_SKIP, useCloudKeyEdit } from "./cloud-accounts";
+import type { CloudProvider } from "@/lib/agents/cloud-credentials";
+import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
 import { SigninDialog,type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
@@ -115,6 +118,10 @@ export interface ModelKeyActions {
     toggleMany?: (input: unknown) => Promise<BulkKeyResult>;
     /** Setting a key's own allowance. Absent where the table offers none. */
     limit?: (input: unknown) => Promise<KeyActionResult>;
+    /** A cloud key's stored method and non-secret fields, for its edit form. */
+    cloudRead?: (input: unknown) => Promise<CloudEditRead>;
+    /** Saving a cloud key's method and fields, merged with what it holds. */
+    cloudSave?: (input: unknown) => Promise<CloudEditResult>;
     /** Putting a cooled key back in rotation now. */
     revive?: (input: unknown) => Promise<KeyActionResult>;
 }
@@ -1600,6 +1607,8 @@ function KeyDialog({
     }, [existing, entryName, takenNames]);
     // The machine's own login holds no key: only its name and end date change.
     const machine = existing !== null && machineLoginEnv(existing.config) !== null;
+    // A cloud account is edited by its method and fields, not by a pasted key.
+    const cloud = useCloudKeyEdit(existing?.id ?? "", existing?.provider ?? "", machine ? undefined : actions.cloudRead);
     const nameCheck = modelKeyNameSchema.safeParse(name);
     const taken = takenNames.has(name.trim().toLowerCase());
     const nameError =
@@ -1613,7 +1622,8 @@ function KeyDialog({
     // A gateway with no token is a real setup - plenty accept unauthenticated
     // calls from inside the network - so only a provider needs the field filled.
     const secretReady =
-        secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null;
+        (cloud ? cloud.kind !== "loading" && (cloud.kind === "signin" || cloud.ready) : false) ||
+        (!cloud && (secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null));
     const gatewayReady =
         !entry?.isGateway || (gateway.baseUrl.trim().length > 0 && gateway.model.trim().length > 0);
     // Asked for where it can matter: an Anthropic key whose prefix says it acts
@@ -1647,6 +1657,7 @@ function KeyDialog({
     const unchanged =
         existing !== null &&
         secret.trim() === "" &&
+        !(cloud?.kind === "fields" && cloud.dirty) &&
         !isDirty(
             {
                 name: existing.name,
@@ -1676,6 +1687,24 @@ function KeyDialog({
         const typed = secret.trim();
         const ends = expiresAt?.toISOString() ?? null;
         const named = showWorkspace && typedWorkspace.length > 0 ? typedWorkspace : undefined;
+        if (existing && cloud?.kind === "fields" && actions.cloudSave) {
+            const saved = await runAction(
+                () =>
+                    actions.cloudSave!({
+                        id: existing.id,
+                        name: name.trim(),
+                        credential: cloud.credential,
+                        expiresAt: ends
+                    }),
+                setError
+            );
+            setBusy(false);
+            if (!saved) return;
+            if (saved.reason) setError(cloud.failureText(saved.reason));
+            else if (saved.error) setError(saved.error);
+            else onSaved(saved.warning);
+            return;
+        }
         const result = await runAction(
             () =>
                 existing
@@ -1736,7 +1765,7 @@ function KeyDialog({
                                 : (action ?? t("modelKeys.addProviderKey"))}
                         </DialogTitle>
                         <DialogDescription>
-                            {existing ? t("modelKeys.editHint") : adding}
+                            {existing ? (cloud ? t("modelKeys.editHintCloud") : t("modelKeys.editHint")) : adding}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1892,7 +1921,32 @@ function KeyDialog({
                             </div>
                         ) : null}
 
-                        {machine ? null : (
+                        {cloud ? (
+                            cloud.kind === "loading" ? (
+                                <div className="bg-surface h-24 animate-pulse rounded-md" aria-hidden="true" />
+                            ) : cloud.kind === "fields" ? (
+                                <div className="flex min-w-0 flex-col gap-3">
+                                    {cloud.raw ? (
+                                        <p className="border-warning-edge bg-warning-soft text-warning-ink rounded-md border p-3 text-xs">
+                                            {t("modelKeys.cloudRaw")}
+                                        </p>
+                                    ) : null}
+                                    <CloudFields
+                                        provider={existing!.provider as CloudProvider}
+                                        method={cloud.method}
+                                        onMethod={(next) => {
+                                            cloud.setMethod(next);
+                                            setError(null);
+                                        }}
+                                        values={cloud.values}
+                                        set={cloud.set}
+                                        invalid={cloud.invalid}
+                                        kept={cloud.kept}
+                                        skip={EDIT_SKIP}
+                                    />
+                                </div>
+                            ) : null
+                        ) : machine ? null : (
                             <label className="flex flex-col gap-1 text-sm">
                                 {entry?.apiKeyLabel ?? t("modelKeys.apiKey")}
                                 <Input
