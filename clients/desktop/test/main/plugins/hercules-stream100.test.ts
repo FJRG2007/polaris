@@ -14,6 +14,7 @@ const entry = createRequire(import.meta.url)(fileURLToPath(new URL("any/main.cjs
     connectedStatus(access: string): { state: string; detail?: string; code?: string; };
     gamesOf(value: unknown): string[] | null;
     actionNamesOf(value: unknown): string | null;
+    holdsOwnAction(values: Record<string, unknown>): boolean;
 };
 
 type Read = { report?: Uint8Array; error?: string; };
@@ -436,5 +437,15 @@ describe("the header while per-app volume cannot be used", () => {
         expect(entry.connectedStatus("notAllowed")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         expect(entry.connectedStatus("notAsked")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         for (const access of ["needsNewerMacos", "notAllowed"]) expect(pluginMessageSchema.safeParse({ type: "status", ...entry.connectedStatus(access) }).success).toBe(true);
+    });
+});
+
+describe("which controls make the plugin ask for action names", () => {
+    it("counts a custom action on a later page and on a knob press", () => {
+        expect(entry.holdsOwnAction({ button1: "call.mic" })).toBe(false);
+        expect(entry.holdsOwnAction({ button2: "custom:obs" })).toBe(true);
+        expect(entry.holdsOwnAction({ "button3@2": "launcher:system:lock" })).toBe(true);
+        expect(entry.holdsOwnAction({ "press4@3": "custom:obs" })).toBe(true);
+        expect(entry.holdsOwnAction({ programs: "custom:not-a-button" })).toBe(false);
     });
 });

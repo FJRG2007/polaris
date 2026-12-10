@@ -75,9 +75,12 @@ function actionNamesOf(value) {
     return JSON.stringify(names);
 }
 
-/** Whether a button holds one of the app's own actions, whose name only the app knows. */
+/**
+ * Whether a button or a knob press holds one of the app's own actions, whose
+ * name only the app knows - on any page (`button1@2`), not only the first.
+ */
 function holdsOwnAction(values) {
-    return BUTTONS.some((key) => typeof values[key] === "string" && /^(custom|launcher):/.test(values[key]));
+    return Object.entries(values).some(([key, value]) => /^(button|press)[1-4](@\d+)?$/.test(key) && typeof value === "string" && /^(custom|launcher):/.test(value));
 }
 
 /** The program keys in a `polaris.state` answer's `games`, or null when it sends none. */
