@@ -113,15 +113,17 @@ export function SendDialog({
         startTransition(() => {
             void runAction(
                 async () =>
-                    (await gate.run(() => sendTransferAction({
-                        connectionId,
-                        path,
-                        mode,
-                        note: note.trim() || undefined,
-                        to: chosen.map((one) =>
-                            one.isOrg ? { orgId: one.id } : { userId: one.id }
-                        )
-                    }))) ?? { cancelled: true as const },
+                    (await gate.run(() =>
+                        sendTransferAction({
+                            connectionId,
+                            path,
+                            mode,
+                            note: note.trim() || undefined,
+                            to: chosen.map((one) =>
+                                one.isOrg ? { orgId: one.id } : { userId: one.id }
+                            )
+                        })
+                    )) ?? { cancelled: true as const },
                 setError
             ).then((result) => {
                 // Backed out of the proof a move asks for: nothing was sent.
@@ -217,7 +219,10 @@ export function SendDialog({
                                         {candidate.name}
                                     </span>
                                     {candidate.allowed ? null : (
-                                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("send.notAcceptingFiles")}>
+                                        <span
+                                            className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                                            title={t("send.notAcceptingFiles")}
+                                        >
                                             {t("send.notAcceptingFiles")}
                                         </span>
                                     )}

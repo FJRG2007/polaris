@@ -172,13 +172,23 @@ export async function setOrgSealedDeviceDaysAction(
     days: unknown
 ): Promise<{ error?: string }> {
     const caller = await actor();
-    const parsed = z.number().int().min(INACTIVE_DEVICE_DAYS.min).max(INACTIVE_DEVICE_DAYS.max).nullable().safeParse(days);
-    if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    const parsed = z
+        .number()
+        .int()
+        .min(INACTIVE_DEVICE_DAYS.min)
+        .max(INACTIVE_DEVICE_DAYS.max)
+        .nullable()
+        .safeParse(days);
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
     try {
         await orgs.requireOrgPermission(caller, orgId, "settings.manage");
-        if (!(await sealedChatServed())) return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
+        if (!(await sealedChatServed()))
+            return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
         if (parsed.data !== null && parsed.data >= (await inactiveDeviceDays()))
-            return { error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter") };
+            return {
+                error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter")
+            };
         await orgs.setOrgSealedDeviceDays(orgId, parsed.data);
         await record(caller.id, orgId, "org.sealed-device-days", { days: parsed.data });
         refresh();

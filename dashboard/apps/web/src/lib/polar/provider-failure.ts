@@ -55,7 +55,12 @@ export type BedrockStreamRefusal = (typeof BEDROCK_STREAM_REFUSALS)[number];
 
 /** The specific cause behind a failure's kind, when the words for the kind
  *  alone would send the reader the wrong way. */
-export const FAILURE_DETAILS = ["bedrock-stream-permission", "bedrock-no-streaming", "bedrock-model-access", "bedrock-model-id"] as const;
+export const FAILURE_DETAILS = [
+    "bedrock-stream-permission",
+    "bedrock-no-streaming",
+    "bedrock-model-access",
+    "bedrock-model-id"
+] as const;
 export type FailureDetail = (typeof FAILURE_DETAILS)[number];
 
 export interface ProviderFailure {
@@ -205,7 +210,8 @@ const PLAN_ONLY = /only available to pro\b/i;
 /** Refused for what the request said, not for who sent it: OpenRouter's
  *  moderation flag and guardrail block, or a provider's "cannot be served
  *  under the content policy", are 401/403s that are not about the key. */
-const CONTENT = /flagged|moderation|guardrail|request blocked|content[ _-]?(policy|filter|management)|safety (policy|system)|usage polic/i;
+const CONTENT =
+    /flagged|moderation|guardrail|request blocked|content[ _-]?(policy|filter|management)|safety (policy|system)|usage polic/i;
 
 /** Most characters of a body read for its reasons. */
 const BODY_MOST = 16_384;
@@ -235,7 +241,12 @@ function reasonsOf(body: unknown): {
         }
         for (const key of ["code", "status"]) {
             const number = entry[key];
-            if (code === null && Number.isInteger(number) && (number as number) >= 400 && (number as number) <= 599) {
+            if (
+                code === null &&
+                Number.isInteger(number) &&
+                (number as number) >= 400 &&
+                (number as number) <= 599
+            ) {
                 code = number as number;
             }
         }
@@ -342,8 +353,10 @@ export function bedrockStreamRefusal(error: unknown): BedrockStreamRefusal | nul
     const { reasons, text: said } = reasonsOf(found.responseBody);
     const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
     const type = amazonErrorType(found, reasons);
-    if (STREAM_ACTION.test(text) && (type === "accessdeniedexception" || status === 403)) return "permission";
-    if (status === 400 && type === "validationexception" && NO_STREAMING.test(text)) return "no-streaming";
+    if (STREAM_ACTION.test(text) && (type === "accessdeniedexception" || status === 403))
+        return "permission";
+    if (status === 400 && type === "validationexception" && NO_STREAMING.test(text))
+        return "no-streaming";
     return null;
 }
 
@@ -352,7 +365,8 @@ export function bedrockStreamRefusal(error: unknown): BedrockStreamRefusal | nul
  *  the Marketplace agreement still being created (AWS troubleshooting guide,
  *  MPAgreementBeingCreated: "Your account is not authorized to access this
  *  model"). Only read as Bedrock's when the error is an AWS one. */
-const MODEL_ACCESS = /is not available for this account|not authorized to access this model|use case details have not been submitted/i;
+const MODEL_ACCESS =
+    /is not available for this account|not authorized to access this model|use case details have not been submitted/i;
 /** The documented exceptions that mean the same: Anthropic's use case form
  *  not filled (FTUFormNotFilled, 404) and the model's Marketplace agreement
  *  being created (MPAgreementBeingCreated, 403). */
@@ -432,13 +446,15 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
         const status = (callError(error)?.statusCode as number | undefined) ?? null;
         return { kind: "model", status, detail: "bedrock-model-access" };
     }
-    if (bedrockModelIdInvalid(error)) return { kind: "model", status: 400, detail: "bedrock-model-id" };
+    if (bedrockModelIdInvalid(error))
+        return { kind: "model", status: 400, detail: "bedrock-model-id" };
     const found = callError(error);
     if (!found) {
         const read = reasonsOf(error);
         const named = kindOfReasons(read.reasons);
         if (named) return { kind: named, status: null };
-        if (read.code !== null) return { kind: kindOfStatus(read.code, read.text), status: read.code };
+        if (read.code !== null)
+            return { kind: kindOfStatus(read.code, read.text), status: read.code };
         return { kind: "other", status: null };
     }
     const status = found.statusCode as number;
@@ -458,7 +474,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     // A generic server-error type on a 4xx (Ollama's 404 `api_error`) says
     // less than the status does.
     // A refusal for the conversation's content is not the key's fault, whatever reason code it wears.
-    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "content", status };
+    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text))
+        return { kind: "content", status };
     if (named && !(named === "down" && status < 500)) return { kind: named, status };
     if (status === 429 && BUSY.test(text)) return { kind: "busy", status };
     if (status < 500 && status !== 404 && MODEL.test(text)) return { kind: "model", status };
@@ -534,7 +551,9 @@ export const subscriptionFailureSchema = z.object({
 export type SubscriptionFailureRecord = z.infer<typeof subscriptionFailureSchema>;
 
 /** A subscription failure a stream reported, or null for anything else. */
-export function decodeSubscriptionFailure(text: string | undefined): SubscriptionFailureRecord | null {
+export function decodeSubscriptionFailure(
+    text: string | undefined
+): SubscriptionFailureRecord | null {
     if (!text) return null;
     try {
         const parsed = subscriptionFailureSchema.safeParse(JSON.parse(text));
@@ -580,16 +599,16 @@ const routeRefusalSchema = z.object({ error: z.enum(ROUTE_REFUSALS) });
 
 /** Why a send got no answer at all: a provider's refusal, the chat still
  *  answering, or null for anything else. */
-export function decodeLooseFailure(text: string | undefined): PolarFailure | RunningRefusal | RouteRefusal | null {
+export function decodeLooseFailure(
+    text: string | undefined
+): PolarFailure | RunningRefusal | RouteRefusal | null {
     const failure = decodePolarFailure(text);
     if (failure || !text) return failure;
     try {
         const json: unknown = JSON.parse(text);
         const route = routeRefusalSchema.safeParse(json);
         if (route.success) return { code: "route", reason: route.data.error };
-        return runningRefusalSchema.safeParse(json).success
-            ? { code: "running" }
-            : null;
+        return runningRefusalSchema.safeParse(json).success ? { code: "running" } : null;
     } catch {
         return null;
     }
@@ -607,7 +626,14 @@ export function decodeLooseFailure(text: string | undefined): PolarFailure | Run
  *  model), `rate-limited` (the server is busy), `not-allowed` (the computer no
  *  longer allows that address), `failed` (anything else). Each is a
  *  `polar.localModels.errors` sentence, with the server's name. */
-export const LOCAL_FAILURES = ["offline", "unreachable", "model-missing", "rate-limited", "not-allowed", "failed"] as const;
+export const LOCAL_FAILURES = [
+    "offline",
+    "unreachable",
+    "model-missing",
+    "rate-limited",
+    "not-allowed",
+    "failed"
+] as const;
 export type LocalFailure = (typeof LOCAL_FAILURES)[number];
 
 export const localFailureSchema = z.object({
@@ -702,7 +728,8 @@ export function withoutFailures<T extends UIMessage>(messages: readonly T[]): T[
     messages.forEach((message, index) => {
         if (message.role !== "assistant" || !refusedForContent(messageFailure(message))) return;
         dropped.add(index);
-        for (let at = index - 1; at >= 0 && messages[at]!.role === "user" && at !== lastUser; at--) dropped.add(at);
+        for (let at = index - 1; at >= 0 && messages[at]!.role === "user" && at !== lastUser; at--)
+            dropped.add(at);
     });
     return messages.flatMap((message, index) => {
         if (dropped.has(index)) return [];
@@ -759,13 +786,16 @@ const SECRETISH = [
 export function scrubbedBody(error: unknown): string {
     const found = callError(error);
     const raw = found?.responseBody ?? (error instanceof Error ? error.message : error);
-    let text = typeof raw === "string" ? raw : (() => {
-        try {
-            return JSON.stringify(raw) ?? "";
-        } catch {
-            return "";
-        }
-    })();
+    let text =
+        typeof raw === "string"
+            ? raw
+            : (() => {
+                  try {
+                      return JSON.stringify(raw) ?? "";
+                  } catch {
+                      return "";
+                  }
+              })();
     text = text.slice(0, BODY_MOST);
     for (const pattern of SECRETISH) text = text.replace(pattern, "[redacted]");
     return text.replace(/\s+/g, " ").trim().slice(0, LOGGED_BODY_MOST);
@@ -784,7 +814,8 @@ const SAID_MOST = 280;
  */
 export function providerSaid(error: unknown): string | null {
     const found = callError(error);
-    const body = found?.responseBody ?? (typeof error === "object" && error !== null ? error : null);
+    const body =
+        found?.responseBody ?? (typeof error === "object" && error !== null ? error : null);
     let text = body === null || body === undefined ? "" : reasonsOf(body).text;
     if (!text && found && typeof found.message === "string") text = found.message;
     text = text.replace(/\s+/g, " ").trim();

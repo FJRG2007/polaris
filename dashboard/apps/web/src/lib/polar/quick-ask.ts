@@ -40,7 +40,11 @@ export const quickAskRequestSchema = z
             .max(QUICK_ASK_TURNS_MAX)
             .refine((turns) => {
                 const last = turns.at(-1);
-                return last?.role === "user" && last.text.trim().length > 0 && last.text.length <= QUICK_ASK_QUESTION_MAX;
+                return (
+                    last?.role === "user" &&
+                    last.text.trim().length > 0 &&
+                    last.text.length <= QUICK_ASK_QUESTION_MAX
+                );
             }),
         choice: modelChoiceSchema
     })
@@ -120,19 +124,26 @@ const REFUSALS: Readonly<Record<string, QuickAskError>> = {
  * JSON body before the stream, a provider failure encoded the way Polar's chat
  * encodes it (`encodePolarFailure`) during it, or nothing readable. Pure.
  */
-export function quickAskErrorOf(message: string | undefined): { code: QuickAskError; provider: string | null } {
+export function quickAskErrorOf(message: string | undefined): {
+    code: QuickAskError;
+    provider: string | null;
+} {
     const text = message?.trim() ?? "";
     const failure = decodePolarFailure(text);
-    if (failure?.code === "provider") return { code: PROVIDER_KINDS[failure.kind], provider: failure.provider };
+    if (failure?.code === "provider")
+        return { code: PROVIDER_KINDS[failure.kind], provider: failure.provider };
     try {
         const body = JSON.parse(text) as { error?: unknown; code?: unknown };
         // The person's own Claude subscription, or a model on their own computer.
-        if (body.code === "subscription" || body.code === "local") return { code: body.code, provider: null };
-        if (typeof body.error === "string" && REFUSALS[body.error]) return { code: REFUSALS[body.error]!, provider: null };
+        if (body.code === "subscription" || body.code === "local")
+            return { code: body.code, provider: null };
+        if (typeof body.error === "string" && REFUSALS[body.error])
+            return { code: REFUSALS[body.error]!, provider: null };
     } catch {
         // Not a JSON refusal.
     }
-    if (/failed to fetch|network|load failed/i.test(text)) return { code: "offline", provider: null };
+    if (/failed to fetch|network|load failed/i.test(text))
+        return { code: "offline", provider: null };
     return { code: "failed", provider: null };
 }
 
@@ -149,16 +160,22 @@ export function alternatingTurns(turns: readonly QuickTurn[]): QuickTurn[] {
     for (const turn of turns) {
         if (out.length === 0 && turn.role !== "user") continue;
         const last = out.at(-1);
-        if (last?.role === turn.role) out[out.length - 1] = { role: turn.role, text: `${last.text}\n\n${turn.text}` };
+        if (last?.role === turn.role)
+            out[out.length - 1] = { role: turn.role, text: `${last.text}\n\n${turn.text}` };
         else out.push(turn);
     }
     return out;
 }
 
 /** The question and answers of a conversation as the route takes them. Pure. */
-export function quickTurns(messages: readonly { role: string; parts: readonly { type: string; text?: string }[] }[]): QuickTurn[] {
+export function quickTurns(
+    messages: readonly { role: string; parts: readonly { type: string; text?: string }[] }[]
+): QuickTurn[] {
     const turns: QuickTurn[] = messages
-        .filter((message): message is typeof message & { role: QuickTurn["role"] } => message.role === "user" || message.role === "assistant")
+        .filter(
+            (message): message is typeof message & { role: QuickTurn["role"] } =>
+                message.role === "user" || message.role === "assistant"
+        )
         .map((message) => ({
             role: message.role,
             text: message.parts

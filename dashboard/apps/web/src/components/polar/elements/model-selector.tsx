@@ -89,7 +89,10 @@ export function firstModel(providers: readonly ModelSelectorProvider[] | null): 
         : null;
 }
 
-type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: string; providerAliases: readonly string[] };
+type ModelEntry = ModelSelectorProvider["models"][number] & {
+    providerName: string;
+    providerAliases: readonly string[];
+};
 
 /** What people call a provider besides its name in the list: searching "aws"
  *  finds Amazon Bedrock, "gcp" finds Vertex, "microsoft" finds Azure. */
@@ -173,8 +176,12 @@ function findModels(index: Fuse<ModelEntry>, term: string): FuseResult<ModelEntr
     const words = term.split(/\s+/).filter(Boolean);
     const phrase = index.search(term);
     if (words.length < 2) return phrase;
-    const best = new Map<number, FuseResult<ModelEntry>>(phrase.map((result) => [result.refIndex, result]));
-    const perWord = words.map((word) => new Map(index.search(word).map((result) => [result.refIndex, result])));
+    const best = new Map<number, FuseResult<ModelEntry>>(
+        phrase.map((result) => [result.refIndex, result])
+    );
+    const perWord = words.map(
+        (word) => new Map(index.search(word).map((result) => [result.refIndex, result]))
+    );
     for (const [ref, first] of perWord[0] ?? []) {
         let worst = first.score ?? 1;
         for (const hits of perWord.slice(1)) {
@@ -217,7 +224,10 @@ export function searchModels(
             return {
                 entry: {
                     ...entry,
-                    models: mine.map(({ item: { providerName: _name, providerAliases: _aliases, ...model } }) => model)
+                    models: mine.map(
+                        ({ item: { providerName: _name, providerAliases: _aliases, ...model } }) =>
+                            model
+                    )
                 },
                 official: mine.some(
                     (result) =>
@@ -351,7 +361,9 @@ function EffortSubmenu<T extends string>({ effort }: { effort: ModelEffort<T> })
                 </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-64 max-w-[calc(100vw-2rem)]">
-                <p className="px-2 pt-1.5 pb-2 text-xs text-muted-foreground">{t("effort.intro")}</p>
+                <p className="px-2 pt-1.5 pb-2 text-xs text-muted-foreground">
+                    {t("effort.intro")}
+                </p>
                 {effort.levels.map((level) => (
                     <DropdownMenuItem
                         key={level}
@@ -382,8 +394,10 @@ function EffortSubmenu<T extends string>({ effort }: { effort: ModelEffort<T> })
 /** What the picker calls a routing alias: a strategy in the reader's words,
  *  a profile by its own name. */
 export function routeAliasLabel(alias: RouteAliasEntry, t: NamespaceTranslator<"polar">): string {
-    if (alias.kind === "strategy" && alias.strategy) return t(`gatewayRouting.picker.strategies.${alias.strategy}`);
-    if (alias.kind === "profile") return t("gatewayRouting.picker.profile", { name: alias.name ?? alias.id });
+    if (alias.kind === "strategy" && alias.strategy)
+        return t(`gatewayRouting.picker.strategies.${alias.strategy}`);
+    if (alias.kind === "profile")
+        return t("gatewayRouting.picker.profile", { name: alias.name ?? alias.id });
     return t("picker.automatic");
 }
 
@@ -443,7 +457,9 @@ export function ModelSelector({
     const provider = providers.find((entry) => entry.provider === choice?.provider);
     const model = provider?.models.find((entry) => entry.model === choice?.model);
     const automatic = isAutomatic(choice);
-    const route = automatic ? routes.find((entry) => entry.id === choice?.model.toLowerCase()) : undefined;
+    const route = automatic
+        ? routes.find((entry) => entry.id === choice?.model.toLowerCase())
+        : undefined;
     const automaticLabel = route ? routeAliasLabel(route, t) : t("picker.automatic");
     const [query, setQuery] = useState("");
     const index = useMemo(() => modelIndex(providers), [providers]);
@@ -468,7 +484,9 @@ export function ModelSelector({
             <DropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    title={triggerClassName ? (model?.name ?? t("picker.title")) : t("picker.title")}
+                    title={
+                        triggerClassName ? (model?.name ?? t("picker.title")) : t("picker.title")
+                    }
                     aria-label={
                         triggerLabel
                             ? `${triggerLabel}: ${automatic ? automaticLabel : (model?.name ?? t("picker.none"))}`
@@ -477,7 +495,11 @@ export function ModelSelector({
                     className={triggerClassName ?? MODEL_TRIGGER}
                 >
                     {!triggerContent && provider && !automatic ? (
-                        <IntegrationLogo slug={logoSlug(provider.provider)} name={provider.name} className="size-3.5 shrink-0" />
+                        <IntegrationLogo
+                            slug={logoSlug(provider.provider)}
+                            name={provider.name}
+                            className="size-3.5 shrink-0"
+                        />
                     ) : null}
                     {triggerContent ?? (
                         <span className="min-w-0 truncate text-foreground">
@@ -551,11 +573,20 @@ export function ModelSelector({
                                     })
                                 }
                             >
-                                <IntegrationLogo slug={owner.provider} name={owner.name} className="size-3.5 shrink-0" />
-                                <span className="min-w-0 truncate" title={`${option.name} - ${owner.name}`}>
+                                <IntegrationLogo
+                                    slug={owner.provider}
+                                    name={owner.name}
+                                    className="size-3.5 shrink-0"
+                                />
+                                <span
+                                    className="min-w-0 truncate"
+                                    title={`${option.name} - ${owner.name}`}
+                                >
                                     {option.name}
                                 </span>
-                                <span className="shrink-0 text-xs text-muted-foreground">{owner.name}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                    {owner.name}
+                                </span>
                             </DropdownMenuItem>
                         ))}
                         <DropdownMenuSeparator />
@@ -585,7 +616,10 @@ export function ModelSelector({
                             <DropdownMenuItem
                                 key={entry.id}
                                 onSelect={() =>
-                                    onChoice({ ...automaticChoice(choice?.intelligence), model: entry.id })
+                                    onChoice({
+                                        ...automaticChoice(choice?.intelligence),
+                                        model: entry.id
+                                    })
                                 }
                                 className="ps-7"
                             >
@@ -601,17 +635,27 @@ export function ModelSelector({
                 {(ordering ? [] : shown).map((entry) => (
                     <div key={entry.provider}>
                         <DropdownMenuLabel className="flex min-w-0 items-center gap-1.5">
-                            <IntegrationLogo slug={logoSlug(entry.provider)} name={entry.name} className="size-3.5 shrink-0" />
+                            <IntegrationLogo
+                                slug={logoSlug(entry.provider)}
+                                name={entry.name}
+                                className="size-3.5 shrink-0"
+                            />
                             <span className="min-w-0 truncate">
-                                {entry.provider === ZEN_FREE_SLUG ? t("picker.zenFree") : entry.name}
+                                {entry.provider === ZEN_FREE_SLUG
+                                    ? t("picker.zenFree")
+                                    : entry.name}
                             </span>
                         </DropdownMenuLabel>
                         {entry.provider === ZEN_FREE_SLUG ? (
-                            <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.zenFreeNote")}</p>
+                            <p className="text-muted-foreground px-2 pb-1 text-xs">
+                                {t("picker.zenFreeNote")}
+                            </p>
                         ) : entry.note ? (
                             <p className="text-muted-foreground px-2 pb-1 text-xs">{entry.note}</p>
                         ) : entry.listUnreadable ? (
-                            <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.bedrockListUnreadable")}</p>
+                            <p className="text-muted-foreground px-2 pb-1 text-xs">
+                                {t("picker.bedrockListUnreadable")}
+                            </p>
                         ) : null}
                         {entry.models.map((option) => (
                             <DropdownMenuItem
@@ -663,15 +707,17 @@ export function ModelSelector({
                                 <DropdownMenuLabel>{t("picker.payer")}</DropdownMenuLabel>
                             </>
                         )}
-                        {(provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? [])).map((payer) => (
-                            <DropdownMenuItem
-                                key={payer}
-                                onSelect={() => onChoice({ ...choice, payer })}
-                            >
-                                {t(`picker.${payer}`)}
-                                <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />
-                            </DropdownMenuItem>
-                        ))}
+                        {(provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? [])).map(
+                            (payer) => (
+                                <DropdownMenuItem
+                                    key={payer}
+                                    onSelect={() => onChoice({ ...choice, payer })}
+                                >
+                                    {t(`picker.${payer}`)}
+                                    <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />
+                                </DropdownMenuItem>
+                            )
+                        )}
                         {automatic ? null : (
                             <DropdownMenuItem disabled title={t("picker.signinReason")}>
                                 <span className="text-foreground-subtle">{t("picker.signin")}</span>

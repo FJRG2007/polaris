@@ -26,8 +26,20 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MessageResponse } from "@/components/polar/elements/message";
 import { automaticChoice, isAutomatic, type ModelChoice } from "@/lib/polar/shared";
 import { ClipboardPaste, Copy, MessageSquare, RotateCcw, Square } from "lucide-react";
-import { quickAskErrorOf, quickTurns, type QuickAskError, type QuickAskRequest } from "@/lib/polar/quick-ask";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+    quickAskErrorOf,
+    quickTurns,
+    type QuickAskError,
+    type QuickAskRequest
+} from "@/lib/polar/quick-ask";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent as ReactKeyboardEvent
+} from "react";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Where Polar's panel keeps the model last picked (`polar-panel.tsx`). */
@@ -37,7 +49,8 @@ function storedChoice(): ModelChoice {
     try {
         const raw = window.localStorage.getItem(CHOICE_KEY);
         const parsed = raw ? (JSON.parse(raw) as ModelChoice) : null;
-        if (parsed && typeof parsed.provider === "string" && typeof parsed.model === "string") return parsed;
+        if (parsed && typeof parsed.provider === "string" && typeof parsed.model === "string")
+            return parsed;
     } catch {
         // Nothing remembered, or storage is off: Automatic.
     }
@@ -77,14 +90,18 @@ export function useQuickAi(host: QuickAiHost) {
             new DefaultChatTransport<UIMessage<Metadata>>({
                 api: "/api/polar/quick",
                 prepareSendMessagesRequest: ({ messages }) => {
-                    const body: QuickAskRequest = { turns: quickTurns(messages), choice: choice.current };
+                    const body: QuickAskRequest = {
+                        turns: quickTurns(messages),
+                        choice: choice.current
+                    };
                     return { body };
                 }
             }),
         []
     );
     const chat = useChat<UIMessage<Metadata>>({ transport });
-    const { messages, status, error, stop, setMessages, clearError, sendMessage, regenerate } = chat;
+    const { messages, status, error, stop, setMessages, clearError, sendMessage, regenerate } =
+        chat;
     const busy = status === "submitted" || status === "streaming";
 
     const ask = useCallback(
@@ -122,7 +139,7 @@ export function useQuickAi(host: QuickAiHost) {
 
     const lastAnswer = useMemo(() => {
         const last = [...messages].reverse().find((message) => message.role === "assistant");
-        return last ? quickTurns([last])[0]?.text ?? "" : "";
+        return last ? (quickTurns([last])[0]?.text ?? "") : "";
     }, [messages]);
     const model = useMemo(() => {
         const last = [...messages].reverse().find((message) => message.role === "assistant");
@@ -179,7 +196,11 @@ export function useQuickAi(host: QuickAiHost) {
      * The field's keys while Quick AI is open. `draft` is the follow-up typed;
      * `clearDraft` empties it once sent. True when the key was taken.
      */
-    const onKey = (event: ReactKeyboardEvent<HTMLInputElement>, draft: string, clearDraft: () => void): boolean => {
+    const onKey = (
+        event: ReactKeyboardEvent<HTMLInputElement>,
+        draft: string,
+        clearDraft: () => void
+    ): boolean => {
         const mac = /Mac/i.test(navigator.userAgent);
         const mod = mac ? event.metaKey : event.ctrlKey;
         const key = event.key.toLowerCase();
@@ -242,28 +263,48 @@ export function useQuickAi(host: QuickAiHost) {
 export type QuickAi = ReturnType<typeof useQuickAi>;
 
 /** The words for each failure, and what to do about it. */
-function failureText(t: ReturnType<typeof useTranslations>, code: QuickAskError, provider: string | null): string {
-    return t(`search.quickAi.errors.${code}`, { provider: provider ?? t("search.quickAi.theProvider") });
+function failureText(
+    t: ReturnType<typeof useTranslations>,
+    code: QuickAskError,
+    provider: string | null
+): string {
+    return t(`search.quickAi.errors.${code}`, {
+        provider: provider ?? t("search.quickAi.theProvider")
+    });
 }
 
 /** The conversation, drawn where the results were. */
-export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings: (path: string) => void }) {
+export function QuickAiView({
+    quick,
+    onSettings
+}: {
+    quick: QuickAi;
+    onSettings: (path: string) => void;
+}) {
     const t = useTranslations("components");
     const end = useRef<HTMLDivElement>(null);
     const last = quick.messages.at(-1);
-    const lastText = last ? quickTurns([last])[0]?.text ?? "" : "";
+    const lastText = last ? (quickTurns([last])[0]?.text ?? "") : "";
     // Follows the answer as it is written.
     useEffect(() => {
         end.current?.scrollIntoView({ block: "nearest" });
     }, [quick.messages.length, lastText.length, quick.failure]);
     const waiting = quick.busy && last?.role !== "assistant";
     return (
-        <div role="log" aria-live="polite" aria-busy={quick.busy} className="flex flex-col gap-3 px-2 py-1">
+        <div
+            role="log"
+            aria-live="polite"
+            aria-busy={quick.busy}
+            className="flex flex-col gap-3 px-2 py-1"
+        >
             {quick.messages.map((message) => {
                 const text = quickTurns([message])[0]?.text ?? "";
                 if (message.role === "user") {
                     return (
-                        <p key={message.id} className="min-w-0 break-words text-sm font-medium text-foreground">
+                        <p
+                            key={message.id}
+                            className="min-w-0 break-words text-sm font-medium text-foreground"
+                        >
                             {text}
                         </p>
                     );
@@ -280,10 +321,18 @@ export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings:
                     <span className="flex flex-col items-center gap-2">
                         <span>{failureText(t, quick.failure.code, quick.failure.provider)}</span>
                         {SETTINGS_FIX.has(quick.failure.code) ? (
-                            <Button size="sm" variant="outline" onClick={() => quick.failure && onSettings(quickAiSettingsPath(quick.failure.code))}>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    quick.failure &&
+                                    onSettings(quickAiSettingsPath(quick.failure.code))
+                                }
+                            >
                                 {t("search.quickAi.openSettings")}
                             </Button>
-                        ) : quick.failure.code !== "not_allowed" && quick.failure.code !== "provider_content" ? (
+                        ) : quick.failure.code !== "not_allowed" &&
+                          quick.failure.code !== "provider_content" ? (
                             <Button size="sm" variant="outline" onClick={quick.retry}>
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
                                 {t("search.quickAi.tryAgain")}
@@ -295,12 +344,22 @@ export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings:
             {!quick.busy && quick.lastAnswer && !quick.failure ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                     {quick.canPaste ? (
-                        <Button size="sm" variant="outline" onMouseDown={(event) => event.preventDefault()} onClick={quick.paste}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={quick.paste}
+                        >
                             <ClipboardPaste className="size-3.5" aria-hidden="true" />
                             {t("search.quickAi.paste")}
                         </Button>
                     ) : null}
-                    <Button size="sm" variant="outline" onMouseDown={(event) => event.preventDefault()} onClick={quick.copy}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={quick.copy}
+                    >
                         <Copy className="size-3.5" aria-hidden="true" />
                         {t("search.quickAi.copy")}
                     </Button>
@@ -314,7 +373,12 @@ export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings:
                         <MessageSquare className="size-3.5" aria-hidden="true" />
                         {t("search.quickAi.continue")}
                     </Button>
-                    <Button size="sm" variant="ghost" onMouseDown={(event) => event.preventDefault()} onClick={quick.retry}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={quick.retry}
+                    >
                         <RotateCcw className="size-3.5" aria-hidden="true" />
                         {t("search.quickAi.regenerate")}
                     </Button>
@@ -329,7 +393,9 @@ export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings:
 export function QuickAiFooter({ quick }: { quick: QuickAi }) {
     const t = useTranslations("components");
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
-    const mod = mac ? { cap: "⌘", name: t("search.rowActions.keyCommand") } : { cap: "Ctrl", name: t("search.rowActions.keyControl") };
+    const mod = mac
+        ? { cap: "⌘", name: t("search.rowActions.keyCommand") }
+        : { cap: "Ctrl", name: t("search.rowActions.keyControl") };
     return (
         <>
             <span className="min-w-0 truncate" title={quick.model}>
@@ -344,20 +410,34 @@ export function QuickAiFooter({ quick }: { quick: QuickAi }) {
                         className="flex items-center gap-1 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
                     >
                         <Square className="size-3" aria-hidden="true" />
-                        <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.quickAi.stop")} />
+                        <KeyHint
+                            keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]}
+                            label={t("search.quickAi.stop")}
+                        />
                     </button>
                 ) : (
                     <>
                         {quick.lastAnswer ? (
                             <KeyHint
                                 keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
-                                label={quick.canPaste ? t("search.quickAi.paste") : t("search.quickAi.copy")}
+                                label={
+                                    quick.canPaste
+                                        ? t("search.quickAi.paste")
+                                        : t("search.quickAi.copy")
+                                }
                             />
                         ) : null}
                         {quick.messages.length > 0 ? (
-                            <KeyHint keys={[mod, { cap: "J", name: "J" }]} label={t("search.quickAi.continue")} className="max-sm:hidden" />
+                            <KeyHint
+                                keys={[mod, { cap: "J", name: "J" }]}
+                                label={t("search.quickAi.continue")}
+                                className="max-sm:hidden"
+                            />
                         ) : null}
-                        <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
+                        <KeyHint
+                            keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]}
+                            label={t("search.rowActions.back")}
+                        />
                     </>
                 )}
             </span>
