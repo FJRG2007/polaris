@@ -754,6 +754,7 @@
         "fewer": "Fewer people",
         "more": "More people",
         "parts": "{count} people, {amount} each",
+        "partsPaid": "{paid} of {count} have paid",
         "short": "{amount} short of the total",
         "pickItems": "Tap what this person is paying for.",
         "closeFree": "Close check, nothing to pay",

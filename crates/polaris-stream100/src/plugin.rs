@@ -200,7 +200,7 @@ pub fn plugin_groups() -> Value {
     json!([
         { "key": "knobs", "label": label("Knobs", "Ruedas"), "hint": label("What each knob turns up and down.", "Lo que sube y baja cada rueda."), "look": "dials" },
         { "key": "buttons", "label": label("Lit buttons", "Botones iluminados"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
-        { "key": "programs", "label": label("Programs a knob follows", "Programas que sigue cada rueda"), "hint": label("For knobs set to Programs I pick: the knob, then its programs, as 2: Brave Browser, Spotify; 4: VLC", "Para ruedas con Programas que elijo: la rueda y sus programas, como 2: Brave Browser, Spotify; 4: VLC"), "look": "rows" },
+        { "key": "programs", "label": label("Programs a knob follows", "Programas que sigue cada rueda"), "hint": label("Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify", "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"), "look": "rows" },
         { "key": "turning", "label": label("How the knobs turn", "Cómo giran las ruedas"), "look": "rows" },
         { "key": "screen", "label": label("Screen", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
         { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },

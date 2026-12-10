@@ -754,6 +754,7 @@
         "fewer": "Menos gente",
         "more": "Más gente",
         "parts": "{count} personas, {amount} cada una",
+        "partsPaid": "Han pagado {paid} de {count}",
         "short": "Faltan {amount} para el total",
         "pickItems": "Toca lo que paga esta persona.",
         "closeFree": "Cerrar cuenta, nada que pagar",

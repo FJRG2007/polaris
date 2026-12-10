@@ -53,7 +53,7 @@ export type BedrockStreamRefusal = (typeof BEDROCK_STREAM_REFUSALS)[number];
 
 /** The specific cause behind a failure's kind, when the words for the kind
  *  alone would send the reader the wrong way. */
-export const FAILURE_DETAILS = ["bedrock-stream-permission", "bedrock-no-streaming", "bedrock-model-access"] as const;
+export const FAILURE_DETAILS = ["bedrock-stream-permission", "bedrock-no-streaming", "bedrock-model-access", "bedrock-model-id"] as const;
 export type FailureDetail = (typeof FAILURE_DETAILS)[number];
 
 export interface ProviderFailure {
@@ -369,6 +369,25 @@ export function bedrockModelAccessRefused(error: unknown): boolean {
     return MODEL_ACCESS.test(text) && (/bedrock/i.test(text) || hasAmazonHeader(found));
 }
 
+/** Bedrock's ValidationException for a model id the Region or account does not
+ *  answer to ("The provided model identifier is invalid."). */
+const MODEL_ID_INVALID = /provided model identifier is invalid/i;
+
+/**
+ * Whether Amazon Bedrock refused the model id itself: the model is not offered
+ * under that id in the key's Region for this account (for instance a profile
+ * id of another geography, or a model only a profile serves). Neither the key
+ * nor the account's access is at fault. Pure.
+ */
+export function bedrockModelIdInvalid(error: unknown): boolean {
+    const found = callError(error);
+    if (!found || found.statusCode !== 400) return false;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    if (!MODEL_ID_INVALID.test(text)) return false;
+    return amazonErrorType(found, reasons) === "validationexception";
+}
+
 function hasAmazonHeader(found: CallErrorShape): boolean {
     const headers = found.responseHeaders;
     return (
@@ -410,6 +429,7 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
         const status = (callError(error)?.statusCode as number | undefined) ?? null;
         return { kind: "model", status, detail: "bedrock-model-access" };
     }
+    if (bedrockModelIdInvalid(error)) return { kind: "model", status: 400, detail: "bedrock-model-id" };
     const found = callError(error);
     if (!found) {
         const read = reasonsOf(error);
