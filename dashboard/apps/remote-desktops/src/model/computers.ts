@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import type { ReachState, SessionReason } from "./reach";
+import { ALL_GROUPS, groupFilterSchema } from "./groups";
 
 export const PROTOCOLS = ["rdp", "vnc", "ssh"] as const;
 export type Protocol = (typeof PROTOCOLS)[number];
@@ -158,6 +159,8 @@ export interface ComputerCard {
      */
     readonly reach: ReachState | null;
     readonly reachCheckedAt: string | null;
+    /** The group it is filed under, or null for none. */
+    readonly groupId: string | null;
 }
 
 /** What an administrator edits, besides the card. Never the password. */
@@ -250,6 +253,7 @@ export const computerQuerySchema = z.object({
     used: z.enum(USE_FILTERS).default("all"),
     signIn: z.enum(SIGN_IN_FILTERS).default("all"),
     access: z.enum(ACCESS_FILTERS).default("all"),
+    group: groupFilterSchema.default(ALL_GROUPS),
     sort: z.enum(COMPUTER_SORTS).default("name"),
     direction: z.enum(["asc", "desc"]).default("asc"),
     cursor: z.string().max(1024).nullable().default(null)
@@ -257,7 +261,7 @@ export const computerQuerySchema = z.object({
 export type ComputerQuery = z.infer<typeof computerQuerySchema>;
 export type ComputerFilters = Omit<ComputerQuery, "sort" | "direction" | "cursor">;
 
-export const DEFAULT_FILTERS: ComputerFilters = { search: "", protocol: ALL_PROTOCOLS, used: "all", signIn: "all", access: "all" };
+export const DEFAULT_FILTERS: ComputerFilters = { search: "", protocol: ALL_PROTOCOLS, used: "all", signIn: "all", access: "all", group: ALL_GROUPS };
 
 /** Whether anything narrows the list, so an empty answer means "no match" rather than "none yet". */
 export function filtersActive(filters: ComputerFilters): boolean {
@@ -266,7 +270,8 @@ export function filtersActive(filters: ComputerFilters): boolean {
         filters.protocol !== ALL_PROTOCOLS ||
         filters.used !== "all" ||
         filters.signIn !== "all" ||
-        filters.access !== "all"
+        filters.access !== "all" ||
+        filters.group !== ALL_GROUPS
     );
 }
 

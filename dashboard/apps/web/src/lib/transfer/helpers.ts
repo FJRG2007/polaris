@@ -8,7 +8,7 @@ import * as core from "@polaris/core";
 import { userHasPermission } from "@polaris/auth";
 import { resolveOrgAccess, type OrgActor } from "@/lib/orgs/org-service";
 import type { Tx } from "./adapter";
-import type { TransferDestination } from "./kinds";
+import type { TransferDestination, TransferImpact } from "./kinds";
 
 /** The organization a destination names, or null for a person's own account. */
 export function destinationOrgId(destination: TransferDestination): string | null {
@@ -57,4 +57,14 @@ export async function dropOrgShares(db: Tx, subjectType: string, subjectId: stri
         where: { subjectType, subjectId, principalType: { in: ORG_ONLY_PRINCIPALS } }
     });
     return done.count;
+}
+
+/** Line by line, the sum of several impacts. */
+export function sumImpacts(parts: readonly TransferImpact[]): TransferImpact {
+    const add = (pick: (impact: TransferImpact) => TransferImpact["moves"]) => {
+        const totals = new Map<string, number>();
+        for (const part of parts) for (const line of pick(part)) totals.set(line.key, (totals.get(line.key) ?? 0) + line.count);
+        return [...totals].map(([key, count]) => ({ key, count }));
+    };
+    return { moves: add((impact) => impact.moves), drops: add((impact) => impact.drops) };
 }

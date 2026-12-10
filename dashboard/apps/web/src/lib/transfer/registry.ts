@@ -3,6 +3,7 @@
 import type { TransferKind } from "./kinds";
 import type { TransferAdapter } from "./adapter";
 import { projectAdapter } from "./adapters/project";
+import { groupAdapter } from "./adapters/group";
 import { computerAdapter } from "./adapters/computer";
 import { taskSpaceAdapter } from "./adapters/task-space";
 import { installedAppAdapter } from "./adapters/installed-app";
@@ -10,6 +11,7 @@ import { cloudAccountAdapter } from "./adapters/cloud-account";
 
 const ADAPTERS: Record<TransferKind, TransferAdapter> = {
     computer: computerAdapter,
+    group: groupAdapter,
     project: projectAdapter,
     app: installedAppAdapter,
     space: taskSpaceAdapter,

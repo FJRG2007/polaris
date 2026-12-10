@@ -42,7 +42,9 @@
         "tokens": "Tokens de acceso",
         "servers": "Servidores donde corre",
         "accounts": "Cuenta en la nube",
-        "cloudServers": "Servidores nube"
+        "cloudServers": "Servidores nube",
+        "computers": "Equipos",
+        "subgroups": "Grupos dentro"
     },
     "offers": {
         "title": "Transferencias recibidas",
@@ -66,6 +68,7 @@
         "expired": "Esta oferta ha terminado.",
         "notYours": "Esta oferta no es para ti.",
         "busy": "Cambió mientras decidías. Ábrelo de nuevo.",
-        "unsupported": "No puede ir a ese propietario. Muévelo a una de tus organizaciones."
+        "unsupported": "No puede ir a ese propietario. Muévelo a una de tus organizaciones.",
+        "tooMany": "Demasiados a la vez. Mueve algunos antes."
     }
 }

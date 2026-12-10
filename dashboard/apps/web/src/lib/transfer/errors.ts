@@ -14,7 +14,8 @@ export type TransferErrorCode =
     | "expired"
     | "notYours"
     | "busy"
-    | "unsupported";
+    | "unsupported"
+    | "tooMany";
 
 export class TransferError extends Error {
     constructor(

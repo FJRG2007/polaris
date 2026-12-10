@@ -87,7 +87,7 @@ describe("remote computers", () => {
         expect(db.remoteComputerRoute.deleteMany).toHaveBeenCalledWith({ where: { computerId: ID, userId: { in: [ME] } } });
         expect(db.remoteComputerPower.deleteMany).toHaveBeenCalled();
         expect(db.remoteDesktopSession.updateMany).toHaveBeenCalledWith({ where: { computerId: ID }, data: { orgId: ORG } });
-        expect(db.remoteComputer.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: ORG, pathId: null } });
+        expect(db.remoteComputer.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: ORG, pathId: null, groupId: null } });
         expect(impact.moves).toContainEqual({ key: "sessions", count: 7 });
         expect(impact.drops).toContainEqual({ key: "paths", count: 1 });
     });
@@ -96,7 +96,7 @@ describe("remote computers", () => {
         db.remoteComputer.findUnique.mockResolvedValue({ path: null, power: null });
         await computerAdapter.move(db as never, owned, toUser(ME), "Renamed");
         expect(db.accessGrant.deleteMany).toHaveBeenCalledWith({ where: { subjectType: "remote-desktops.computer", subjectId: ID, principalType: { in: ["team", "role"] } } });
-        expect(db.remoteComputer.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: null, createdById: ME, name: "Renamed" } });
+        expect(db.remoteComputer.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: null, createdById: ME, name: "Renamed", groupId: null } });
     });
 });
 

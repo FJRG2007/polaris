@@ -68,6 +68,9 @@ function findMany(rows: Row[], args: { where: Row; orderBy: Row[]; take: number 
 
 const id = (n: number) => `0190b9f6-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
+const GROUP_A = "0190b9f6-1111-7000-8000-00000000000a";
+const GROUP_B = "0190b9f6-1111-7000-8000-00000000000b";
+
 /** Ties on every column a list sorts by, and half the computers never used. */
 const ROWS: Row[] = Array.from({ length: 23 }, (_, index) => ({
     id: id(index + 1),
@@ -80,7 +83,9 @@ const ROWS: Row[] = Array.from({ length: 23 }, (_, index) => ({
     savedLogins: index === 3 ? [{ userId: "me" }] : index === 7 ? [{ userId: "other" }] : [],
     lastUsedAt: index % 2 === 0 ? null : new Date(Date.UTC(2026, 0, 1 + (index % 4))),
     // Every one personal, as every computer added before shelves existed.
-    orgId: null
+    orgId: null,
+    // Filed in one of two groups, or in none.
+    groupId: index % 3 === 0 ? GROUP_A : index % 5 === 0 ? GROUP_B : null
 }));
 
 const MANAGER = { manager: true, userId: "me", orgId: null as string | null, sharedIds: [] as string[] };
@@ -193,6 +198,22 @@ describe("filtering the computer list", () => {
         // A share never carries a computer onto another shelf.
         expect(listed({ manager: false, userId: "u2", orgId: null, sharedIds: [id(1), id(100)] })).toEqual([id(1)]);
         expect(listed({ manager: false, userId: "u2", orgId: ORG, sharedIds: [id(1), id(100)] })).toEqual([id(100)]);
+    });
+
+    it("narrows to the computers in no group, or in a group and the ones inside it", () => {
+        expect(ids({ group: "none" })).toEqual(expected((row) => row.groupId === null));
+        expect(ids({ group: GROUP_A }, { ...MANAGER, groupIds: [GROUP_A] })).toEqual(expected((row) => row.groupId === GROUP_A));
+        expect(ids({ group: GROUP_A }, { ...MANAGER, groupIds: [GROUP_A, GROUP_B] })).toEqual(expected((row) => row.groupId !== null));
+        // A group that is not on this shelf resolves to no ids and matches nothing.
+        expect(ids({ group: GROUP_A }, { ...MANAGER, groupIds: [] })).toEqual([]);
+        // Every computer is the default: no group clause at all.
+        expect(ids({})).toEqual(expected(() => true));
+    });
+
+    it("counts a chosen group as narrowing the list, and refuses a group that is not an id", () => {
+        expect(filtersActive({ ...DEFAULT_FILTERS, group: "none" })).toBe(true);
+        expect(filtersActive({ ...DEFAULT_FILTERS, group: GROUP_A })).toBe(true);
+        expect(computerQuerySchema.safeParse({ group: "reception" }).success).toBe(false);
     });
 
     it("tells a narrowed list from an untouched one", () => {

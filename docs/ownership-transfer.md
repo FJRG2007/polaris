@@ -29,6 +29,7 @@ Source: <https://docs.github.com/en/repositories/creating-and-managing-repositor
 | The target cannot already have the same name | A name or address already there refuses the move (`nameTaken`, `addressTaken`); a name clash can be settled with a new name in the dialog. |
 | Collaborators and settings are kept, some access is dropped | What only made sense under the old owner is dropped and listed before confirming: shares to the old organization's teams and roles, other people's saved sign-ins, tokens minted by the old owner. Shares to individual people stay. |
 | The previous owner stays a collaborator | A person who hands over their own tasks space stays on it as admin. |
+| Moving several at once | `lib/transfer/bulk.ts`: a selection of one kind from one owner goes to the caller's own shelf or an organization in one `$transaction`, all or none (at most `MAX_BULK_TRANSFER`, 100). Each item is checked like a single move, and two items of the selection that clash with each other fail the whole move. A selection is never offered to another person: an offer stands for one thing. The dialog takes `ids`. |
 
 Audit: `transfer.completed` / `transfer.offered` / `transfer.accepted` /
 `transfer.declined`, written to both organizations' histories and the actor's.
@@ -43,7 +44,8 @@ Status: done, or not transferable with the reason.
 
 | Resource | Owner fields | Moves with it | Left behind (reported) | Entry point |
 | --- | --- | --- | --- | --- |
-| Remote computer | `RemoteComputer.orgId`, `createdById` | Connection history (`RemoteDesktopSession.orgId`), saved sign-ins of people who can still reach it | Other people's sign-ins, personal routes and network path of the old owner, power link, shares to old teams/roles | Remote desktops, row menu > Transfer |
+| Remote computer | `RemoteComputer.orgId`, `createdById` | Connection history (`RemoteDesktopSession.orgId`), saved sign-ins of people who can still reach it | Other people's sign-ins, personal routes and network path of the old owner, power link, shares to old teams/roles | Remote desktops, row menu > Transfer; a selection through the bulk bar (bulk: done). A computer moved on its own leaves its group behind |
+| Group of remote computers | `RemoteComputerGroup.orgId`, `createdById` | The group, the group inside it, every computer in them (each as a computer moves on its own, summed in the confirmation) and its filing | As for each computer. A group over `MAX_GROUP_TRANSFER` (200) computers is refused (`tooMany`); an inner group cannot move alone (`unsupported`); a name or an address already at the destination refuses it | Remote desktops, Groups rail > group menu > Transfer |
 | Deploy project | `Project.ownerId`, `orgId` | Environments, services, databases, domains, deployments, error-tracking projects (`TelemetryProject.ownerId/orgId`) | Access tokens (when the owning person changes), team/organization members, shares; servers it runs on keep their owner | Project settings > Danger |
 | Tasks space | `TaskSpace.ownerId`, `orgId` | Lists, tasks, docs, goals, views, named members | Teams, shares to roles | Space header |
 | Installed app (game servers included) | `InstalledApp.ownerId`, `orgId` | The install, its container, variables, volumes | - | Installed app header. Shelf to shelf only: bound to its owner's Deploy environment and server, so it cannot go to a different person |
@@ -53,8 +55,8 @@ Status: done, or not transferable with the reason.
 
 | Resource | Reason |
 | --- | --- |
-| Groups of remote computers | There is no such model in this version: computers are a flat list per shelf. Bulk transfer of several computers has no multi-select to attach to. |
 | Enrolled servers (`Host`, `HostGroup`, `DeployTarget`) | Owner-only (`ownerId`, no organization shelf), and every Deploy target, runner pool and backup destination bound to one names that person. Needs a shelf on `Host` first. |
+| Bulk for kinds other than remote computers | The service and the dialog are kind-agnostic (`ids`); only Remote desktops has a multi-select to attach it to. |
 | Remote network paths (`RemoteNetworkPath`) | Scoped personal / organization / instance with a sealed secret; computers that use one are detached on transfer instead. |
 | Chat spaces and channels, vault ciphers and collections | End-to-end keys and rosters belong to the old owner; a move would strand the data. |
 | Mail accounts, mail servers | A mailbox is reached by being the person it was given to. |

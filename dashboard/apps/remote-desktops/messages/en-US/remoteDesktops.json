@@ -304,7 +304,11 @@
         "tailnetLimited": "This edition of Polaris cannot run a Tailscale connector. Use an SSH jump host on that network.",
         "tailnetUpdate": "Install the latest update from Settings to join a Tailscale network.",
         "loginServerInvalid": "Type the control server's https address.",
-        "authKeyInvalid": "Paste the whole auth key, with no spaces."
+        "authKeyInvalid": "Paste the whole auth key, with no spaces.",
+        "nameTooLong": "Use 60 characters or fewer.",
+        "groupNameTaken": "There is already a group with that name here.",
+        "groupDepth": "A group can sit inside another, but not deeper.",
+        "groupLimit": "This workspace has reached its limit of groups."
     },
     "reach": {
         "reachable": "This Polaris reaches it.",
@@ -417,5 +421,43 @@
         "computerWay": "The computer's own way",
         "save": "Use it",
         "manage": "Manage networks"
+    },
+    "groups": {
+        "title": "Groups",
+        "all": "All computers",
+        "none": "No group",
+        "empty": "Make a group to sort the computers.",
+        "new": "New group",
+        "newTitle": "New group",
+        "newInside": "New group inside",
+        "newInsideTitle": "New group inside {name}",
+        "name": "Name",
+        "namePlaceholder": "Reception",
+        "rename": "Rename",
+        "renameTitle": "Rename {name}",
+        "delete": "Delete",
+        "deleteTitle": "Delete the group {name}?",
+        "deleteBody": "{count, plural, =0 {The group is empty.} one {Its # computer stays, with no group.} other {Its # computers stay, with no group.}} Groups inside it are deleted too.",
+        "deleteConfirm": "Delete group",
+        "more": "More for the group {name}",
+        "expand": "Show the groups inside {name}",
+        "collapse": "Hide the groups inside {name}",
+        "moveToGroup": "Move to group",
+        "moveTitle": "Move {name}",
+        "moveTo": "Group",
+        "move": "Move",
+        "moveNone": "There are no groups yet. Make one from the list first.",
+        "moved": "{count, plural, one {# computer moved.} other {# computers moved.}}"
+    },
+    "bulk": {
+        "label": "Actions for the selected computers",
+        "selected": "{count, plural, one {# selected} other {# selected}}",
+        "name": "{count, plural, one {# computer} other {# computers}}",
+        "pick": "Select {name}",
+        "all": "Select all",
+        "clear": "Clear selection",
+        "tooMany": "Up to {max} at a time.",
+        "removeTitle": "{count, plural, one {Remove # computer?} other {Remove # computers?}}",
+        "removeBody": "Their sharing is removed too. The connection log stays."
     }
 }
