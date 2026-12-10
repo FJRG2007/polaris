@@ -18,7 +18,7 @@
  * "Automatic" sits above every provider: Polar picks the model per message.
  */
 
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import Link from "next/link";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -164,6 +164,35 @@ export function isOfficialProvider(provider: string, model: string): boolean {
 const OFFICIAL_SLACK = 0.1;
 
 /**
+ * Every entry that matches `term`, best first. Each word may match a different
+ * field, so "kitani unce" finds Kitani's "...-uncensored" model: a model counts
+ * when every word matches one of its fields, scored by its worst word, and the
+ * whole phrase matching one field ("claude opus") scores as it always did.
+ */
+function findModels(index: Fuse<ModelEntry>, term: string): FuseResult<ModelEntry>[] {
+    const words = term.split(/\s+/).filter(Boolean);
+    const phrase = index.search(term);
+    if (words.length < 2) return phrase;
+    const best = new Map<number, FuseResult<ModelEntry>>(phrase.map((result) => [result.refIndex, result]));
+    const perWord = words.map((word) => new Map(index.search(word).map((result) => [result.refIndex, result])));
+    for (const [ref, first] of perWord[0] ?? []) {
+        let worst = first.score ?? 1;
+        for (const hits of perWord.slice(1)) {
+            const hit = hits.get(ref);
+            if (!hit) {
+                worst = Number.POSITIVE_INFINITY;
+                break;
+            }
+            worst = Math.max(worst, hit.score ?? 1);
+        }
+        if (!Number.isFinite(worst)) continue;
+        const held = best.get(ref);
+        if (!held || (held.score ?? 1) > worst) best.set(ref, { ...first, score: worst });
+    }
+    return [...best.values()].sort((a, b) => (a.score ?? 1) - (b.score ?? 1));
+}
+
+/**
  * The providers with only the models that match `query`, best match first
  * within each provider. Everything, in the providers' own order, when the
  * query is blank. While searching, the providers are ranked: the one that
@@ -179,7 +208,7 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
-    const found = index.search(term);
+    const found = findModels(index, term);
     const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
     const order = new Map(providers.map((entry, position) => [entry.provider, position]));
     return providers

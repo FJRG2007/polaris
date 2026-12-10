@@ -34,6 +34,7 @@ import {
     DropdownMenuTrigger,
     DropdownMenuSeparator,
     MenuExtrasProvider,
+    listenForRowMenus,
     MenuShortcut,
     useToast,
     type MenuExtra
@@ -261,6 +262,9 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
         const opened = menu;
         if (opened?.found.field) await menuPaste.paste(opened.found.field, { plain, restore: () => restore(opened) });
     };
+
+    // A right-click on a row opens its three-dot menu (`@polaris/ui` row-context-menu).
+    useEffect(() => listenForRowMenus(document), []);
 
     return (
         <MenuExtrasProvider value={extras}>

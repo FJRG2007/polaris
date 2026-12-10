@@ -14,13 +14,19 @@ import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ElementRef } from "react";
 import { clearOfWindowControls } from "../shell/window-controls";
 import { useOverflowMarquee } from "../lib/overflow-marquee";
+import { MENU_TRIGGER_ATTR } from "../lib/row-context-menu";
 
 /** How far a menu keeps from the edge of the screen, in px - the page's own
  *  gutter on a phone. */
 export const MENU_GUTTER = 16;
 
 export const DropdownMenu = RadixMenu.Root;
-export const DropdownMenuTrigger = RadixMenu.Trigger;
+/** The menu's button, marked so a right-click on its row opens it too (`lib/row-context-menu`). */
+export const DropdownMenuTrigger = forwardRef<
+    ElementRef<typeof RadixMenu.Trigger>,
+    ComponentPropsWithoutRef<typeof RadixMenu.Trigger>
+>((props, ref) => <RadixMenu.Trigger ref={ref} {...{ [MENU_TRIGGER_ATTR]: "" }} {...props} />);
+DropdownMenuTrigger.displayName = "DropdownMenuTrigger";
 export const DropdownMenuGroup = RadixMenu.Group;
 export const DropdownMenuSeparatorRoot = RadixMenu.Separator;
 

@@ -19,7 +19,8 @@ import type { UIMessage } from "ai";
  *  (`credit.ts`). `rate`: this key's own limit. `busy`: the provider or the
  *  model is saturated for everybody, so another model answers where this one
  *  cannot. `down`: the provider failed. `model`: it does not serve this model
- *  to this key. */
+ *  to this key. `content`: it refused what the conversation says (its
+ *  content policy), not the key or the account. */
 export const FAILURE_KINDS = [
     "key",
     "credit",
@@ -28,6 +29,7 @@ export const FAILURE_KINDS = [
     "busy",
     "down",
     "model",
+    "content",
     "other"
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -201,8 +203,9 @@ const NO_KEY_SENT = /authentication required/i;
  *  to Pro users". The key is fine; the plan is not. */
 const PLAN_ONLY = /only available to pro\b/i;
 /** Refused for what the request said, not for who sent it: OpenRouter's
- *  moderation flag and guardrail block are 403s that are not about the key. */
-const CONTENT = /flagged|moderation|guardrail|request blocked/i;
+ *  moderation flag and guardrail block, or a provider's "cannot be served
+ *  under the content policy", are 401/403s that are not about the key. */
+const CONTENT = /flagged|moderation|guardrail|request blocked|content[ _-]?(policy|filter|management)|safety (policy|system)|usage polic/i;
 
 /** Most characters of a body read for its reasons. */
 const BODY_MOST = 16_384;
@@ -275,7 +278,7 @@ function kindOfReasons(reasons: readonly string[]): FailureKind | null {
 /** The kind a status says, for a body that names no reason. */
 function kindOfStatus(status: number, text: string): FailureKind {
     if (status === 402) return "credit";
-    if (status === 401 || status === 403) return CONTENT.test(text) ? "other" : "key";
+    if (status === 401 || status === 403) return CONTENT.test(text) ? "content" : "key";
     if (status === 404) return "model";
     // Groq's 498 is its flex tier at capacity; Anthropic's and Together's 529
     // and the 503 every provider documents are an overloaded service.
@@ -454,6 +457,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     }
     // A generic server-error type on a 4xx (Ollama's 404 `api_error`) says
     // less than the status does.
+    // A refusal for the conversation's content is not the key's fault, whatever reason code it wears.
+    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "content", status };
     if (named && !(named === "down" && status < 500)) return { kind: named, status };
     if (status === 429 && BUSY.test(text)) return { kind: "busy", status };
     if (status < 500 && status !== 404 && MODEL.test(text)) return { kind: "model", status };
@@ -672,13 +677,34 @@ export function messageFailure(message: UIMessage | undefined): StoredFailure | 
     return null;
 }
 
+/** Whether a stored failure is a provider refusing what the conversation said,
+ *  including one stored before `content` existed, read from the provider's own words. */
+export function refusedForContent(failure: StoredFailure | null): boolean {
+    if (!failure || failure.code !== "provider") return false;
+    return failure.kind === "content" || CONTENT.test(failure.said ?? "");
+}
+
 /**
  * The conversation as a model may read it: failures are for the person, not the
  * model, and an answer that held nothing but one is left out entirely - a
- * provider refuses an empty assistant message.
+ * provider refuses an empty assistant message. A message the provider refused
+ * for its content is left out too, with its answer, so the conversation goes on
+ * without it instead of every later message being refused for it - except the
+ * newest one, which is what is being asked now.
  */
 export function withoutFailures<T extends UIMessage>(messages: readonly T[]): T[] {
-    return messages.flatMap((message) => {
+    let lastUser = -1;
+    messages.forEach((message, index) => {
+        if (message.role === "user") lastUser = index;
+    });
+    const dropped = new Set<number>();
+    messages.forEach((message, index) => {
+        if (message.role !== "assistant" || !refusedForContent(messageFailure(message))) return;
+        dropped.add(index);
+        for (let at = index - 1; at >= 0 && messages[at]!.role === "user" && at !== lastUser; at--) dropped.add(at);
+    });
+    return messages.flatMap((message, index) => {
+        if (dropped.has(index)) return [];
         if (!message.parts.some(isFailurePart)) return [message];
         const parts = message.parts.filter((part) => !isFailurePart(part));
         const empty = parts.every((part) => part.type === "step-start");

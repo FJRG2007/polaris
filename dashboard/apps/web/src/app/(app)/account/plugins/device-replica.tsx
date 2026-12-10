@@ -71,13 +71,21 @@ export interface ReplicaLayout {
     readonly buttonsGroup: PluginSettingGroup | null;
     readonly knobs: readonly ReplicaKnob[];
     readonly buttons: readonly ActionSetting[];
+    /** What holding each button runs, beside it in order; null for a button that cannot be held. */
+    readonly holds: readonly (ActionSetting | null)[];
+}
+
+/** A `buttons` group's action that runs when its button is held (`hold1`), not a button of its own. */
+function isHold(setting: ActionSetting): boolean {
+    return /^hold\d*$/i.test(setting.key);
 }
 
 /**
  * The device as the manifest declares it: each `dials` group's choices are
  * the knobs' turns and its actions their presses, paired in order (knob 1
  * turns with the first choice and is pressed with the first action), and a
- * `buttons` group's actions are the buttons. Null when it declares neither,
+ * `buttons` group's actions are the buttons, and its `hold<n>` actions what
+ * holding each one runs, paired in order. Null when it declares neither,
  * so the page keeps its rows.
  */
 export function replicaLayout(manifest: Pick<PluginManifest, "settings" | "groups">): ReplicaLayout | null {
@@ -88,8 +96,10 @@ export function replicaLayout(manifest: Pick<PluginManifest, "settings" | "group
     const turns = inGroup(dials).filter((setting): setting is ChoiceSetting => setting.kind === "choice");
     const presses = inGroup(dials).filter((setting): setting is ActionSetting => setting.kind === "action");
     const knobs = Array.from({ length: Math.max(turns.length, presses.length) }, (_, index) => ({ turn: turns[index] ?? null, press: presses[index] ?? null }));
-    const buttons = inGroup(buttonsGroup).filter((setting): setting is ActionSetting => setting.kind === "action");
-    return { dials, buttonsGroup, knobs, buttons };
+    const actions = inGroup(buttonsGroup).filter((setting): setting is ActionSetting => setting.kind === "action");
+    const buttons = actions.filter((setting) => !isHold(setting));
+    const held = actions.filter(isHold);
+    return { dials, buttonsGroup, knobs, buttons, holds: buttons.map((_, index) => held[index] ?? null) };
 }
 
 /** What is being dragged: an action from the list, or what a control holds. */
@@ -140,7 +150,8 @@ export function pagedLayout(layout: ReplicaLayout, manifest: Pick<PluginManifest
     return {
         ...layout,
         knobs: layout.knobs.map((knob) => ({ turn: swap(knob.turn), press: swap(knob.press) })),
-        buttons: layout.buttons.map((button) => swap(button) ?? button)
+        buttons: layout.buttons.map((button) => swap(button) ?? button),
+        holds: layout.holds.map((hold) => swap(hold))
     };
 }
 
@@ -178,6 +189,7 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
             if (knob.press) all.set(knob.press.key, knob.press);
         }
         for (const button of layout.buttons) all.set(button.key, button);
+        for (const hold of layout.holds) if (hold) all.set(hold.key, hold);
         return all;
     }, [layout]);
     // A search result that names one control (`#setting-<key>`) opens with it selected, so its pickers are the ones shown.
@@ -347,11 +359,16 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                         ) : null}
                         {layout.buttons.length > 0 && layout.buttonsGroup ? (
                             <div id={pluginGroupAnchor(layout.buttonsGroup.key)} role="region" aria-label={pluginText(layout.buttonsGroup.label, locale)} className="grid w-full min-w-0 scroll-mt-24 grid-cols-4 gap-2 sm:gap-4">
-                                {layout.buttons.map((button) => (
-                                    <div key={button.key} className="flex min-w-0 justify-center">
-                                        {slotButton(button, "key", labelOf(button))}
-                                    </div>
-                                ))}
+                                {layout.buttons.map((button, index) => {
+                                    const hold = layout.holds[index] ?? null;
+                                    return (
+                                        <div key={button.key} className="relative flex min-w-0 justify-center">
+                                            {slotButton(button, "key", labelOf(button))}
+                                            {/* What holding it runs is found by search too; it is edited from the button. */}
+                                            {hold ? <span id={pluginSettingAnchor(hold.key)} className="sr-only scroll-mt-24">{labelOf(hold)}</span> : null}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         ) : null}
                     </div>
