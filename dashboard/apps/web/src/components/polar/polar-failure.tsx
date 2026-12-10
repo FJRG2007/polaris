@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
-import type { PolarFailure, StoredFailure, RouteRefusal, RunningRefusal } from "@/lib/polar/provider-failure";
+import { refusedForContent, type PolarFailure, type StoredFailure, type RouteRefusal, type RunningRefusal } from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
@@ -74,7 +74,9 @@ export function PolarFailureNotice({
     onTryWith?: (model: ModelEntry) => void;
 }) {
     const t = useTranslations("polar");
-    const failure: PolarFailure | null = stored?.code === "provider" ? stored : null;
+    // A refusal for the conversation's content reads as one, also when it was stored as a key problem before `content` existed.
+    const failure: PolarFailure | null =
+        stored?.code === "provider" ? (refusedForContent(stored) ? { ...stored, kind: "content" } : stored) : null;
     const alternative = failure && onTryWith ? standIn(failure, failedModel, providers) : null;
     // Only a key problem is somebody's to fix: a limit or an outage passes.
     const fixable = (kind: string | undefined): kind is "key" | "credit" | "paid" =>
@@ -123,9 +125,7 @@ export function PolarFailureNotice({
                       : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
-    // The same conversation is refused again for the same content.
     const retry =
-        failure?.kind === "content" ||
         stored?.code === "usage_limit" ||
         stored?.code === "route" ||
         (stored?.code === "file_unreadable" && stored.reason !== "missing")

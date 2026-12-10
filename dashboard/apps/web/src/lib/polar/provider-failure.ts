@@ -677,13 +677,34 @@ export function messageFailure(message: UIMessage | undefined): StoredFailure | 
     return null;
 }
 
+/** Whether a stored failure is a provider refusing what the conversation said,
+ *  including one stored before `content` existed, read from the provider's own words. */
+export function refusedForContent(failure: StoredFailure | null): boolean {
+    if (!failure || failure.code !== "provider") return false;
+    return failure.kind === "content" || CONTENT.test(failure.said ?? "");
+}
+
 /**
  * The conversation as a model may read it: failures are for the person, not the
  * model, and an answer that held nothing but one is left out entirely - a
- * provider refuses an empty assistant message.
+ * provider refuses an empty assistant message. A message the provider refused
+ * for its content is left out too, with its answer, so the conversation goes on
+ * without it instead of every later message being refused for it - except the
+ * newest one, which is what is being asked now.
  */
 export function withoutFailures<T extends UIMessage>(messages: readonly T[]): T[] {
-    return messages.flatMap((message) => {
+    let lastUser = -1;
+    messages.forEach((message, index) => {
+        if (message.role === "user") lastUser = index;
+    });
+    const dropped = new Set<number>();
+    messages.forEach((message, index) => {
+        if (message.role !== "assistant" || !refusedForContent(messageFailure(message))) return;
+        dropped.add(index);
+        for (let at = index - 1; at >= 0 && messages[at]!.role === "user" && at !== lastUser; at--) dropped.add(at);
+    });
+    return messages.flatMap((message, index) => {
+        if (dropped.has(index)) return [];
         if (!message.parts.some(isFailurePart)) return [message];
         const parts = message.parts.filter((part) => !isFailurePart(part));
         const empty = parts.every((part) => part.type === "step-start");

@@ -185,8 +185,8 @@
             "busy": "{provider} dice que este modelo está saturado para todos ahora. No es tu clave. Vuelve a probar en un rato o elige otro modelo.",
             "down": "{provider} tiene problemas para responder ahora mismo. Vuelve a probar en unos minutos.",
             "model": "{provider} no ofrece este modelo con esta clave, o ya no lo sirve. Elige otro.",
-            "content": "{provider} rechazó esta conversación por su contenido. Tu clave está bien. Empieza una conversación nueva o elige otro modelo.",
-            "contentSaid": "{provider} rechazó esta conversación por su contenido: \"{said}\" Tu clave está bien. Empieza una conversación nueva o elige otro modelo.",
+            "content": "{provider} rechazó este mensaje por su contenido. Tu clave está bien. Queda fuera de la conversación a partir de ahora, así que puedes seguir hablando o elegir otro modelo.",
+            "contentSaid": "{provider} rechazó este mensaje por su contenido: \"{said}\" Tu clave está bien. Queda fuera de la conversación a partir de ahora, así que puedes seguir hablando o elegir otro modelo.",
             "other": "{provider} no pudo responder. Reintenta o elige otro modelo.",
             "details": {
                 "bedrock-stream-permission": "{provider} rechazó el streaming: el usuario o rol IAM de esta clave necesita bedrock:InvokeModelWithResponseStream junto a bedrock:InvokeModel.",
@@ -217,7 +217,7 @@
                 "busy": "saturado para todos",
                 "down": "no responde",
                 "model": "no ofrece este modelo",
-                "content": "rechazó el contenido de la conversación",
+                "content": "rechazó el contenido del mensaje",
                 "other": "no pudo responder"
             }
         },

@@ -214,6 +214,31 @@ describe("a failure kept in the conversation", () => {
         ]);
     });
 
+    it("leaves out a message refused for its content, so the next one is answered, but never the one asked now", () => {
+        const refusal = (kind: string, said?: string) =>
+            ({
+                type: "data-polar-failure",
+                data: { code: "provider", kind, provider: "Kitani", slug: "kitani", status: 403, payer: "own", ...(said ? { said } : {}) }
+            }) as UIMessage["parts"][number];
+        const text = (value: string) => ({ type: "text", text: value }) as UIMessage["parts"][number];
+        const messages: UIMessage[] = [
+            { id: "u1", role: "user", parts: [text("hello")] },
+            { id: "a1", role: "assistant", parts: [text("Hi")] },
+            { id: "u2", role: "user", parts: [text("refused question")] },
+            { id: "a2", role: "assistant", parts: [refusal("content")] },
+            // Stored before `content` existed: read from the provider's own words.
+            { id: "u3", role: "user", parts: [text("how are you")] },
+            { id: "a3", role: "assistant", parts: [refusal("key", "This request cannot be served under the free-tier content policy.")] },
+            { id: "u4", role: "user", parts: [text("still there?")] }
+        ];
+        expect(withoutFailures(messages).map((message) => message.id)).toEqual(["u1", "a1", "u4"]);
+        // The newest message is the one being asked: kept even when its own answer was refused.
+        expect(withoutFailures(messages.slice(0, 4)).map((message) => message.id)).toEqual(["u1", "a1", "u2"]);
+        // A key that is really refused leaves the conversation as it was.
+        const keyed: UIMessage[] = [messages[0]!, { id: "a", role: "assistant", parts: [refusal("key", "Invalid API key.")] }, messages[6]!];
+        expect(withoutFailures(keyed).map((message) => message.id)).toEqual(["u1", "u4"]);
+    });
+
     it("survives a later turn re-sending the answer without it", () => {
         expect(keepStoredFailures([words], [words, limit])).toEqual([words, limit]);
         expect(keepStoredFailures([words, limit], [words, limit])).toEqual([words, limit]);
