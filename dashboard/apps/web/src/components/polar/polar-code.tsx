@@ -2611,7 +2611,7 @@ function CodeThread({
                                 role="status"
                                 className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm"
                             >
-                                <span className="min-w-0 flex-1 break-words">
+                                <span className="min-w-0 flex-1 basis-48 break-words">
                                     {t(thread.stopped === "loop" ? "code.stopped.loop" : "code.stopped.steps")}
                                 </span>
                                 <Button type="button" size="sm" disabled={busy} onClick={() => sendText(CONTINUE_PROMPT)}>
@@ -2778,7 +2778,7 @@ function HunkReview({
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate font-mono" title={path}>
+                <span className="min-w-0 flex-1 basis-40 truncate font-mono" title={path}>
                     {path}
                 </span>
                 <span className="shrink-0" role="status">
@@ -2797,7 +2797,7 @@ function HunkReview({
                     {t("code.permission.rejectAll")}
                 </Button>
             </div>
-            <ol className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto">
+            <ol className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
                 {hunks.map((hunk) => {
                     const kept = !rejected.has(hunk.index);
                     return (
@@ -2806,7 +2806,7 @@ function HunkReview({
                             className={cn("min-w-0 rounded-md border border-border", !kept && "opacity-60")}
                         >
                             <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1 text-xs">
-                                <span className="min-w-0 flex-1 truncate font-medium">
+                                <span className="min-w-0 flex-1 basis-24 truncate font-medium">
                                     {t("code.permission.hunk", { n: hunk.index + 1 })}
                                 </span>
                                 <Button
@@ -2830,20 +2830,20 @@ function HunkReview({
                                     {t("code.permission.reject")}
                                 </Button>
                             </div>
-                            <pre className="min-w-0 overflow-x-auto px-2 py-1 font-mono text-xs leading-5">
+                            <div className="min-w-0 overflow-x-auto whitespace-pre px-2 py-1 font-mono text-xs leading-5">
                                 {hunk.before.map((line, index) => (
                                     <div key={`b${index}`} className="text-muted-foreground"> {line}</div>
                                 ))}
                                 {hunk.removed.map((line, index) => (
-                                    <div key={`r${index}`} className="bg-destructive/10 text-destructive">-{line}</div>
+                                    <div key={`r${index}`} className="bg-danger-soft text-danger-ink">-{line}</div>
                                 ))}
                                 {hunk.added.map((line, index) => (
-                                    <div key={`a${index}`} className="bg-success/10 text-success">+{line}</div>
+                                    <div key={`a${index}`} className="bg-success-soft text-success-ink">+{line}</div>
                                 ))}
                                 {hunk.after.map((line, index) => (
                                     <div key={`t${index}`} className="text-muted-foreground"> {line}</div>
                                 ))}
-                            </pre>
+                            </div>
                         </li>
                     );
                 })}
