@@ -1,8 +1,14 @@
 {
+    "analytics": [
+        "analytics"
+    ],
     "apps": [
         "deploy-project",
         "deploy",
         "deploy-logs"
+    ],
+    "arcade": [
+        "arcade"
     ],
     "automations": [
         "automations"
@@ -41,6 +47,9 @@
         "drive",
         "drive-links"
     ],
+    "finance": [
+        "finance"
+    ],
     "game-servers": [
         "games",
         "game-players",
@@ -50,6 +59,9 @@
     ],
     "home": [
         "places"
+    ],
+    "hospitality": [
+        "hospitality"
     ],
     "mail": [
         "mail",
@@ -69,6 +81,9 @@
         "polar",
         "polar-side-panel"
     ],
+    "remote-desktops": [
+        "remote-desktops"
+    ],
     "router": [
         "router"
     ],
@@ -82,12 +97,21 @@
         "tasks",
         "task-panel"
     ],
+    "telemetry": [
+        "telemetry"
+    ],
     "tools": [
         "tools"
+    ],
+    "translate": [
+        "translate"
     ],
     "vault": [
         "vault",
         "vault-sends"
+    ],
+    "vpn": [
+        "vpn"
     ],
     "watch": [
         "watch"
