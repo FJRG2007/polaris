@@ -354,3 +354,8 @@ row by hand when its status changes.
 | BUG-0364 | The activity history listed Fortnite twice and a Java folder as a game | Presence, desktop game detection | Fixed, watching | clients/desktop/src/main/known-games.ts | 2026-12-08 |
 | BUG-0365 | A Bedrock answer arrived all at once, and Polar never said why | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/cloud-models.ts | 2026-12-10 |
 | BUG-0366 | Bedrock's picker offers ids the account cannot call | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/models.ts | 2026-12-10 |
+| BUG-0367 | The Stream 100 lost Slack and moved one channel under SteelSeries Sonar | Hercules Stream 100 | Fixed, watching | crates/polaris-stream100/src/audio.rs, crates/polaris-stream100/src/native/windows.rs | 2026-12-10 |
+| BUG-0368 | An even split charged each guest a different amount | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/till-screen.tsx, dashboard/apps/hospitality/src/model/pricing.ts | 2026-12-10 |
+| BUG-0369 | "Answered by" showed over an empty answer before the first word | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx, dashboard/apps/web/src/lib/polar/unanswered.ts | 2026-12-10 |
+| BUG-0370 | Every job that installs a browser failed when GitHub moved to Ubuntu 26.04 | CI | Fixed, watching | .github/workflows/dashboard-ci.yml and five more | 2026-12-10 |
+| BUG-0371 | The dependency audit blocked every PR on two MongoDB driver advisories | CI, dependencies | Fixed | dashboard/apps/web/package.json, dashboard/package.json | 2026-12-10 |
