@@ -48,6 +48,8 @@ const RETRY_MS = 3_000;
 const OWNERSHIP_EVERY_MS = 15_000;
 const CALL_TIMEOUT_MS = 10_000;
 const WATCH_MS = 1_000;
+/** How often a held button is looked at for its hold action: the native side does nothing while none is down. */
+const HOLD_TICK_MS = 100;
 /** The app's game detection looks every 15 s; asking more often finds nothing new. */
 const GAMES_EVERY_MS = 15_000;
 const MAX_GAMES = 64;
@@ -75,9 +77,12 @@ function actionNamesOf(value) {
     return JSON.stringify(names);
 }
 
-/** Whether a button holds one of the app's own actions, whose name only the app knows. */
+/**
+ * Whether a button or a knob press holds one of the app's own actions, whose
+ * name only the app knows - on any page (`button1@2`), not only the first.
+ */
 function holdsOwnAction(values) {
-    return BUTTONS.some((key) => typeof values[key] === "string" && /^(custom|launcher):/.test(values[key]));
+    return Object.entries(values).some(([key, value]) => /^(button|press)[1-4](@\d+)?$/.test(key) && typeof value === "string" && /^(custom|launcher):/.test(value));
 }
 
 /** The program keys in a `polaris.state` answer's `games`, or null when it sends none. */
@@ -312,6 +317,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let warnedKeep = false;
     let locale = "en-US";
     let watcher = null;
+    let holdTimer = null;
     /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
@@ -329,6 +335,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let touchedAt = now();
     let idle = false;
     let figures = stats;
+    /** Whether the computer is locked, as the app last said; the look decides what the screen shows then. */
+    let locked = false;
 
     /** Show the idle page, or go back to the chosen one. */
     function showIdle(next) {
@@ -389,6 +397,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (!controller) {
             controller = new native.Controller(settingsJson());
             controller.setLocale(locale);
+            if (typeof controller.setLocked === "function") controller.setLocked(locked);
             if (levelsFile && typeof controller.remember === "function") controller.remember(levelsFile);
         }
         return controller;
@@ -502,6 +511,18 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         }
     }
 
+    /** A held button's hold action, run once it is due while the button stays down. */
+    function tickHolds() {
+        if (!running || typeof controller?.tick !== "function") return;
+        let actions = [];
+        try {
+            actions = controller.tick(now());
+        } catch {
+            return;
+        }
+        for (const id of actions) void act(id);
+    }
+
     function feed(report) {
         let actions = [];
         try {
@@ -601,6 +622,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         stream.close();
         if (watcher !== null) stopEvery(watcher);
         watcher = null;
+        if (holdTimer !== null) stopEvery(holdTimer);
+        holdTimer = null;
         if (levelsTimer !== null) stopEvery(levelsTimer);
         levelsTimer = null;
         if (frameTimer !== null) stopEvery(frameTimer);
@@ -618,6 +641,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             values = message.settings ?? {};
             if (running) return;
             running = true;
+            locked = message.locked === true;
             locale = typeof message.locale === "string" && message.locale ? message.locale : systemLocale();
             ensureController();
             reader = new native.Reader();
@@ -629,6 +653,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                 keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
+            holdTimer = every(tickHolds, HOLD_TICK_MS);
+            holdTimer?.unref?.();
             void watch();
             keepLevels();
             syncLevels();
@@ -717,6 +743,9 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         } else if (message.type === "reply") {
             pending.get(message.id)?.(message);
             pending.delete(message.id);
+        } else if (message.type === "locked") {
+            locked = message.on === true;
+            if (typeof controller?.setLocked === "function") controller.setLocked(locked);
         } else if (message.type === "stop") stop();
     });
 }

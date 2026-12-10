@@ -322,6 +322,14 @@ impl Controller {
         }
     }
 
+    /// Whether the computer is locked: the look's lock page shows while it is.
+    #[napi(catch_unwind)]
+    pub fn set_locked(&mut self, locked: bool) {
+        if self.engine.set_locked(locked) {
+            self.repaint();
+        }
+    }
+
     /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
     /// (`actions` in the app's `polaris.state` answer), for the action zone.
     /// Anything not of that shape names nothing.
@@ -413,6 +421,33 @@ impl Controller {
         let commands = self
             .engine
             .feed(&report, now, &sessions, Output { volume, muted });
+        screen::post(
+            self.engine
+                .screen(&sessions, Output { volume, muted }, &commands),
+        );
+        Ok(apply_commands(self.mixer()?, commands))
+    }
+
+    /// Time passing with no report: runs a held button's hold once it is due
+    /// (the controller sends nothing while a button stays down). Nothing to do,
+    /// and nothing read, while no button with a hold action is down.
+    #[napi]
+    pub fn tick(&mut self, now_ms: f64) -> napi::Result<Vec<String>> {
+        if !self.engine.holds_pending() {
+            return Ok(Vec::new());
+        }
+        let now = if now_ms.is_finite() && now_ms > 0.0 {
+            now_ms as u64
+        } else {
+            0
+        };
+        let mixer = self.mixer()?;
+        let sessions: Vec<Session> = mixer.sessions().map_err(audio_error)?;
+        let (volume, muted) = mixer.output_volume().map_err(audio_error)?;
+        let commands = self.engine.tick(now, &sessions, Output { volume, muted });
+        if commands.is_empty() {
+            return Ok(Vec::new());
+        }
         screen::post(
             self.engine
                 .screen(&sessions, Output { volume, muted }, &commands),

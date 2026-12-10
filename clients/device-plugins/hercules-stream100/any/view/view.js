@@ -221,7 +221,13 @@ if (typeof document !== "undefined") {
     const byId = (id) => document.getElementById(id);
     // The frame is as tall as what it draws: measured from the content, never from
     // the document, whose height is at least the frame's and so could never shrink.
-    const resize = () => parentWindow.postMessage({ type: "resize", height: Math.ceil(byId("root").getBoundingClientRect().height) }, "*");
+    let sentHeight = 0;
+    const resize = () => {
+        const height = Math.ceil(byId("root").getBoundingClientRect().height);
+        if (height === sentHeight) return;
+        sentHeight = height;
+        parentWindow.postMessage({ type: "resize", height }, "*");
+    };
 
     function drawScreen(values) {
         const screen = byId("screen");
@@ -260,7 +266,10 @@ if (typeof document !== "undefined") {
     }
 
     async function lookDriver() {
-        state.driver = readDriver(await call("driver.look"));
+        const driver = readDriver(await call("driver.look"));
+        // Asked after every settings message: only an answer that differs is drawn again.
+        if (JSON.stringify(driver) === JSON.stringify(state.driver)) return;
+        state.driver = driver;
         draw();
     }
 
@@ -281,7 +290,13 @@ if (typeof document !== "undefined") {
 
     /** The running programs, asked again while the view is on screen; the app keeps the list for a few seconds. */
     async function lookPrograms() {
-        state.running = Programs.readPrograms(await call("programs.look"));
+        const running = Programs.readPrograms(await call("programs.look"));
+        // Asked every 2.5 s: the panel is rebuilt only when the list changed, so a
+        // chip being dragged or picked is not replaced under the pointer (BUG-0375).
+        if (state.running !== undefined && JSON.stringify(running) === JSON.stringify(state.running)) return;
+        state.running = running;
+        // Mid-drag the new list waits for the drop; the drop draws it.
+        if (dragged !== null) return;
         drawPrograms();
         resize();
     }
@@ -382,7 +397,10 @@ if (typeof document !== "undefined") {
                 event.dataTransfer.setData("text/plain", item.name);
             });
             button.addEventListener("dragend", () => {
+                const wasDragging = dragged !== null;
                 dragged = null;
+                // Dropped nowhere: draw what arrived while it was held.
+                if (wasDragging) drawPrograms();
             });
         }
         button.setAttribute("aria-label", button.title);

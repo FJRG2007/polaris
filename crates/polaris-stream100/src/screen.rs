@@ -164,6 +164,9 @@ pub struct Screen {
     pub playing: Option<NowPlaying>,
     /// The idle page, shown instead of `mode`'s while it is set.
     pub idle: Option<Idle>,
+    /// Whether the computer is locked: the theme's lock page, when it has
+    /// one, shows instead of everything else.
+    pub locked: bool,
     /// How it looks: colors, label size and pictures.
     pub theme: std::sync::Arc<Theme>,
     /// Which page the buttons and presses are on, marked on the knobs page
@@ -189,13 +192,18 @@ impl Screen {
         self.mode == DisplayMode::Off
     }
 
+    /// Whether the lock page shows: locked, with a look that draws one.
+    fn shows_lock(&self) -> bool {
+        self.locked && !self.is_off() && self.theme.lock.is_some()
+    }
+
     /// The page with everything the palette carries taken out: two pages
     /// with the same drawing differ only in their palettes ([`render`]).
     fn drawing(&self) -> Screen {
         let mut drawing = self.clone();
         drawing.levels = [None; 4];
         drawing.peaks = [None; 4];
-        if self.idle.is_none() && !self.shows_call_or_playing() {
+        if self.idle.is_none() && !self.shows_lock() && !self.shows_call_or_playing() {
             for (index, knob) in drawing.knobs.iter_mut().enumerate() {
                 knob.volume = None;
                 // A muted knob draws another picture only when it has one.
@@ -1116,7 +1124,11 @@ fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
     use crate::theme::MeterStyle;
     // Only the knobs page draws these slots: another page's palette stays
     // as it is, so a meter read on the call page sends nothing.
-    if screen.is_off() || screen.idle.is_some() || screen.shows_call_or_playing() {
+    if screen.is_off()
+        || screen.shows_lock()
+        || screen.idle.is_some()
+        || screen.shows_call_or_playing()
+    {
         return;
     }
     let theme = &screen.theme;
@@ -1215,6 +1227,10 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
         return None;
     }
     let mut canvas = Canvas::new(&screen.theme);
+    if let (true, Some(lock)) = (screen.shows_lock(), &screen.theme.lock) {
+        canvas.picture(lock, 0, 0);
+        return Some(canvas.finish());
+    }
     if let Some(idle) = &screen.idle {
         idle_page(&mut canvas, idle);
         return Some(canvas.finish());
@@ -1905,12 +1921,16 @@ impl Painter {
 
 /// Whether `screen` shows the knobs page, the one page with animated slots.
 fn knobs_page(screen: &Screen) -> bool {
-    !screen.is_off() && screen.idle.is_none() && !screen.shows_call_or_playing()
+    !screen.is_off()
+        && !screen.shows_lock()
+        && screen.idle.is_none()
+        && !screen.shows_call_or_playing()
 }
 
 /// Which page a screen shows: the same one with new figures keeps the pass going.
-fn kind(screen: &Screen) -> (bool, DisplayMode, bool, bool) {
+fn kind(screen: &Screen) -> (bool, bool, DisplayMode, bool, bool) {
     (
+        screen.shows_lock(),
         screen.idle.is_some(),
         screen.mode,
         screen.call.is_some(),
@@ -1994,6 +2014,7 @@ mod tests {
             call: None,
             playing: None,
             idle: None,
+            locked: false,
             theme,
             page: PageMark::default(),
             levels: [None; 4],
@@ -2126,5 +2147,98 @@ mod tests {
             ScreenFont::Roboto,
             "a look saved before the setting"
         );
+    }
+
+    /// The panel's RGB at `(x, y)` of a rendered page.
+    fn pixel_at(frame: &IndexedFrame, x: usize, y: usize) -> [i32; 3] {
+        rgb(frame.palette[usize::from(frame.pixels[y * WIDTH + x])])
+    }
+
+    fn near(a: [i32; 3], b: [i32; 3]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 24)
+    }
+
+    #[test]
+    fn a_locked_computer_shows_the_polaris_mark_by_default_and_nothing_of_the_page() {
+        let theme = Arc::new(Theme::new(&Look::default()));
+        let mut screen = page(theme, [Some(40); 4]);
+        let unlocked = render(&screen).expect("a page");
+        screen.locked = true;
+        let locked = render(&screen).expect("the lock page");
+        assert_ne!(locked.pixels, unlocked.pixels);
+        // The mark's white star at the center, its purple just inside its corner,
+        // the background around it.
+        assert!(
+            near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]),
+            "{:?}",
+            pixel_at(&locked, WIDTH / 2, HEIGHT / 2)
+        );
+        assert!(
+            near(
+                pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60),
+                [0x76, 0x32, 0xec]
+            ),
+            "{:?}",
+            pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60)
+        );
+        let background = screen.theme.colors[crate::theme::BACKGROUND];
+        assert!(near(
+            pixel_at(&locked, 4, 4),
+            [
+                i32::from(background.0),
+                i32::from(background.1),
+                i32::from(background.2)
+            ]
+        ));
+        // No knob name, meter or figure is drawn while locked.
+        screen.knobs[0].label = "Secret".into();
+        assert_eq!(
+            render(&screen).expect("the lock page").pixels,
+            locked.pixels
+        );
+    }
+
+    #[test]
+    fn the_lock_page_can_be_the_persons_picture_or_switched_off() {
+        let (_, url) = &pictures()[1];
+        let theme = Arc::new(Theme::new(&Look {
+            lock_screen: crate::theme::LockScreen::Image,
+            lock_image: url.clone(),
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [Some(40); 4]);
+        screen.locked = true;
+        let locked = render(&screen).expect("the lock page");
+        assert!(
+            !near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]),
+            "the picture, not the mark"
+        );
+
+        let off = Arc::new(Theme::new(&Look {
+            lock_screen: crate::theme::LockScreen::Off,
+            ..Look::default()
+        }));
+        let mut screen = page(off, [Some(40); 4]);
+        let unlocked = render(&screen).expect("a page");
+        screen.locked = true;
+        assert_eq!(render(&screen).expect("the page").pixels, unlocked.pixels);
+    }
+
+    #[test]
+    fn a_picture_chosen_but_missing_falls_back_to_the_mark() {
+        let theme = Arc::new(Theme::new(&Look {
+            lock_screen: crate::theme::LockScreen::Image,
+            ..Look::default()
+        }));
+        let mut screen = page(theme, [None; 4]);
+        screen.locked = true;
+        assert!(near(
+            pixel_at(
+                &render(&screen).expect("the lock page"),
+                WIDTH / 2,
+                HEIGHT / 2
+            ),
+            [255, 255, 255]
+        ));
     }
 }

@@ -38,6 +38,73 @@ impl Fit {
     }
 }
 
+/// What the screen shows while the computer is locked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LockScreen {
+    /// The Polaris mark on the background color.
+    #[default]
+    Polaris,
+    /// The person's own picture (`lock_image`); the mark while there is none.
+    Image,
+    /// Nothing different: the chosen page stays, as before this existed.
+    Off,
+}
+
+impl LockScreen {
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "polaris" => Some(LockScreen::Polaris),
+            "image" => Some(LockScreen::Image),
+            "off" => Some(LockScreen::Off),
+            _ => None,
+        }
+    }
+}
+
+/// The Polaris mark (`clients/desktop/assets/icon.png`), drawn on the lock page.
+const POLARIS_MARK: &[u8] = include_bytes!("../assets/polaris-mark.png");
+/// The mark's purple (`#7632EC`, `dashboard/apps/web/public/icon.svg`).
+const MARK_PURPLE: (u8, u8, u8) = (0x76, 0x32, 0xec);
+/// Blends kept in the palette for the mark's edges, per pair of its colors.
+const MARK_SHADES: usize = 4;
+/// The mark's side on the lock page.
+const MARK_SIDE: u32 = 168;
+
+/// The lock page: the person's picture fitted to the screen, or the Polaris
+/// mark centered on `background`. `None` for [`LockScreen::Off`].
+fn lock_picture(look: &Look, background: (u8, u8, u8)) -> Option<Picture> {
+    if look.lock_screen == LockScreen::Off {
+        return None;
+    }
+    if look.lock_screen == LockScreen::Image {
+        if let Some(picture) = decode_picture(&look.lock_image) {
+            let fitted = fit_picture(&picture, display::WIDTH, display::HEIGHT, Fit::Cover);
+            return Some(flatten(fitted, background));
+        }
+    }
+    let mark = image::load_from_memory(POLARIS_MARK).ok()?.to_rgba8();
+    let mark = image::imageops::resize(
+        &mark,
+        MARK_SIDE,
+        MARK_SIDE,
+        image::imageops::FilterType::Lanczos3,
+    );
+    let (red, green, blue) = background;
+    let mut page = image::RgbaImage::from_pixel(
+        display::WIDTH as u32,
+        display::HEIGHT as u32,
+        image::Rgba([red, green, blue, 255]),
+    );
+    let left = (display::WIDTH as u32 - MARK_SIDE) / 2;
+    let top = (display::HEIGHT as u32 - MARK_SIDE) / 2;
+    image::imageops::overlay(&mut page, &mark, i64::from(left), i64::from(top));
+    Some(flatten(
+        fit_picture(&page, display::WIDTH, display::HEIGHT, Fit::Cover),
+        background,
+    ))
+}
+
 /// How large the knobs' names are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -229,6 +296,10 @@ pub struct Look {
     pub knob_off_images: [String; 4],
     pub bar_fill: BarFill,
     pub font: ScreenFont,
+    /// What the screen shows while the computer is locked.
+    pub lock_screen: LockScreen,
+    /// The picture for [`LockScreen::Image`], as `background_image`.
+    pub lock_image: String,
 }
 
 impl Default for Look {
@@ -248,6 +319,8 @@ impl Default for Look {
             knob_off_images: Default::default(),
             bar_fill: BarFill::Solid,
             font: ScreenFont::Roboto,
+            lock_screen: LockScreen::Polaris,
+            lock_image: String::new(),
         }
     }
 }
@@ -265,6 +338,7 @@ impl Look {
             }
         }
         for picture in std::iter::once(&mut self.background_image)
+            .chain(std::iter::once(&mut self.lock_image))
             .chain(self.knob_images.iter_mut())
             .chain(self.knob_off_images.iter_mut())
         {
@@ -417,6 +491,8 @@ pub struct Theme {
     pub font: ScreenFont,
     /// The background picture, fitted to the whole screen, when there is one.
     pub background: Option<Picture>,
+    /// The whole lock page ([`LockScreen`]); `None` when the lock changes nothing.
+    pub lock: Option<Picture>,
     pub knob_images: [Option<Picture>; 4],
     pub knob_off_images: [Option<Picture>; 4],
     /// A gradient bar's colors, bottom to top; empty for a solid bar.
@@ -558,7 +634,21 @@ impl Theme {
                 slots.push(mix(colors[BACKGROUND], colors[role], amount));
             }
         }
+        let lock = lock_picture(&look, colors[BACKGROUND]);
+        // The person's own lock picture takes picture slots like a background;
+        // the Polaris mark needs only its two colors and the blends between
+        // them and the background, so a look without pictures keeps its bars.
+        let lock_photo =
+            look.lock_screen == LockScreen::Image && decode_picture(&look.lock_image).is_some();
+        if lock.is_some() && !lock_photo {
+            for shade in 0..=MARK_SHADES {
+                let amount = (shade * 255 / MARK_SHADES) as u8;
+                slots.push(mix(colors[BACKGROUND], MARK_PURPLE, amount));
+                slots.push(mix(MARK_PURPLE, (255, 255, 255), amount));
+            }
+        }
         let pictures = background.is_some()
+            || lock_photo
             || knob_images.iter().any(Option::is_some)
             || knob_off_images.iter().any(Option::is_some);
         let meter_levels = if look.meter_style == MeterStyle::Off {
@@ -576,6 +666,7 @@ impl Theme {
         let mut samples = Vec::new();
         for picture in background
             .iter()
+            .chain(lock.iter().filter(|_| lock_photo))
             .chain(knob_images.iter().flatten())
             .chain(knob_off_images.iter().flatten())
         {
@@ -596,6 +687,7 @@ impl Theme {
             label_size: look.label_size,
             font: look.font,
             background,
+            lock,
             knob_images,
             knob_off_images,
             gradient,

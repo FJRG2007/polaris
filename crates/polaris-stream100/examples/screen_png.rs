@@ -37,6 +37,7 @@ fn main() {
         call: None,
         playing: None,
         idle: None,
+        locked: false,
         theme: Default::default(),
         page: Default::default(),
         levels: [None; 4],

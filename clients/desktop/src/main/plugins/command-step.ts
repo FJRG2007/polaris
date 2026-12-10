@@ -49,7 +49,8 @@ export function runCommand(step: CommandStep, wait = COMMAND_WAIT_MS): Promise<b
         };
         let child: ReturnType<typeof spawn>;
         try {
-            child = spawn(file, args, options);
+            // Hidden unless the step asked for its window (`commandSpawn`).
+            child = spawn(file, args, { ...options, windowsHide: options.windowsHide ?? true });
         } catch {
             return done(false);
         }
