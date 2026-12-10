@@ -15,6 +15,8 @@
  *   in a dialog of this app that lists exactly what it will do; the answer is
  *   kept against a fingerprint of its steps, so any change asks again.
  * - A program runs from its file with an argument list, never through a shell.
+ *   Only a `command` step goes through one, because the person typed a command
+ *   line for it; the confirmation shows that line word for word.
  * - A step that runs in Polaris is sent to it on the person's own session, and
  *   Polaris checks it again on every press: what they may do there decides,
  *   not what this file says.
@@ -98,6 +100,12 @@ export function describeStep(step: DeviceActionStep, launcherLabel: (entry: stri
             return step.args.length ? `Run ${step.file} with ${step.args.map((arg) => JSON.stringify(arg)).join(" ")}` : `Run ${step.file}`;
         case "hotkey":
             return `Press ${hotkeyText(step)}`;
+        case "command":
+            return `Run this ${step.shell === "powershell" ? "PowerShell" : "shell"} command${step.window ? " in a window" : ""}: ${step.line}`;
+        case "discord":
+            return step.op === "leave" ? "Leave the Discord voice channel" : `Discord: ${step.to === "toggle" ? "switch" : `turn ${step.to}`} ${step.op}`;
+        case "text":
+            return `Type ${JSON.stringify(step.text.length > 200 ? `${step.text.slice(0, 200)}...` : step.text)}`;
         case "polaris":
             return `Polaris call: ${step.action.slice("call.".length)}`;
         case "launcher":
@@ -143,6 +151,9 @@ export interface StepRunner {
     website(url: string): Promise<boolean>;
     run(file: string, args: readonly string[]): Promise<boolean>;
     hotkey(step: Extract<DeviceActionStep, { kind: "hotkey"; }>): Promise<boolean>;
+    command(step: Extract<DeviceActionStep, { kind: "command"; }>): Promise<boolean>;
+    text(text: string): Promise<boolean>;
+    discord(step: Extract<DeviceActionStep, { kind: "discord"; }>): Promise<boolean>;
     polaris(action: Extract<DeviceActionStep, { kind: "polaris"; }>["action"]): Promise<boolean>;
     launcher(entry: string): Promise<boolean>;
     /** A step that runs in Polaris: true when it went through, else the sentence to show. Absent: such steps fail. */
@@ -182,6 +193,12 @@ async function runStep(step: DeviceActionStep, runner: StepRunner, sleep: (ms: n
             return runner.run(step.file, step.args);
         case "hotkey":
             return runner.hotkey(step);
+        case "command":
+            return runner.command(step);
+        case "text":
+            return runner.text(step.text);
+        case "discord":
+            return runner.discord(step);
         case "polaris":
             return runner.polaris(step.action);
         case "launcher":

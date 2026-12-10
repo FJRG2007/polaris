@@ -22,6 +22,10 @@ import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, Dia
 import {
     CUSTOM_ACTION_PREFIX,
     DEVICE_ACTION_KEYS,
+    DEVICE_ACTION_SHELLS,
+    DISCORD_STEP_OPS,
+    DISCORD_STEP_SWITCHES,
+    MAX_DEVICE_ACTION_COMMAND,
     deviceActionSchema,
     LAUNCHER_ACTION_PREFIX,
     PLUGIN_ACTIONS,
@@ -40,9 +44,11 @@ const KINDS: readonly Kind[] = ["open", "website", "run", "hotkey", "launcher", 
 function useKinds(): readonly Kind[] {
     const current = useView();
     const choices = usePolarisStepChoices(false);
-    if (!current?.polarisSteps) return KINDS;
+    // A command or typed text only where the app runs them: an older one would refuse to save the action.
+    const local = KINDS.slice(0, -1).concat(current?.localSteps ?? []);
+    if (!current?.polarisSteps) return [...local, "delay"];
     const automations = choices.status !== "ready" || choices.data.canRunAutomations;
-    return [...KINDS.slice(0, -1), ...(automations ? (["automation"] as const) : []), "action", "delay"];
+    return [...local, ...(automations ? (["automation"] as const) : []), "action", "delay"];
 }
 
 function say(t: Words, key: string, values?: Record<string, string | number>): string {
@@ -134,6 +140,12 @@ export function blankStep(kind: Kind): Step {
             return { kind, file: "", args: [] };
         case "hotkey":
             return { kind, key: "m", ctrl: true, alt: false, shift: false, meta: false };
+        case "command":
+            return { kind, line: "", shell: "system", window: false };
+        case "text":
+            return { kind, text: "" };
+        case "discord":
+            return { kind, op: "mute", to: "toggle" };
         case "launcher":
             return { kind, entry: "system:lock" };
         case "polaris":
@@ -221,6 +233,30 @@ function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: Plu
                     {hotkeys ? <p className={cn("w-full", settingType.hint)}>{say(t, "hotkeysUnsupported")}</p> : null}
                 </div>
             );
+        case "command":
+            return (
+                <div className="flex min-w-0 flex-col gap-2">
+                    <Input className="min-w-0 font-mono" value={step.line} maxLength={MAX_DEVICE_ACTION_COMMAND} placeholder={say(t, "field.command")} aria-label={say(t, "field.command")} onChange={(event) => onChange({ ...step, line: event.target.value })} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                        <Select value={step.shell} onValueChange={(shell) => onChange({ ...step, shell: shell as Extract<Step, { kind: "command" }>["shell"] })} aria-label={say(t, "field.shell")} className="w-56" options={DEVICE_ACTION_SHELLS.map((shell) => ({ value: shell, label: say(t, `shell.${shell}`) }))} />
+                        <label className={cn("flex items-center gap-2", settingType.body)}>
+                            <Switch checked={step.window} onChange={(window) => onChange({ ...step, window })} aria-label={say(t, "field.window")} />
+                            {say(t, "field.window")}
+                        </label>
+                    </div>
+                </div>
+            );
+        case "discord":
+            return (
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <Select value={step.op} onValueChange={(op) => onChange({ ...step, op: op as Extract<Step, { kind: "discord" }>["op"] })} aria-label={say(t, "field.discordOp")} className="w-56" options={DISCORD_STEP_OPS.map((op) => ({ value: op, label: say(t, `discord.${op}`) }))} />
+                    {step.op === "leave" ? null : (
+                        <Select value={step.to} onValueChange={(to) => onChange({ ...step, to: to as Extract<Step, { kind: "discord" }>["to"] })} aria-label={say(t, "field.discordTo")} className="w-56" options={DISCORD_STEP_SWITCHES.map((to) => ({ value: to, label: say(t, `discord.to.${to}`) }))} />
+                    )}
+                </div>
+            );
+        case "text":
+            return <CodeEditor value={step.text} language={null} label={say(t, "field.text")} placeholder={say(t, "field.text")} onChange={(text) => onChange({ ...step, text })} />;
         case "launcher":
             return <Select value={step.entry} onValueChange={(entry) => onChange({ ...step, entry })} aria-label={say(t, "kind.launcher")} className="w-full" options={launcher.map((item) => ({ value: item.entry, label: item.label }))} />;
         case "polaris":
