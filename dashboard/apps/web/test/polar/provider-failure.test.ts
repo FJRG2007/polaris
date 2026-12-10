@@ -54,9 +54,9 @@ describe("classifyProviderFailure", () => {
 
     it("reads a content-policy refusal as the conversation's, not the key's", () => {
         const said = { error: { message: "This request cannot be served under the free-tier content policy." } };
-        expect(classifyProviderFailure(callError(403, JSON.stringify(said))).kind).toBe("other");
+        expect(classifyProviderFailure(callError(403, JSON.stringify(said))).kind).toBe("content");
         const coded = { error: { code: "permission_denied", message: "Blocked by our content filter." } };
-        expect(classifyProviderFailure(callError(403, JSON.stringify(coded))).kind).toBe("other");
+        expect(classifyProviderFailure(callError(403, JSON.stringify(coded))).kind).toBe("content");
         // A plain refused key still reads as one.
         expect(classifyProviderFailure(callError(403, JSON.stringify({ error: { code: "permission_denied", message: "Key revoked." } }))).kind).toBe("key");
     });

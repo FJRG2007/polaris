@@ -116,12 +116,16 @@ export function PolarFailureNotice({
                     ? t("errors.provider.allTried", { count: failure.tried.length })
                     : failure?.detail
                       ? t(`errors.provider.details.${failure.detail}`, { provider: failedName(failure) })
+                    : failure?.kind === "content" && failure.said
+                      ? t("errors.provider.contentSaid", { provider: failedName(failure), said: failure.said })
                     : failure
                       ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
                       : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
+    // The same conversation is refused again for the same content.
     const retry =
+        failure?.kind === "content" ||
         stored?.code === "usage_limit" ||
         stored?.code === "route" ||
         (stored?.code === "file_unreadable" && stored.reason !== "missing")
@@ -134,7 +138,7 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p>{sentence}</p>
-            {failure?.said ? (
+            {failure?.said && failure.kind !== "content" ? (
                 <p className="min-w-0 break-words">
                     {t("errors.provider.said", { provider: failure.provider, said: failure.said })}
                 </p>

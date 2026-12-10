@@ -19,7 +19,8 @@ import type { UIMessage } from "ai";
  *  (`credit.ts`). `rate`: this key's own limit. `busy`: the provider or the
  *  model is saturated for everybody, so another model answers where this one
  *  cannot. `down`: the provider failed. `model`: it does not serve this model
- *  to this key. */
+ *  to this key. `content`: it refused what the conversation says (its
+ *  content policy), not the key or the account. */
 export const FAILURE_KINDS = [
     "key",
     "credit",
@@ -28,6 +29,7 @@ export const FAILURE_KINDS = [
     "busy",
     "down",
     "model",
+    "content",
     "other"
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -276,7 +278,7 @@ function kindOfReasons(reasons: readonly string[]): FailureKind | null {
 /** The kind a status says, for a body that names no reason. */
 function kindOfStatus(status: number, text: string): FailureKind {
     if (status === 402) return "credit";
-    if (status === 401 || status === 403) return CONTENT.test(text) ? "other" : "key";
+    if (status === 401 || status === 403) return CONTENT.test(text) ? "content" : "key";
     if (status === 404) return "model";
     // Groq's 498 is its flex tier at capacity; Anthropic's and Together's 529
     // and the 503 every provider documents are an overloaded service.
@@ -456,7 +458,7 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     // A generic server-error type on a 4xx (Ollama's 404 `api_error`) says
     // less than the status does.
     // A refusal for the conversation's content is not the key's fault, whatever reason code it wears.
-    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "other", status };
+    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "content", status };
     if (named && !(named === "down" && status < 500)) return { kind: named, status };
     if (status === 429 && BUSY.test(text)) return { kind: "busy", status };
     if (status < 500 && status !== 404 && MODEL.test(text)) return { kind: "model", status };
