@@ -242,8 +242,14 @@ export function signCookieValue(value: string, secret: string, scheme: MacScheme
     return encodeURIComponent(`${value}.${scheme.sign(value, secret)}`);
 }
 
-export function serializeSignedCookie(name: string, value: string, secret: string, options: CookieOptions = {}): string {
-    return serializeEncoded(name, signCookieValue(value, secret), options);
+export function serializeSignedCookie(
+    name: string,
+    value: string,
+    secret: string,
+    options: CookieOptions = {},
+    scheme: MacScheme = COOKIE_MAC_SCHEMES[0] as MacScheme
+): string {
+    return serializeEncoded(name, signCookieValue(value, secret, scheme), options);
 }
 
 /**
