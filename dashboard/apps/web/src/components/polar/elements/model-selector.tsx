@@ -89,7 +89,24 @@ export function firstModel(providers: readonly ModelSelectorProvider[] | null): 
         : null;
 }
 
-type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: string };
+type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: string; providerAliases: readonly string[] };
+
+/** What people call a provider besides its name in the list: searching "aws"
+ *  finds Amazon Bedrock, "gcp" finds Vertex, "microsoft" finds Azure. */
+const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = {
+    "amazon-bedrock": ["aws", "amazon web services", "amazon"],
+    "google-vertex": ["gcp", "google cloud", "vertex"],
+    azure: ["microsoft", "azure openai"],
+    google: ["gemini", "google ai studio"],
+    xai: ["grok"],
+    openai: ["chatgpt"],
+    anthropic: ["claude"]
+};
+
+/** The other names `provider` answers to in a search. */
+export function providerAliases(provider: string): readonly string[] {
+    return PROVIDER_ALIASES[provider] ?? [];
+}
 
 /** How loose a match may be: enough for a typo or a dropped letter, not so
  *  loose that every model answers every query. */
@@ -152,7 +169,8 @@ const OFFICIAL_SLACK = 0.1;
  * query is blank. While searching, the providers are ranked: the one that
  * makes a matching model first (searching "ergo" puts Amazon Bedrock above a
  * reseller of Amazon's model), then the one whose best match is closest. A
- * provider's own name matches too, so "bedrock" lists Bedrock's models.
+ * provider's own name matches too, so "bedrock" lists Bedrock's models, and
+ * so does a name people use for it ("aws").
  */
 export function searchModels(
     providers: ModelSelectorProvider[],
@@ -170,7 +188,7 @@ export function searchModels(
             return {
                 entry: {
                     ...entry,
-                    models: mine.map(({ item: { providerName: _name, ...model } }) => model)
+                    models: mine.map(({ item: { providerName: _name, providerAliases: _aliases, ...model } }) => model)
                 },
                 official: mine.some(
                     (result) =>
@@ -193,10 +211,14 @@ export function searchModels(
 export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry> {
     return new Fuse(
         providers.flatMap((entry) =>
-            entry.models.map((model) => ({ ...model, providerName: entry.name }))
+            entry.models.map((model) => ({
+                ...model,
+                providerName: entry.name,
+                providerAliases: providerAliases(entry.provider)
+            }))
         ),
         {
-            keys: ["name", "model", "providerName", "provider"],
+            keys: ["name", "model", "providerName", "provider", "providerAliases"],
             threshold: FUSE_THRESHOLD,
             ignoreLocation: true,
             includeScore: true
