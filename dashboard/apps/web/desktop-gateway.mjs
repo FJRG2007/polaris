@@ -45,7 +45,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openTunnel, TunnelError } from "@polaris/ssh";
-import { CONNECT_TIMEOUT_MS, MAX_REQUEST_BYTES, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength, handshakeAlert, rdpHandshakeRetrying, wsaCode } from "./rdcleanpath.mjs";
+import { CONNECT_TIMEOUT_MS, MAX_REQUEST_BYTES, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength, handshakeAlert, handshakeStatus, rdpHandshakeRetrying, wsaCode } from "./rdcleanpath.mjs";
 
 // The codec moved to rdcleanpath.mjs; these stay importable from here.
 export { RDCLEANPATH_VERSION, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength } from "./rdcleanpath.mjs";
@@ -794,7 +794,7 @@ export function createDesktopGateway({
             socket.destroy();
             console.error(`polaris desktop: RDP handshake failed - ${error?.code ?? error?.message}`);
             await tellNow({ sid: claims.sid, event: "failed", reason: "tls" });
-            ws.send(encodeError({ tlsAlert: handshakeAlert(error) }), { binary: true });
+            ws.send(encodeError({ tlsAlert: handshakeAlert(error), httpStatus: handshakeStatus(error) }), { binary: true });
             return ws.close(DESKTOP_CLOSE.tls, "handshake failed");
         }
         if (ws.readyState !== ws.OPEN) return secure.destroy();

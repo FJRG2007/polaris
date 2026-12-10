@@ -25,6 +25,11 @@ export function encodeError(error?: { errorCode?: number; httpStatus?: number; w
 export function readTpkt(socket: Socket): Promise<Buffer>;
 export function certChainOf(socket: TLSSocket): Buffer[];
 export function handshakeAlert(error: unknown): number | undefined;
+export function handshakeStatus(error: unknown): number | undefined;
+export function negotiationOf(confirm: Buffer): { protocol: number; failure?: undefined } | { failure: number; protocol?: undefined };
+export class SecurityLayerError extends Error {
+    readonly securityLayer: true;
+}
 export function legacyTlsOptions(): ConnectionOptions;
 export function startTls(socket: Socket, options?: ConnectionOptions): Promise<TLSSocket>;
 export function rdpHandshake(socket: Socket, x224Request: Buffer, options?: ConnectionOptions): Promise<{ x224: Buffer; secure: TLSSocket; certChain: Buffer[] }>;

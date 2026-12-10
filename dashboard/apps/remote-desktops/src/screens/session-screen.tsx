@@ -559,6 +559,10 @@ function endedText(t: ReturnType<typeof useRemoteT>, phase: Extract<Phase, { kin
             return t("failure.unreachable", { name });
         case "tls":
             return t("failure.tls", { name });
+        case "securityLayer":
+            return t("failure.securityLayer", { name });
+        case "stalled":
+            return t("failure.stalled", { name });
         case "expired":
             return t("failure.expired");
         default:

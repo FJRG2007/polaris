@@ -246,6 +246,8 @@
         "refused": "{name} did not accept the user name or password.",
         "refusedStored": "{name} did not accept its saved sign-in. Ask an administrator to update it.",
         "tls": "{name} has remote desktop on, but it rejected the secure connection, even after Polaris retried with older security settings. Install Windows updates on that PC and check its remote desktop security layer is set to Negotiate.",
+        "securityLayer": "{name} only accepts remote desktop's older RDP security layer, which Polaris cannot use. On that PC, set the remote desktop security layer to Negotiate or SSL, then try again.",
+        "stalled": "{name} answered, but stopped responding before the connection was secured. Restart that PC, or check nothing else is using its remote desktop port, then try again.",
         "lost": "The connection to {name} was lost.",
         "expired": "The connection took too long to start. Try again."
     },

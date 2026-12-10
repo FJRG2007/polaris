@@ -33,13 +33,15 @@ import {
 
 const idInput = z.object({ id: z.string().uuid() });
 /** What the browser saw end a session; each is read as the log's reason below. */
-const failedInput = z.object({ id: z.string().uuid(), failure: z.enum(["unreachable", "refused", "tls", "lost", "expired"]).default("lost") });
+const failedInput = z.object({ id: z.string().uuid(), failure: z.enum(["unreachable", "refused", "tls", "securityLayer", "stalled", "lost", "expired"]).default("lost") });
 const routeInput = z.object({ computerId: z.string().uuid(), pathId: z.string().uuid().nullable() });
 
 const SEEN_REASON: Record<z.infer<typeof failedInput>["failure"], SessionReason> = {
     unreachable: "noAnswer",
     refused: "credentials",
     tls: "tls",
+    securityLayer: "tls",
+    stalled: "tls",
     lost: "lost",
     expired: "expired"
 };
