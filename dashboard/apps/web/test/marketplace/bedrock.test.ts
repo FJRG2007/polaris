@@ -42,7 +42,8 @@ describe("chatModelId", () => {
         expect(chatModelId("acme.chat-v1", ["ON_DEMAND"], {})).toBe("acme.chat-v1");
         expect(chatModelId(ERGO_MODEL_ID, ["INFERENCE_PROFILE"], { [ERGO_MODEL_ID]: ["us.amazon.ergo-1.0", "global.amazon.ergo-1.0"] })).toBe("global.amazon.ergo-1.0");
         expect(chatModelId(ERGO_MODEL_ID, null, {})).toBe(ERGO_DEFAULT_PROFILE);
-        expect(chatModelId("other.model", null, {})).toBeNull();
+        expect(chatModelId("other.model", null, {})).toBe("other.model");
+        expect(chatModelId("other.model", ["INFERENCE_PROFILE"], {})).toBeNull();
     });
 });
 
@@ -53,13 +54,13 @@ describe("listBedrock request shape", () => {
         const calls: Array<{ url: string; auth: string | null }> = [];
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             calls.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") });
-            if (String(url).endsWith("/inference-profiles")) return new Response("no", { status: 403 });
+            if (String(url).includes("/inference-profiles")) return new Response("no", { status: 403 });
             return new Response(JSON.stringify(models), { status: 200 });
         }));
         const catalog = await listBedrock(credential);
         expect(calls[0].url).toBe("https://bedrock.us-east-1.amazonaws.com/foundation-models");
         expect(calls[0].auth).toBe("Bearer test-key");
-        expect(calls[1].url).toBe("https://bedrock.us-east-1.amazonaws.com/inference-profiles");
+        expect(calls[1].url).toBe("https://bedrock.us-east-1.amazonaws.com/inference-profiles?maxResults=1000");
         expect(catalog.rows).toHaveLength(2);
         expect(catalog.profiles).toEqual({});
     });
