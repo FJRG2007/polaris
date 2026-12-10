@@ -44,6 +44,7 @@ import {
 } from "@polaris/ui";
 
 const { ShareDialog } = hostUi.accessShareDialog;
+const { TransferDialog } = hostUi.transferDialog;
 
 const SEARCH_DELAY_MS = 250;
 const DEFAULT_SORT: { order: model.ComputerSort; direction: SortDirection } = { order: "name", direction: "asc" };
@@ -98,6 +99,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
 
     const [editing, setEditing] = useState<{ id: string | null } | null>(null);
     const [sharing, setSharing] = useState<model.ComputerCard | null>(null);
+    const [transferring, setTransferring] = useState<model.ComputerCard | null>(null);
     const [importing, setImporting] = useState(false);
 
     const startOver = () => {
@@ -340,6 +342,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                                   onOpen={openFromRow}
                                                   onEdit={() => setEditing({ id: computer.id })}
                                                   onShare={() => setSharing(computer)}
+                                                  onTransfer={() => setTransferring(computer)}
                                                   onRemove={() => void remove(computer)}
                                               />
                                           ))}
@@ -378,6 +381,16 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     name={sharing.name}
                 />
             ) : null}
+            {transferring ? (
+                <TransferDialog
+                    open
+                    onOpenChange={(open: boolean) => !open && setTransferring(null)}
+                    kind="computer"
+                    id={transferring.id}
+                    name={transferring.name}
+                    onDone={startOver}
+                />
+            ) : null}
             {confirmDialog}
         </div>
     );
@@ -389,6 +402,7 @@ function ComputerRow({
     onOpen,
     onEdit,
     onShare,
+    onTransfer,
     onRemove
 }: {
     computer: model.ComputerCard;
@@ -396,6 +410,7 @@ function ComputerRow({
     onOpen: (event: MouseEvent, computer: model.ComputerCard) => void;
     onEdit: () => void;
     onShare: () => void;
+    onTransfer: () => void;
     onRemove: () => void;
 }) {
     const t = useRemoteT();
@@ -472,6 +487,7 @@ function ComputerRow({
                             <>
                                 <DropdownMenuItem onSelect={onEdit}>{t("actions.edit")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onShare}>{t("actions.share")}</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onTransfer}>{t("actions.transfer")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onRemove}>{t("actions.remove")}</DropdownMenuItem>
                             </>
                         ) : null}

@@ -24,6 +24,7 @@ import type { FormView } from "@/lib/tasks/form-service";
 import { useEffect, useMemo, useState } from "react";
 import { AutomationsPanel, FormsPanel } from "./automations-panel";
 import type { AutomationView } from "@/lib/tasks/automation-service";
+import { TransferButton } from "@/components/transfer/transfer-button";
 import { ChevronDown, ChevronUp, Hash, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { AccessDialog } from "./access-dialog";
 import {
@@ -48,6 +49,8 @@ const TABS = ["Overview", "Statuses", "Fields", "Tags", "People", "Automations",
 type Tab = (typeof TABS)[number];
 
 export interface SpaceScreenProps {
+    /** The server's answer to whether this person may hand the space to another owner. */
+    readonly canTransfer?: boolean;
     readonly spaceId: string;
     readonly name: string;
     readonly prefix: string;
@@ -116,6 +119,11 @@ export function SpaceScreen(props: SpaceScreenProps) {
                     {props.prefix}
                 </span>
                 <span className="text-muted-foreground text-xs">{visibilityLine(t, props)}</span>
+                {props.canTransfer ? (
+                    <span className="ms-auto">
+                        <TransferButton kind="space" id={props.spaceId} name={props.name} size="sm" />
+                    </span>
+                ) : null}
             </header>
             {props.description && (
                 <p className="max-w-2xl text-sm text-muted-foreground">{props.description}</p>

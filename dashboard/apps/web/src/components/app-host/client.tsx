@@ -135,6 +135,10 @@ const ChooseFilesDialog = dynamic(
     { ssr: false }
 );
 
+const TransferDialog = dynamic(
+    () => import("@/components/transfer/transfer-dialog").then((module) => module.TransferDialog),
+    { ssr: false }
+);
 const ShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
@@ -300,6 +304,7 @@ const shareInstallAction = (...args: Parameters<AccessActions["shareInstallActio
 
 export const clientHost = {
     accessShareDialog: { ShareDialog },
+    transferDialog: { TransferDialog },
     accountInput: { AccountInput },
     adminGamePorts: { GamePortsCard },
     arcadeInvite: { GameInviteDialog, gameInviteAccess },

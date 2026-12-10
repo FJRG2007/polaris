@@ -11,6 +11,7 @@ import dns from "./dns.json";
 import mcp from "./mcp.json";
 import polar from "./polar.json";
 import modelMarket from "./modelMarket.json";
+import ownership from "./ownership.json";
 import nav from "./nav.json";
 import auth from "./auth.json";
 import chat from "./chat.json";
@@ -146,6 +147,7 @@ export default {
     office,
     polar,
     modelMarket,
+    ownership,
     publicPages,
     reference,
     runners,

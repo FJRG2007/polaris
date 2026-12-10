@@ -23010,3 +23010,31 @@ model ModelMarketPick {
     @@index([userId])
     @@index([orgId])
 }
+
+// A transfer of something owned to another person, waiting for them to accept
+// or decline it. One row per resource, gone the moment it is answered; past
+// `expiresAt` it is ignored on read, so an expiry never depends on a sweep.
+// Ids carry no foreign key, like every other owner reference here: the row is
+// swept with the resource or the people it names, and a dangling one is
+// refused on accept.
+model TransferRequest {
+    id           String   @id @default(uuid(7)) @db.Uuid
+    // A TRANSFER_KINDS value (lib/transfer/kinds.ts): which kind of thing.
+    kind         String
+    resourceId   String   @db.Uuid
+    // The name when it was offered, shown on the recipient's screen.
+    resourceName String
+    fromUserId   String   @db.Uuid
+    // The organization it leaves, or null when it leaves the sender's own account.
+    fromOrgId    String?  @db.Uuid
+    toUserId     String   @db.Uuid
+    // A new name the sender chose to settle a clash, if any.
+    newName      String?
+    createdAt    DateTime @default(now())
+    expiresAt    DateTime
+
+    @@unique([kind, resourceId])
+    @@index([toUserId, expiresAt])
+    @@index([fromUserId])
+    @@index([expiresAt])
+}

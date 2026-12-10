@@ -144,6 +144,13 @@
         "anAccount": "An account",
         "subjectSaid": "{who}: {detail}"
     },
+    "transfers": {
+        "somebody": "Somebody",
+        "offeredTitle": "{from} wants to hand you {name}",
+        "offeredBody": "Accept it to take it over, or turn it down. The offer ends in one day.",
+        "acceptedTitle": "{who} accepted {name}",
+        "declinedTitle": "{who} turned down {name}"
+    },
     "orgs": {
         "somebody": "Somebody",
         "invitedTitle": "{from} invited you to {org}",

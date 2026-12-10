@@ -33,6 +33,7 @@ import { Messages } from "@/components/i18n/messages";
 import { SeedRailNav } from "@/components/rail-nav-seed";
 import { installedNavOf } from "@/lib/apps/installed-nav";
 import { InstalledAppDashboard } from "./installed-app-dashboard";
+import { mayTransfer } from "@/lib/transfer/service";
 import { gamePermissionsFor, installRef } from "@/lib/apps/install-access";
 import { getInstalledApp, getInstalledAppSettings } from "@/lib/apps/install-service";
 
@@ -190,6 +191,7 @@ export async function InstalledAppScreen({
                 held={held}
                 canManage={canManage}
                 canRemove={canRemove}
+                canTransfer={await mayTransfer({ id: user.id, isAdmin: user.isAdmin }, "app", id)}
                 duplicate={duplicate}
             />
             {children}

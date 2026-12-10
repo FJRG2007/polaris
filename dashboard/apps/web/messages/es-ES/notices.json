@@ -144,6 +144,13 @@
         "anAccount": "Una cuenta",
         "subjectSaid": "{who}: {detail}"
     },
+    "transfers": {
+        "somebody": "Alguien",
+        "offeredTitle": "{from} quiere pasarte {name}",
+        "offeredBody": "Acepta para hacerte cargo, o recházalo. La oferta termina en un día.",
+        "acceptedTitle": "{who} aceptó {name}",
+        "declinedTitle": "{who} rechazó {name}"
+    },
     "orgs": {
         "somebody": "Alguien",
         "invitedTitle": "{from} te ha invitado a {org}",
