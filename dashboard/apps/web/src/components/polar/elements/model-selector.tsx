@@ -93,10 +93,64 @@ type ModelEntry = ModelSelectorProvider["models"][number] & { providerName: stri
  *  loose that every model answers every query. */
 const FUSE_THRESHOLD = 0.35;
 
+/** A cloud that serves other makers' models under its own name: the maker its
+ *  own models carry. Every other provider is the maker of what it lists. */
+const MAKER_OF_HOST: Record<string, string> = {
+    "amazon-bedrock": "amazon",
+    "google-vertex": "google",
+    azure: "microsoft"
+};
+
+/** Cross-region inference prefixes a Bedrock or Vertex id may start with. */
+const REGION_PREFIX = /^(?:global|us|eu|apac|jp|au|ca|us-gov)\./;
+
+/** Model families whose ids carry no vendor, and who makes them. */
+const FAMILY_MAKER: ReadonlyArray<[RegExp, string]> = [
+    [/^claude/, "anthropic"],
+    [/^(?:gpt|o\d|chatgpt|codex|dall-e|whisper|tts-)/, "openai"],
+    [/^(?:gemini|gemma|imagen|veo)/, "google"],
+    [/^grok/, "xai"],
+    [/^(?:mistral|mixtral|codestral|magistral|devstral|ministral|pixtral)/, "mistral"],
+    [/^llama/, "meta"],
+    [/^deepseek/, "deepseek"],
+    [/^(?:qwen|qwq)/, "alibaba"],
+    [/^(?:ergo|nova|titan)/, "amazon"],
+    [/^command/, "cohere"],
+    [/^kimi/, "moonshotai"]
+];
+
+/**
+ * Who made `model`: the vendor its id names ("amazon.ergo-1.0",
+ * "anthropic/claude-opus-5-5", "eu.anthropic.claude-...") or the family its
+ * name belongs to ("claude-opus-5-5" is Anthropic's); null when neither says.
+ */
+export function modelMaker(model: string): string | null {
+    const id = model.toLowerCase().replace(REGION_PREFIX, "");
+    const cut = id.search(/[./]/);
+    if (cut > 0) return id.slice(0, cut);
+    return FAMILY_MAKER.find(([family]) => family.test(id))?.[1] ?? null;
+}
+
+/** Whether `provider` is the maker's own way to `model`: Amazon Bedrock for an
+ *  Amazon model, Anthropic for Claude, never a reseller of either. */
+export function isOfficialProvider(provider: string, model: string): boolean {
+    const maker = modelMaker(model);
+    if (!maker) return false;
+    const own = MAKER_OF_HOST[provider] ?? provider;
+    return own === maker || own.startsWith(`${maker}-`);
+}
+
+/** How much worse than the best match an official one may score and still be
+ *  put first: close enough to be the same model, not a stray fuzzy hit. */
+const OFFICIAL_SLACK = 0.1;
+
 /**
  * The providers with only the models that match `query`, best match first
- * within each provider, in the providers' own order. Everything when the query
- * is blank.
+ * within each provider. Everything, in the providers' own order, when the
+ * query is blank. While searching, the providers are ranked: the one that
+ * makes a matching model first (searching "ergo" puts Amazon Bedrock above a
+ * reseller of Amazon's model), then the one whose best match is closest. A
+ * provider's own name matches too, so "bedrock" lists Bedrock's models.
  */
 export function searchModels(
     providers: ModelSelectorProvider[],
@@ -105,15 +159,33 @@ export function searchModels(
 ): ModelSelectorProvider[] {
     const term = query.trim();
     if (!term) return providers;
-    const found = index.search(term).map((result) => result.item);
+    const found = index.search(term);
+    const top = found.reduce((low, result) => Math.min(low, result.score ?? 1), 1);
+    const order = new Map(providers.map((entry, position) => [entry.provider, position]));
     return providers
-        .map((entry) => ({
-            ...entry,
-            models: found
-                .filter((model) => model.provider === entry.provider)
-                .map(({ providerName: _name, ...model }) => model)
-        }))
-        .filter((entry) => entry.models.length > 0);
+        .map((entry) => {
+            const mine = found.filter((result) => result.item.provider === entry.provider);
+            return {
+                entry: {
+                    ...entry,
+                    models: mine.map(({ item: { providerName: _name, ...model } }) => model)
+                },
+                official: mine.some(
+                    (result) =>
+                        (result.score ?? 1) <= top + OFFICIAL_SLACK &&
+                        isOfficialProvider(entry.provider, result.item.model)
+                ),
+                best: mine.reduce((low, result) => Math.min(low, result.score ?? 1), 1)
+            };
+        })
+        .filter((ranked) => ranked.entry.models.length > 0)
+        .sort(
+            (a, b) =>
+                Number(b.official) - Number(a.official) ||
+                a.best - b.best ||
+                (order.get(a.entry.provider) ?? 0) - (order.get(b.entry.provider) ?? 0)
+        )
+        .map((ranked) => ranked.entry);
 }
 
 export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry> {
@@ -121,7 +193,12 @@ export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry>
         providers.flatMap((entry) =>
             entry.models.map((model) => ({ ...model, providerName: entry.name }))
         ),
-        { keys: ["name", "model", "providerName"], threshold: FUSE_THRESHOLD, ignoreLocation: true }
+        {
+            keys: ["name", "model", "providerName", "provider"],
+            threshold: FUSE_THRESHOLD,
+            ignoreLocation: true,
+            includeScore: true
+        }
     );
 }
 
