@@ -653,7 +653,8 @@ pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
             .unwrap_or(defaults.action_zone),
         meter_style: MeterStyle::from_value(&text("meterStyle")).unwrap_or(defaults.meter_style),
         font: crate::theme::ScreenFont::from_value(&text("screenFont")).unwrap_or(defaults.font),
-        lock_screen: crate::theme::LockScreen::from_value(&text("lockScreen")).unwrap_or(defaults.lock_screen),
+        lock_screen: crate::theme::LockScreen::from_value(&text("lockScreen"))
+            .unwrap_or(defaults.lock_screen),
         lock_image: text("lockImage"),
     }
     .clamped()

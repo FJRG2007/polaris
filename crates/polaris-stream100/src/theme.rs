@@ -84,13 +84,25 @@ fn lock_picture(look: &Look, background: (u8, u8, u8)) -> Option<Picture> {
         }
     }
     let mark = image::load_from_memory(POLARIS_MARK).ok()?.to_rgba8();
-    let mark = image::imageops::resize(&mark, MARK_SIDE, MARK_SIDE, image::imageops::FilterType::Lanczos3);
+    let mark = image::imageops::resize(
+        &mark,
+        MARK_SIDE,
+        MARK_SIDE,
+        image::imageops::FilterType::Lanczos3,
+    );
     let (red, green, blue) = background;
-    let mut page = image::RgbaImage::from_pixel(display::WIDTH as u32, display::HEIGHT as u32, image::Rgba([red, green, blue, 255]));
+    let mut page = image::RgbaImage::from_pixel(
+        display::WIDTH as u32,
+        display::HEIGHT as u32,
+        image::Rgba([red, green, blue, 255]),
+    );
     let left = (display::WIDTH as u32 - MARK_SIDE) / 2;
     let top = (display::HEIGHT as u32 - MARK_SIDE) / 2;
     image::imageops::overlay(&mut page, &mark, i64::from(left), i64::from(top));
-    Some(flatten(fit_picture(&page, display::WIDTH, display::HEIGHT, Fit::Cover), background))
+    Some(flatten(
+        fit_picture(&page, display::WIDTH, display::HEIGHT, Fit::Cover),
+        background,
+    ))
 }
 
 /// How large the knobs' names are drawn.
@@ -626,7 +638,8 @@ impl Theme {
         // The person's own lock picture takes picture slots like a background;
         // the Polaris mark needs only its two colors and the blends between
         // them and the background, so a look without pictures keeps its bars.
-        let lock_photo = look.lock_screen == LockScreen::Image && decode_picture(&look.lock_image).is_some();
+        let lock_photo =
+            look.lock_screen == LockScreen::Image && decode_picture(&look.lock_image).is_some();
         if lock.is_some() && !lock_photo {
             for shade in 0..=MARK_SHADES {
                 let amount = (shade * 255 / MARK_SHADES) as u8;

@@ -1124,7 +1124,11 @@ fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
     use crate::theme::MeterStyle;
     // Only the knobs page draws these slots: another page's palette stays
     // as it is, so a meter read on the call page sends nothing.
-    if screen.is_off() || screen.shows_lock() || screen.idle.is_some() || screen.shows_call_or_playing() {
+    if screen.is_off()
+        || screen.shows_lock()
+        || screen.idle.is_some()
+        || screen.shows_call_or_playing()
+    {
         return;
     }
     let theme = &screen.theme;
@@ -1917,7 +1921,10 @@ impl Painter {
 
 /// Whether `screen` shows the knobs page, the one page with animated slots.
 fn knobs_page(screen: &Screen) -> bool {
-    !screen.is_off() && !screen.shows_lock() && screen.idle.is_none() && !screen.shows_call_or_playing()
+    !screen.is_off()
+        && !screen.shows_lock()
+        && screen.idle.is_none()
+        && !screen.shows_call_or_playing()
 }
 
 /// Which page a screen shows: the same one with new figures keeps the pass going.
@@ -2161,13 +2168,34 @@ mod tests {
         assert_ne!(locked.pixels, unlocked.pixels);
         // The mark's white star at the center, its purple just inside its corner,
         // the background around it.
-        assert!(near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]), "{:?}", pixel_at(&locked, WIDTH / 2, HEIGHT / 2));
-        assert!(near(pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60), [0x76, 0x32, 0xec]), "{:?}", pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60));
+        assert!(
+            near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]),
+            "{:?}",
+            pixel_at(&locked, WIDTH / 2, HEIGHT / 2)
+        );
+        assert!(
+            near(
+                pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60),
+                [0x76, 0x32, 0xec]
+            ),
+            "{:?}",
+            pixel_at(&locked, WIDTH / 2 - 60, HEIGHT / 2 - 60)
+        );
         let background = screen.theme.colors[crate::theme::BACKGROUND];
-        assert!(near(pixel_at(&locked, 4, 4), [i32::from(background.0), i32::from(background.1), i32::from(background.2)]));
+        assert!(near(
+            pixel_at(&locked, 4, 4),
+            [
+                i32::from(background.0),
+                i32::from(background.1),
+                i32::from(background.2)
+            ]
+        ));
         // No knob name, meter or figure is drawn while locked.
         screen.knobs[0].label = "Secret".into();
-        assert_eq!(render(&screen).expect("the lock page").pixels, locked.pixels);
+        assert_eq!(
+            render(&screen).expect("the lock page").pixels,
+            locked.pixels
+        );
     }
 
     #[test]
@@ -2181,7 +2209,10 @@ mod tests {
         let mut screen = page(theme, [Some(40); 4]);
         screen.locked = true;
         let locked = render(&screen).expect("the lock page");
-        assert!(!near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]), "the picture, not the mark");
+        assert!(
+            !near(pixel_at(&locked, WIDTH / 2, HEIGHT / 2), [255, 255, 255]),
+            "the picture, not the mark"
+        );
 
         let off = Arc::new(Theme::new(&Look {
             lock_screen: crate::theme::LockScreen::Off,
@@ -2201,6 +2232,13 @@ mod tests {
         }));
         let mut screen = page(theme, [None; 4]);
         screen.locked = true;
-        assert!(near(pixel_at(&render(&screen).expect("the lock page"), WIDTH / 2, HEIGHT / 2), [255, 255, 255]));
+        assert!(near(
+            pixel_at(
+                &render(&screen).expect("the lock page"),
+                WIDTH / 2,
+                HEIGHT / 2
+            ),
+            [255, 255, 255]
+        ));
     }
 }

@@ -215,7 +215,9 @@ impl Engine {
 
     /// Whether a button is down whose hold has not run yet: [`Engine::tick`] has work.
     pub fn holds_pending(&self) -> bool {
-        self.pressed_at.iter().any(|pressed| matches!(pressed, Some((_, false))))
+        self.pressed_at
+            .iter()
+            .any(|pressed| matches!(pressed, Some((_, false))))
     }
 
     /// Time passing with no report: a held button's hold runs once it is due.
@@ -230,7 +232,13 @@ impl Engine {
 
     /// Runs the hold action of every button held past [`HOLD_MS`] that has
     /// not run it yet: while it is still down, as Stream Deck's long press.
-    fn holds_due(&mut self, now_ms: u64, sessions: &[Session], output: Output, commands: &mut Vec<Command>) {
+    fn holds_due(
+        &mut self,
+        now_ms: u64,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
         for button in 0..4 {
             let Some((at, false)) = self.pressed_at[button] else {
                 continue;
@@ -1786,16 +1794,29 @@ mod tests {
         assert!(engine.feed(&down, 100, &sessions, output).is_empty());
         assert!(engine.holds_pending());
         let tapped = engine.feed(&base, 200, &sessions, output);
-        assert!(tapped.contains(&Command::SetOutputMuted { muted: true }), "{tapped:?}");
+        assert!(
+            tapped.contains(&Command::SetOutputMuted { muted: true }),
+            "{tapped:?}"
+        );
         assert!(!engine.holds_pending());
 
         // Held: the hold runs once it is due, while still down, and the release adds nothing.
         assert!(engine.feed(&down, 1_000, &sessions, output).is_empty());
-        assert!(engine.tick(1_000 + HOLD_MS - 1, &sessions, output).is_empty());
+        assert!(engine
+            .tick(1_000 + HOLD_MS - 1, &sessions, output)
+            .is_empty());
         let held = engine.tick(1_000 + HOLD_MS, &sessions, output);
         assert!(!held.is_empty(), "the hold ran while held");
-        assert!(!held.contains(&Command::SetOutputMuted { muted: true }), "{held:?}");
-        assert!(engine.tick(1_000 + HOLD_MS + 100, &sessions, output).is_empty(), "once only");
+        assert!(
+            !held.contains(&Command::SetOutputMuted { muted: true }),
+            "{held:?}"
+        );
+        assert!(
+            engine
+                .tick(1_000 + HOLD_MS + 100, &sessions, output)
+                .is_empty(),
+            "once only"
+        );
         assert!(engine.feed(&base, 2_000, &sessions, output).is_empty());
 
         // Held with no tick in between (no timer): decided on release.
