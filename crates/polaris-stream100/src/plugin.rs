@@ -252,6 +252,18 @@ pub fn plugin_settings() -> Value {
             "formerly": { "2": format!("page2Button{}", index + 1) },
         }));
     }
+    for index in 0..4 {
+        list.push(json!({
+            "kind": "action",
+            "key": format!("hold{}", index + 1),
+            "group": "buttons",
+            "label": label(&format!("Hold button {}", index + 1), &format!("Mantener el botón {}", index + 1)),
+            "hint": label("Runs when the button is held half a second. Nothing: holding it runs the button's own action.", "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."),
+            "default": Value::Null,
+            "paged": true,
+            "pageDefault": Value::Null,
+        }));
+    }
     list.push(range(
         "percentPerDetent",
         ("Volume per click", "Volumen por paso"),
@@ -493,6 +505,14 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
             _ => {}
         }
     }
+    let mut button_hold: [String; 4] = Default::default();
+    for (index, hold) in button_hold.iter_mut().enumerate() {
+        if let Some(Value::String(id)) = values.get(&format!("hold{}", index + 1)) {
+            if id.len() <= 64 {
+                *hold = id.clone();
+            }
+        }
+    }
     let mut knob_press: [String; 4] = Default::default();
     for (index, press) in knob_press.iter_mut().enumerate() {
         if let Some(Value::String(id)) = values.get(&format!("press{}", index + 1)) {
@@ -529,6 +549,7 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
             .unwrap_or(defaults.enabled),
         knobs,
         buttons,
+        button_hold,
         knob_press,
         tuning,
         display,
@@ -587,6 +608,9 @@ fn later_page(values: &Map<String, Value>, page: u8) -> PageControls {
     PageControls {
         buttons: std::array::from_fn(|index| {
             page_action(values, &format!("button{}@{page}", index + 1))
+        }),
+        button_hold: std::array::from_fn(|index| {
+            page_action(values, &format!("hold{}@{page}", index + 1))
         }),
         knob_press: std::array::from_fn(|index| {
             page_action(values, &format!("press{}@{page}", index + 1))

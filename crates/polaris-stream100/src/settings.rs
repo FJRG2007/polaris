@@ -115,6 +115,8 @@ pub const MAX_DEVICE_PAGES: usize = 10;
 #[serde(rename_all = "camelCase", default)]
 pub struct PageControls {
     pub buttons: [Option<ActionId>; 4],
+    /// What holding each button runs on this page; none: holding it runs `buttons`.
+    pub button_hold: [Option<ActionId>; 4],
     pub knob_press: [Option<ActionId>; 4],
     pub knobs: [Option<Target>; 4],
 }
@@ -138,6 +140,9 @@ pub struct Settings {
     pub enabled: bool,
     pub knobs: [Target; 4],
     pub buttons: [ActionId; 4],
+    /// What holding each button for [`crate::engine::HOLD_MS`] runs instead
+    /// of its press (Stream Deck's long press); empty: a button only presses.
+    pub button_hold: [ActionId; 4],
     /// What pressing each knob runs; empty mutes what the knob follows, as before.
     pub knob_press: [ActionId; 4],
     pub tuning: Tuning,
@@ -193,6 +198,7 @@ impl Default for Settings {
             enabled: true,
             knobs: default_targets(),
             buttons: ["call.mic", "call.deafen", "call.camera", "call.hangup"].map(String::from),
+            button_hold: Default::default(),
             knob_press: Default::default(),
             tuning: Tuning::default(),
             display: DisplayMode::Mixer,
@@ -227,6 +233,7 @@ impl Settings {
         each(&mut settings.knobs, stored.get("knobs"));
         each(&mut settings.buttons, stored.get("buttons"));
         each(&mut settings.knob_press, stored.get("knobPress"));
+        each(&mut settings.button_hold, stored.get("buttonHold"));
         if let Some(serde_json::Value::Object(tuning)) = stored.get("tuning") {
             let target = &mut settings.tuning;
             set(
@@ -293,6 +300,7 @@ impl Settings {
         };
         self.later_pages = vec![PageControls {
             buttons: std::array::from_fn(|index| own(&buttons[index], &self.buttons[index])),
+            button_hold: Default::default(),
             knob_press: std::array::from_fn(|index| own(&presses[index], &self.knob_press[index])),
             knobs,
         }];

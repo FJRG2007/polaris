@@ -48,6 +48,8 @@ const RETRY_MS = 3_000;
 const OWNERSHIP_EVERY_MS = 15_000;
 const CALL_TIMEOUT_MS = 10_000;
 const WATCH_MS = 1_000;
+/** How often a held button is looked at for its hold action: the native side does nothing while none is down. */
+const HOLD_TICK_MS = 100;
 /** The app's game detection looks every 15 s; asking more often finds nothing new. */
 const GAMES_EVERY_MS = 15_000;
 const MAX_GAMES = 64;
@@ -315,6 +317,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let warnedKeep = false;
     let locale = "en-US";
     let watcher = null;
+    let holdTimer = null;
     /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
@@ -508,6 +511,18 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         }
     }
 
+    /** A held button's hold action, run once it is due while the button stays down. */
+    function tickHolds() {
+        if (!running || typeof controller?.tick !== "function") return;
+        let actions = [];
+        try {
+            actions = controller.tick(now());
+        } catch {
+            return;
+        }
+        for (const id of actions) void act(id);
+    }
+
     function feed(report) {
         let actions = [];
         try {
@@ -607,6 +622,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         stream.close();
         if (watcher !== null) stopEvery(watcher);
         watcher = null;
+        if (holdTimer !== null) stopEvery(holdTimer);
+        holdTimer = null;
         if (levelsTimer !== null) stopEvery(levelsTimer);
         levelsTimer = null;
         if (frameTimer !== null) stopEvery(frameTimer);
@@ -636,6 +653,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                 keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
+            holdTimer = every(tickHolds, HOLD_TICK_MS);
+            holdTimer?.unref?.();
             void watch();
             keepLevels();
             syncLevels();
