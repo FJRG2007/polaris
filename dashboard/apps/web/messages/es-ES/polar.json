@@ -3136,6 +3136,13 @@
                 "gpuLayersHint": "-1 pone en la GPU todas las que quepan.",
                 "trained": "El modelo se entrenó para {tokens, number} tokens."
             },
+            "fitHint": {
+                "some": "Con {context} de contexto, caben {fitting} de {layers} capas en la GPU.",
+                "all": "Con {context} de contexto, caben las {layers} capas en la GPU.",
+                "none": "Con {context} de contexto, no cabe ninguna capa en la GPU.",
+                "useContext": "Usar {context} de contexto",
+                "useLayers": "{count, plural, one {Usar # capa} other {Usar # capas}}"
+            },
             "inference": {
                 "temperature": "Temperatura",
                 "topP": "Top P",

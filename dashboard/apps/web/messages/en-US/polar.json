@@ -3136,6 +3136,13 @@
                 "gpuLayersHint": "-1 puts as many as fit on the GPU.",
                 "trained": "The model was trained for {tokens, number} tokens."
             },
+            "fitHint": {
+                "some": "With {context} context, {fitting} of {layers} layers fit on the GPU.",
+                "all": "With {context} context, all {layers} layers fit on the GPU.",
+                "none": "With {context} context, no layer fits on the GPU.",
+                "useContext": "Use {context} context",
+                "useLayers": "{count, plural, one {Use # layer} other {Use # layers}}"
+            },
             "inference": {
                 "temperature": "Temperature",
                 "topP": "Top P",

@@ -162,3 +162,77 @@ describe("quantFits", () => {
         expect(fit.quantFits(repo, null, 8192).every((entry) => entry.estimate === null)).toBe(true);
     });
 });
+
+describe("layerFit", () => {
+    // Llama 3 8B at Q4: 4.9 GB over 32 layers.
+    const facts: fit.FitFacts = { weightsBytes: 4.9e9, paramsB: 8, shape: LLAMA_SHAPE, layers: 32 };
+
+    it("puts every layer on a card with room for the weights and the cache", () => {
+        const result = fit.layerFit(facts, machine(32, 24), "llamacpp", { context: 8192 });
+        expect(result).toMatchObject({ context: 8192, layers: 32, fitting: 32, suggestedContext: null, suggestedLayers: null });
+    });
+
+    it("counts the layers that fit on a small card, and offers the context at which they all do", () => {
+        // 6 GiB card: 5.4 GiB of budget, 0.5 of it the runtime's.
+        const result = fit.layerFit(facts, machine(32, 6), "llamacpp", { context: 32_768 })!;
+        const perLayer = (4.9e9 + 128 * 1024 * 32_768) / 32;
+        expect(result.fitting).toBe(Math.floor((6 * GIB * 0.9 - fit.OVERHEAD_BYTES) / perLayer));
+        expect(result.fitting).toBeGreaterThan(0);
+        expect(result.fitting).toBeLessThan(32);
+        // What is left after the weights, in whole 1024-token steps of 128 KiB.
+        const room = 6 * GIB * 0.9 - fit.OVERHEAD_BYTES - 4.9e9;
+        expect(result.suggestedContext).toBe(Math.floor(room / (128 * 1024) / 1024) * 1024);
+        // And at that context every layer does fit.
+        expect(fit.layerFit(facts, machine(32, 6), "llamacpp", { context: result.suggestedContext! })!.fitting).toBe(32);
+    });
+
+    it("never suggests more context than the model was trained for, nor one under 1K", () => {
+        expect(fit.layerFit(facts, machine(32, 8), "llamacpp", { context: 32_768 })!.suggestedContext).toBeGreaterThan(4096);
+        expect(fit.layerFit(facts, machine(32, 8), "llamacpp", { context: 32_768, trainedContext: 4096 })!.suggestedContext).toBe(4096);
+        // The weights alone overflow a 4 GiB card: no context puts them all there.
+        expect(fit.layerFit(facts, machine(32, 4), "llamacpp", { context: 8192 })!.suggestedContext).toBeNull();
+    });
+
+    it("suggests the layer count only when an explicit one is not what fits", () => {
+        const small = machine(32, 6);
+        const fitting = fit.layerFit(facts, small, "llamacpp", { context: 32_768 })!.fitting;
+        expect(fit.layerFit(facts, small, "llamacpp", { context: 32_768, gpuLayers: 99 })!.suggestedLayers).toBe(fitting);
+        expect(fit.layerFit(facts, small, "llamacpp", { context: 32_768, gpuLayers: fitting })!.suggestedLayers).toBeNull();
+        // -1 and unset leave it to the engine.
+        expect(fit.layerFit(facts, small, "llamacpp", { context: 32_768, gpuLayers: -1 })!.suggestedLayers).toBeNull();
+        expect(fit.layerFit(facts, small, "llamacpp", { context: 32_768 })!.suggestedLayers).toBeNull();
+        // "All of them" written as more than the model has is all of them.
+        expect(fit.layerFit(facts, machine(32, 24), "llamacpp", { context: 8192, gpuLayers: 99 })!.suggestedLayers).toBeNull();
+    });
+
+    it("updates with the context and the cache type", () => {
+        const small = machine(32, 6);
+        const long = fit.layerFit(facts, small, "llamacpp", { context: 65_536 })!.fitting;
+        const short = fit.layerFit(facts, small, "llamacpp", { context: 16_384 })!.fitting;
+        const quantized = fit.layerFit(facts, small, "llamacpp", { context: 65_536, kvCacheType: "q4_0" })!.fitting;
+        expect(short).toBeGreaterThan(long);
+        expect(quantized).toBeGreaterThan(long);
+    });
+
+    it("says nothing with no card the engine is handed, or no layer count", () => {
+        expect(fit.layerFit(facts, machine(32, 0), "llamacpp", { context: 8192 })).toBeNull();
+        expect(fit.layerFit({ ...facts, shape: null, layers: null }, machine(32, 24), "llamacpp", { context: 8192 })).toBeNull();
+        const amd: core.LocalHardware = { ...machine(32, 0), gpus: [{ vendor: "amd", name: "GPU", vramBytes: 16 * GIB, unified: false }] };
+        // Ollama's container is not handed an AMD card; llama.cpp's is.
+        expect(fit.layerFit(facts, amd, "ollama", { context: 8192 })).toBeNull();
+        expect(fit.layerFit(facts, amd, "llamacpp", { context: 8192 })!.fitting).toBe(32);
+    });
+
+    it("falls back to block_count when the full shape is unknown", () => {
+        expect(fit.layerFit({ ...facts, shape: null, layers: 32 }, machine(32, 24), "llamacpp", { context: 8192 })!.layers).toBe(32);
+    });
+});
+
+describe("contextLabel", () => {
+    it("says whole thousands of tokens as K, anything else as the number", () => {
+        expect(fit.contextLabel(16_384)).toBe("16K");
+        expect(fit.contextLabel(131_072)).toBe("128K");
+        expect(fit.contextLabel(1000)).toBe("1000");
+        expect(fit.contextLabel(512)).toBe("512");
+    });
+});
