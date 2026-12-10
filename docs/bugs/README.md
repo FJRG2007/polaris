@@ -359,3 +359,4 @@ row by hand when its status changes.
 | BUG-0369 | "Answered by" showed over an empty answer before the first word | Polar | Fixed, watching | dashboard/apps/web/src/components/polar/polar-panel.tsx, dashboard/apps/web/src/lib/polar/unanswered.ts | 2026-12-10 |
 | BUG-0370 | Every job that installs a browser failed when GitHub moved to Ubuntu 26.04 | CI | Fixed, watching | .github/workflows/dashboard-ci.yml and five more | 2026-12-10 |
 | BUG-0371 | The dependency audit blocked every PR on two MongoDB driver advisories | CI, dependencies | Fixed | dashboard/apps/web/package.json, dashboard/package.json | 2026-12-10 |
+| BUG-0372 | A Windows PC that rejected the TLS handshake was reported as having remote desktop off | Remote desktops | Fixed, watching | dashboard/apps/web/rdcleanpath.mjs | 2026-12-10 |

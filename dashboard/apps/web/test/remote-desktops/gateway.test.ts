@@ -283,3 +283,30 @@ describe("RDP over RDCleanPath", () => {
         expect(await closed(off)).toBe(4004);
     });
 });
+
+describe("RDP over RDCleanPath, an old computer", () => {
+    const fixtures = join(import.meta.dirname, "fixtures");
+    const cert = readFileSync(join(fixtures, "test-computer.crt"));
+    const key = readFileSync(join(fixtures, "test-computer.key"));
+    const confirm = Buffer.from("030000130ed000001234000200080001000000", "hex");
+    function oldComputer() {
+        return net.createServer((raw) => {
+            raw.once("data", () => {
+                raw.write(confirm);
+                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key, minVersion: "TLSv1", maxVersion: "TLSv1", ciphers: "ALL:@SECLEVEL=0" });
+                secure.on("error", () => raw.destroy());
+                secure.on("data", (data) => secure.write(data));
+            });
+        });
+    }
+    it("through the gateway, an old computer connects and the screen is not told remote desktop is off", async () => {
+        const { url } = await gateway(await listen(oldComputer()));
+        const ws = new WebSocket(`${url}/rdp`);
+        await new Promise((resolve) => ws.once("open", resolve));
+        ws.send(request({ token: signDesktopTicket({ ...CLAIMS, sid: "0190b9f6-0000-7000-8000-000000000007" }, SECRET), x224: Buffer.from("030000130ee000000000000100080003000000", "hex") }));
+        const answer = await nextMessage(ws);
+        expect(answer.includes(confirm)).toBe(true);
+        ws.close();
+        await closed(ws);
+    });
+});
