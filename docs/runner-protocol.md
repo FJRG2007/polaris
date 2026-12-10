@@ -160,9 +160,17 @@ below is optional, so a server or a runner without the feature ignores it.
 - `capabilities.localModels[]`: `{server, host, models[] {id, name?, size?}}`
   (`size` is the weights in bytes, from Ollama's listing), with
   `server` one of `ollama` (port 11434, `/api/tags`), `lmstudio` (1234),
-  `vllm` (8000) or `llamacpp` (8080), the last three listed from `/v1/models`.
+  `vllm` (8000), `llamacpp` (8080), `jan` (1337), `gpt4all` (4891),
+  `koboldcpp` (5001), `localai` (8080), `textgen` (text-generation-webui,
+  5000), `tabbyapi` (5000), `aphrodite` (2242) or `sglang` (30000), all but
+  Ollama listed from `/v1/models`. A shared port is probed once and told apart
+  by the listing's `owned_by` (`llamacpp`, `user`, `tabbyAPI`; LocalAI's
+  entries carry none), else it is the first of them in that order.
   `host` is `loopback` or a private address the person added. Re-sent when
   the listing changes (checked every 60 s).
+- `welcome.localServers[]`: the `server` kinds this Polaris reads. The runner
+  reports only those; a `welcome` without it (an older server) gets the first
+  four only, which every server reads.
 - `capabilities.lanHosts[]`: the private addresses the runner currently
   allows. Empty or absent means loopback only.
 - `local.config` (server -> runner): `lanHosts[]`, the person's list from Your

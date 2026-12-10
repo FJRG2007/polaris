@@ -89,6 +89,58 @@ describe("detectLocalServers", () => {
         expect(asked.some((url) => url.includes("8.8.8.8"))).toBe(false);
         expect(asked.some((url) => url.includes("192.168.1.20:11434"))).toBe(true);
     });
+
+    it("looks only for the kinds every server reads unless the server names more", async () => {
+        const asked: string[] = [];
+        const fetcher = (async (url: string) => {
+            asked.push(url);
+            throw new Error("refused");
+        }) as unknown as typeof fetch;
+        await local.detectLocalServers([], fetcher);
+        expect(asked.sort()).toEqual(["11434/api/tags", "1234/v1/models", "8000/v1/models", "8080/v1/models"].map((tail) => `http://127.0.0.1:${tail}`).sort());
+        asked.length = 0;
+        await local.detectLocalServers([], fetcher, local.readableServers([...protocol.LOCAL_MODEL_SERVERS]));
+        // Each port once, the shared 8080 and 5000 too.
+        expect(asked.sort()).toEqual(
+            ["11434/api/tags", "1234/v1/models", "8000/v1/models", "8080/v1/models", "1337/v1/models", "4891/v1/models", "5001/v1/models", "5000/v1/models", "2242/v1/models", "30000/v1/models"]
+                .map((tail) => `http://127.0.0.1:${tail}`)
+                .sort()
+        );
+    });
+
+    it("finds Jan, GPT4All, KoboldCpp, Aphrodite and SGLang on their own ports", async () => {
+        const ports: Record<string, string> = { "1337": "jan", "4891": "gpt4all", "5001": "koboldcpp", "2242": "aphrodite", "30000": "sglang" };
+        const fetcher = (async (url: string) => {
+            const port = /:(\d+)\/v1\/models$/.exec(url)?.[1];
+            if (port && ports[port]) return Response.json({ data: [{ id: `${ports[port]}-model` }] });
+            throw new Error("refused");
+        }) as unknown as typeof fetch;
+        const found = await local.detectLocalServers([], fetcher, protocol.LOCAL_MODEL_SERVERS);
+        expect(found.map((entry) => entry.server).sort()).toEqual(["aphrodite", "gpt4all", "jan", "koboldcpp", "sglang"]);
+        expect(found.find((entry) => entry.server === "jan")?.models).toEqual([{ id: "jan-model" }]);
+    });
+
+    it("tells llama.cpp from LocalAI, and text-generation-webui from TabbyAPI, by what their listing says", async () => {
+        const answering = (on8080: unknown, on5000: unknown) =>
+            (async (url: string) => {
+                if (url === "http://127.0.0.1:8080/v1/models") return Response.json(on8080);
+                if (url === "http://127.0.0.1:5000/v1/models") return Response.json(on5000);
+                throw new Error("refused");
+            }) as unknown as typeof fetch;
+        const kinds = async (fetcher: typeof fetch) => (await local.detectLocalServers([], fetcher, protocol.LOCAL_MODEL_SERVERS)).map((entry) => entry.server).sort();
+        expect(await kinds(answering({ data: [{ id: "m", owned_by: "llamacpp" }] }, { data: [{ id: "m", owned_by: "user" }] }))).toEqual(["llamacpp", "textgen"]);
+        expect(await kinds(answering({ object: "list", data: [{ id: "m", object: "model" }] }, { data: [{ id: "m", owned_by: "tabbyAPI" }] }))).toEqual(["localai", "tabbyapi"]);
+        // Nothing to tell them by: the one listed first, which is what 8080 always was.
+        expect(await kinds(answering({ data: [] }, { data: [] }))).toEqual(["llamacpp", "textgen"]);
+        // A server that reads only the base kinds hears of nothing on 5000, and llama.cpp on 8080 whatever answers there.
+        const base = await local.detectLocalServers([], answering({ data: [{ id: "m", object: "model" }] }, { data: [{ id: "m", owned_by: "user" }] }));
+        expect(base.map((entry) => entry.server)).toEqual(["llamacpp"]);
+    });
+
+    it("reads the kinds a server named, keeping only those this runner knows", () => {
+        expect(local.readableServers(undefined)).toEqual(["ollama", "lmstudio", "vllm", "llamacpp"]);
+        expect(local.readableServers(["ollama", "jan", "someday"])).toEqual(["ollama", "jan"]);
+    });
 });
 
 describe("readStreamLine", () => {

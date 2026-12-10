@@ -3139,6 +3139,13 @@
                 "gpuLayersHint": "-1 pone en la GPU todas las que quepan.",
                 "trained": "El modelo se entrenó para {tokens, number} tokens."
             },
+            "fitHint": {
+                "some": "Con {context} de contexto, caben {fitting} de {layers} capas en la GPU.",
+                "all": "Con {context} de contexto, caben las {layers} capas en la GPU.",
+                "none": "Con {context} de contexto, no cabe ninguna capa en la GPU.",
+                "useContext": "Usar {context} de contexto",
+                "useLayers": "{count, plural, one {Usar # capa} other {Usar # capas}}"
+            },
             "inference": {
                 "temperature": "Temperatura",
                 "topP": "Top P",
@@ -4499,7 +4506,15 @@
                 "ollama": "Ollama",
                 "lmstudio": "LM Studio",
                 "vllm": "vLLM",
-                "llamacpp": "llama.cpp"
+                "llamacpp": "llama.cpp",
+                "jan": "Jan",
+                "gpt4all": "GPT4All",
+                "koboldcpp": "KoboldCpp",
+                "localai": "LocalAI",
+                "textgen": "text-generation-webui",
+                "tabbyapi": "TabbyAPI",
+                "aphrodite": "Aphrodite",
+                "sglang": "SGLang"
             },
             "settingsIntro": "Modelos instalados y servidos en tus equipos, que Polar usa mientras están en línea.",
             "settingsEmpty": "Ninguno de tus equipos sirve modelos todavía."
