@@ -18,6 +18,7 @@ import { HISTORY_STORAGE_KEY, parseHistory, questionAndAnswer, recordCalculation
 import { continueQuery } from "@/shared/quick-answer";
 import { CalculationCard } from "../../../../dashboard/packages/ui/src/search/calculation-card";
 import { groupRows, searchTerms, stepActive } from "../../../../dashboard/packages/ui/src/search/search-match";
+import { listenForTitles } from "../../../../dashboard/packages/ui/src/lib/title-tooltips";
 import { AppWindow, Calculator, ClipboardList, Compass, Gamepad2, Globe, History, Link, Power, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { SearchGroup, SearchItem, SearchMessage, SearchOption, SearchSheet } from "../../../../dashboard/packages/ui/src/search/search-panel";
 import { KEY_GLYPHS, KeyHint, type HintKey } from "../../../../dashboard/packages/ui/src/shortcuts/key-cap";
@@ -113,6 +114,8 @@ function entryId(index: number): string {
 const FOOTER_BUTTON = "rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground";
 
 function Launcher() {
+    // Polaris's own tooltip for a title, as on every dashboard page, never the system's box.
+    useEffect(() => listenForTitles(document), []);
     const [query, setQuery] = useState("");
     const [rows, setRows] = useState<readonly LauncherRow[]>([]);
     const [notice, setNotice] = useState<string | null>(null);
