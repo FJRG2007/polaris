@@ -33,7 +33,11 @@ const SKIPPED = new Set(["IFRAME", "HTML", "HEAD", "TITLE", "STYLE", "LINK", "ME
 
 /** Whether an element already has a name of its own: text, a label, or an image's alternative. */
 function hasName(element: Element): boolean {
-    if (element.getAttribute("aria-label")?.trim() || element.getAttribute("aria-labelledby")?.trim()) return true;
+    if (
+        element.getAttribute("aria-label")?.trim() ||
+        element.getAttribute("aria-labelledby")?.trim()
+    )
+        return true;
     if (element instanceof HTMLImageElement) return Boolean(element.alt.trim());
     return Boolean(element.textContent?.trim());
 }
@@ -69,7 +73,9 @@ export function adoptTitle(element: Element): string | null {
     element.setAttribute(TITLE_ATTRIBUTE, text);
     const made = !hasName(element)
         ? "aria-label"
-        : !element.hasAttribute("aria-describedby") && element.getAttribute("aria-label") !== text && element.textContent?.trim() !== text
+        : !element.hasAttribute("aria-describedby") &&
+            element.getAttribute("aria-label") !== text &&
+            element.textContent?.trim() !== text
           ? "aria-description"
           : null;
     if (made) {
@@ -91,10 +97,17 @@ export function titledFrom(start: EventTarget | null): Element | null {
 }
 
 /** Where the tooltip goes: centered above the anchor, below when above has no room, inside the window. */
-export function placeTooltip(anchor: DOMRect, tip: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number; side: "top" | "bottom" } {
+export function placeTooltip(
+    anchor: DOMRect,
+    tip: { width: number; height: number },
+    view: { width: number; height: number }
+): { left: number; top: number; side: "top" | "bottom" } {
     const above = anchor.top - GAP - tip.height;
     const side = above >= EDGE ? "top" : "bottom";
-    const top = side === "top" ? above : Math.min(anchor.bottom + GAP, Math.max(EDGE, view.height - EDGE - tip.height));
+    const top =
+        side === "top"
+            ? above
+            : Math.min(anchor.bottom + GAP, Math.max(EDGE, view.height - EDGE - tip.height));
     const centered = anchor.left + anchor.width / 2 - tip.width / 2;
     const left = Math.min(Math.max(EDGE, centered), Math.max(EDGE, view.width - EDGE - tip.width));
     return { left: Math.round(left), top: Math.round(top), side };
@@ -109,7 +122,10 @@ const TIP_CLASS =
  * A page without the dashboard's Tailwind (the extension's) passes its own
  * `className` for the tooltip.
  */
-export function listenForTitles(doc: Document = document, options: { readonly className?: string } = {}): () => void {
+export function listenForTitles(
+    doc: Document = document,
+    options: { readonly className?: string } = {}
+): () => void {
     const view = doc.defaultView;
     if (!view) return () => undefined;
     let tip: HTMLDivElement | null = null;
@@ -141,7 +157,11 @@ export function listenForTitles(doc: Document = document, options: { readonly cl
         tip.style.left = "0px";
         tip.style.top = "0px";
         const size = tip.getBoundingClientRect();
-        const place = placeTooltip(element.getBoundingClientRect(), { width: size.width, height: size.height }, { width: view.innerWidth, height: view.innerHeight });
+        const place = placeTooltip(
+            element.getBoundingClientRect(),
+            { width: size.width, height: size.height },
+            { width: view.innerWidth, height: view.innerHeight }
+        );
         tip.style.left = `${place.left}px`;
         tip.style.top = `${place.top}px`;
         tip.dataset.side = place.side;
@@ -187,14 +207,27 @@ export function listenForTitles(doc: Document = document, options: { readonly cl
     const watcher = new view.MutationObserver((records) => {
         for (const record of records) {
             const element = record.target;
-            if (!(element instanceof view.Element) || record.oldValue !== "" || adopted(element) || !element.hasAttribute(TITLE_ATTRIBUTE)) continue;
-            const text = element.hasAttribute("title") ? adoptTitle(element) : (dropTitle(element), null);
+            if (
+                !(element instanceof view.Element) ||
+                record.oldValue !== "" ||
+                adopted(element) ||
+                !element.hasAttribute(TITLE_ATTRIBUTE)
+            )
+                continue;
+            const text = element.hasAttribute("title")
+                ? adoptTitle(element)
+                : (dropTitle(element), null);
             if (element !== anchor) continue;
             if (text && tip && !tip.hidden) show(element, text);
             else if (!text) hide();
         }
     });
-    watcher.observe(doc, { subtree: true, attributes: true, attributeFilter: ["title"], attributeOldValue: true });
+    watcher.observe(doc, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["title"],
+        attributeOldValue: true
+    });
 
     doc.addEventListener("pointerover", over, true);
     doc.addEventListener("pointerout", out, true);

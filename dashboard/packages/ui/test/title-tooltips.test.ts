@@ -7,7 +7,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adoptTitle, listenForTitles, placeTooltip, titledFrom, TITLE_ATTRIBUTE, TITLE_DELAY_MS } from "../src/lib/title-tooltips";
+import {
+    adoptTitle,
+    listenForTitles,
+    placeTooltip,
+    titledFrom,
+    TITLE_ATTRIBUTE,
+    TITLE_DELAY_MS
+} from "../src/lib/title-tooltips";
 
 describe("title tooltips", () => {
     let stop: () => void = () => undefined;
@@ -49,8 +56,16 @@ describe("title tooltips", () => {
     it("places the tooltip above, below when above has no room, and inside the window", () => {
         const view = { width: 800, height: 600 };
         const tip = { width: 100, height: 24 };
-        expect(placeTooltip(new DOMRect(350, 300, 100, 30), tip, view)).toEqual({ left: 350, top: 270, side: "top" });
-        expect(placeTooltip(new DOMRect(350, 10, 100, 30), tip, view)).toEqual({ left: 350, top: 46, side: "bottom" });
+        expect(placeTooltip(new DOMRect(350, 300, 100, 30), tip, view)).toEqual({
+            left: 350,
+            top: 270,
+            side: "top"
+        });
+        expect(placeTooltip(new DOMRect(350, 10, 100, 30), tip, view)).toEqual({
+            left: 350,
+            top: 46,
+            side: "bottom"
+        });
         expect(placeTooltip(new DOMRect(0, 300, 20, 30), tip, view).left).toBe(8);
         expect(placeTooltip(new DOMRect(790, 300, 20, 30), tip, view).left).toBe(692);
     });
@@ -83,7 +98,9 @@ describe("title tooltips", () => {
         expect(tip.hidden).toBe(true);
 
         // Resting somewhere with no title shows nothing.
-        document.getElementById("plain")!.dispatchEvent(new Event("pointerover", { bubbles: true }));
+        document
+            .getElementById("plain")!
+            .dispatchEvent(new Event("pointerover", { bubbles: true }));
         vi.advanceTimersByTime(TITLE_DELAY_MS * 2);
         expect(tip.hidden).toBe(true);
     });

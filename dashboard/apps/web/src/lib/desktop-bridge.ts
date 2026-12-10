@@ -139,20 +139,27 @@ export interface DesktopVoiceState {
 /** This computer's runner, as the desktop reports it (`clients/desktop/src/shared/bridge.ts`). */
 export interface DesktopComputerState {
     readonly paired: boolean;
-    readonly state: "connecting" | "online" | "offline" | "unpaired" | "outdated" | "replaced" | "stopped";
+    readonly state:
+        "connecting" | "online" | "offline" | "unpaired" | "outdated" | "replaced" | "stopped";
     readonly preparing: {
         readonly tool: string;
         readonly step: "download" | "verify" | "install" | "ready" | "failed";
         readonly received?: number;
         readonly total?: number;
         readonly code?: "offline" | "checksum" | "disk" | "unsupported" | "blocked" | "install";
-    } | null;    /** This computer's id on the Polaris open here, once paired. Absent on an older app. */
+    } | null; /** This computer's id on the Polaris open here, once paired. Absent on an older app. */
     readonly runnerId?: string;
 }
 
 export interface DesktopComputer {
     state(): Promise<DesktopComputerState | null>;
-    pair(code: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "code" | "offline" | "storage" | "limited" | "refused" }>;
+    pair(code: string): Promise<
+        | { readonly ok: true }
+        | {
+              readonly ok: false;
+              readonly reason: "code" | "offline" | "storage" | "limited" | "refused";
+          }
+    >;
     forget(): Promise<boolean>;
     prepare(): Promise<boolean>;
     onState(listener: (state: DesktopComputerState) => void): () => void;
@@ -318,7 +325,11 @@ export interface PolarisDesktop {
         /** Whether the list was reached; an app from before 0.1.125 answers nothing. */
         refresh(): Promise<"updated" | "unchanged" | "failed" | null | undefined | void>;
         /** `requires`: the keys of what the consent listed to set up (the manifest's `requires`); an app older than it ignores it. */
-        install(id: string, accepted: readonly string[], requires?: readonly string[]): Promise<unknown>;
+        install(
+            id: string,
+            accepted: readonly string[],
+            requires?: readonly string[]
+        ): Promise<unknown>;
         uninstall(id: string): Promise<boolean>;
         setEnabled(id: string, enabled: boolean): Promise<boolean>;
         settings(id: string): Promise<unknown>;
@@ -540,7 +551,10 @@ export function readDesktopOutcome(raw: unknown): DesktopOutcome {
     return parsed.success ? parsed.data : { ok: false, error: "" };
 }
 
-const desktopAddressCheckSchema = z.object({ ok: z.boolean(), message: z.string().max(2000).nullable() });
+const desktopAddressCheckSchema = z.object({
+    ok: z.boolean(),
+    message: z.string().max(2000).nullable()
+});
 
 /** What the app found about a typed address; null message means a newer address replaced it. */
 export type DesktopAddressCheck = z.infer<typeof desktopAddressCheckSchema>;
@@ -627,7 +641,10 @@ export function readDesktopUpdateCheck(raw: unknown): DesktopUpdateCheck {
 
 /** The desktop app's editing help (its `EditingBridge`). */
 export interface DesktopEditing {
-    spelling(word: string): { readonly misspelled: boolean; readonly suggestions: readonly string[] };
+    spelling(word: string): {
+        readonly misspelled: boolean;
+        readonly suggestions: readonly string[];
+    };
     addToDictionary(word: string): Promise<boolean>;
     readClipboard(): Promise<string | null>;
     writeClipboard(text: string): Promise<boolean>;
