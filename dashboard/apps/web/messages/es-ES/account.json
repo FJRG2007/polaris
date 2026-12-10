@@ -3180,6 +3180,10 @@
                 "url": "Dirección web",
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
+                "command": "Comando",
+                "shell": "Ejecutar con",
+                "window": "Mostrar su ventana",
+                "text": "Texto que escribir",
                 "key": "Tecla",
                 "ms": "Milisegundos",
                 "automation": "Automatización",
@@ -3190,11 +3194,17 @@
                 "website": "Abrir una web",
                 "run": "Abrir programa",
                 "hotkey": "Pulsar un atajo",
+                "command": "Ejecutar un comando",
+                "text": "Escribir texto",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
                 "automation": "Lanzar automatización",
                 "action": "Acción de Polaris",
                 "delay": "Esperar"
+            },
+            "shell": {
+                "system": "Símbolo del sistema / shell",
+                "powershell": "PowerShell"
             },
             "modifier": {
                 "ctrl": "Ctrl",

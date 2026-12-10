@@ -3180,6 +3180,10 @@
                 "url": "Web address",
                 "program": "Program",
                 "args": "Arguments, one per line",
+                "command": "Command",
+                "shell": "Run with",
+                "window": "Show its window",
+                "text": "Text to type",
                 "key": "Key",
                 "ms": "Milliseconds",
                 "automation": "Automation to run",
@@ -3190,11 +3194,17 @@
                 "website": "Open a website",
                 "run": "Run a program",
                 "hotkey": "Press a hotkey",
+                "command": "Run a command",
+                "text": "Type text",
                 "launcher": "Polaris launcher",
                 "polaris": "Polaris call",
                 "automation": "Run an automation",
                 "action": "Polaris action",
                 "delay": "Wait"
+            },
+            "shell": {
+                "system": "Command Prompt / shell",
+                "powershell": "PowerShell"
             },
             "modifier": {
                 "ctrl": "Ctrl",
