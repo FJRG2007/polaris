@@ -45,9 +45,21 @@ export function passedOverOf(value: unknown): Array<{ provider: string; kind: Fa
     return parsed.success ? parsed.data : [];
 }
 
+/** Why Amazon Bedrock refused a streamed call: `permission` (the IAM identity
+ *  of the key lacks `bedrock:InvokeModelWithResponseStream`) or `no-streaming`
+ *  (the model does not stream). */
+export const BEDROCK_STREAM_REFUSALS = ["permission", "no-streaming"] as const;
+export type BedrockStreamRefusal = (typeof BEDROCK_STREAM_REFUSALS)[number];
+
+/** The specific cause behind a failure's kind, when the words for the kind
+ *  alone would send the reader the wrong way. */
+export const FAILURE_DETAILS = ["bedrock-stream-permission", "bedrock-no-streaming", "bedrock-model-access"] as const;
+export type FailureDetail = (typeof FAILURE_DETAILS)[number];
+
 export interface ProviderFailure {
     kind: FailureKind;
     status: number | null;
+    detail?: FailureDetail;
 }
 
 /**
@@ -275,6 +287,7 @@ function kindOfStatus(status: number, text: string): FailureKind {
 
 export interface CallErrorShape {
     statusCode?: unknown;
+    responseHeaders?: unknown;
     responseBody?: unknown;
     message?: unknown;
     lastError?: unknown;
@@ -287,6 +300,82 @@ export function callError(error: unknown, depth = 0): CallErrorShape | null {
     const shape = error as CallErrorShape;
     if (typeof shape.statusCode === "number") return shape;
     return callError(shape.lastError, depth + 1) ?? callError(shape.cause, depth + 1);
+}
+
+/** The action ConverseStream is authorized by (AWS ConverseStream reference:
+ *  "requires permission for the `bedrock:InvokeModelWithResponseStream`
+ *  action"); IAM names it in an AccessDeniedException's message. */
+const STREAM_ACTION = /bedrock:InvokeModelWithResponseStream/i;
+/** AWS documents ValidationException for ConverseStream but not its wording
+ *  for a model that cannot stream ("check `responseStreamingSupported`"), so
+ *  the exception name decides and the message only has to speak of streaming
+ *  as unsupported. */
+const NO_STREAMING = /stream\w*[^.]{0,60}\bnot\b|(\bnot\b|n't|\bno\b)[^.]{0,60}stream/i;
+
+/** The exception an AWS error is, from `x-amzn-ErrorType` (its value can carry
+ *  a `:url` suffix) or the body's own type, lower-cased. */
+function amazonErrorType(found: CallErrorShape, reasons: readonly string[]): string | null {
+    const headers = found.responseHeaders;
+    if (typeof headers === "object" && headers !== null) {
+        for (const [name, value] of Object.entries(headers as Record<string, unknown>)) {
+            if (name.toLowerCase() === "x-amzn-errortype" && typeof value === "string") {
+                return (value.split(":")[0] ?? "").trim().toLowerCase();
+            }
+        }
+    }
+    return reasons.find((reason) => reason.endsWith("exception")) ?? null;
+}
+
+/**
+ * Why Amazon Bedrock refused a streamed call, or null for any other error.
+ * Pure. Matches the documented exceptions (AccessDeniedException, 403, with the
+ * action named in the message; ValidationException, 400) and never an error
+ * string of AWS's own invention.
+ */
+export function bedrockStreamRefusal(error: unknown): BedrockStreamRefusal | null {
+    const found = callError(error);
+    if (!found) return null;
+    const status = found.statusCode as number;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    const type = amazonErrorType(found, reasons);
+    if (STREAM_ACTION.test(text) && (type === "accessdeniedexception" || status === 403)) return "permission";
+    if (status === 400 && type === "validationexception" && NO_STREAMING.test(text)) return "no-streaming";
+    return null;
+}
+
+/** Bedrock's own words for a model this AWS account has no access to:
+ *  "<model> is not available for this account" (seen from the service) and
+ *  the Marketplace agreement still being created (AWS troubleshooting guide,
+ *  MPAgreementBeingCreated: "Your account is not authorized to access this
+ *  model"). Only read as Bedrock's when the error is an AWS one. */
+const MODEL_ACCESS = /is not available for this account|not authorized to access this model|use case details have not been submitted/i;
+/** The documented exceptions that mean the same: Anthropic's use case form
+ *  not filled (FTUFormNotFilled, 404) and the model's Marketplace agreement
+ *  being created (MPAgreementBeingCreated, 403). */
+const MODEL_ACCESS_TYPES = ["ftuformnotfilled", "mpagreementbeingcreated"];
+
+/**
+ * Whether Amazon Bedrock refused because this AWS account is not entitled to
+ * the model, which no key change fixes. Pure.
+ */
+export function bedrockModelAccessRefused(error: unknown): boolean {
+    const found = callError(error);
+    if (!found) return false;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    const type = amazonErrorType(found, reasons);
+    if (type && MODEL_ACCESS_TYPES.includes(type)) return true;
+    return MODEL_ACCESS.test(text) && (/bedrock/i.test(text) || hasAmazonHeader(found));
+}
+
+function hasAmazonHeader(found: CallErrorShape): boolean {
+    const headers = found.responseHeaders;
+    return (
+        typeof headers === "object" &&
+        headers !== null &&
+        Object.keys(headers).some((name) => name.toLowerCase() === "x-amzn-errortype")
+    );
 }
 
 /** What `credit.ts` marks a refusal with when the model needs credit the
@@ -310,6 +399,17 @@ export function isPaidModelError(error: unknown, depth = 0): boolean {
  */
 export function classifyProviderFailure(error: unknown): ProviderFailure {
     if (isPaidModelError(error)) return { kind: "paid", status: 402 };
+    const refusal = bedrockStreamRefusal(error);
+    if (refusal) {
+        const status = (callError(error)?.statusCode as number | undefined) ?? null;
+        return refusal === "permission"
+            ? { kind: "key", status, detail: "bedrock-stream-permission" }
+            : { kind: "model", status, detail: "bedrock-no-streaming" };
+    }
+    if (bedrockModelAccessRefused(error)) {
+        const status = (callError(error)?.statusCode as number | undefined) ?? null;
+        return { kind: "model", status, detail: "bedrock-model-access" };
+    }
     const found = callError(error);
     if (!found) {
         const read = reasonsOf(error);
@@ -358,6 +458,8 @@ export const polarFailureSchema = z.object({
      *  refused, which is not always the one picked. Absent on a failure
      *  stored before it was recorded. */
     model: z.string().max(160).optional(),
+    /** The specific cause, when the kind's sentence alone would mislead. */
+    detail: z.enum(FAILURE_DETAILS).optional(),
     /** The provider's own sentence about the refusal (`providerSaid`), only
      *  on the reader's own key: on the deployment's key it is about an
      *  account the reader does not hold. */
