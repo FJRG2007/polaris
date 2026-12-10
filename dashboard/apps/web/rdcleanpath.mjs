@@ -10,6 +10,7 @@
  */
 
 import tls from "node:tls";
+import crypto from "node:crypto";
 
 /** RDCleanPath's version number (IronRDP `VERSION_1`: 3389 + 1). */
 export const RDCLEANPATH_VERSION = 3390;
@@ -192,11 +193,60 @@ export function certChainOf(socket) {
     return chain;
 }
 
-export function startTls(socket) {
+/**
+ * What the TLS library's error says went wrong in the handshake, as the TLS
+ * alert number it stands for: 40 handshake failure, 70 protocol version, 71
+ * insufficient security. A connection the computer dropped mid-handshake is a
+ * 40 as well (an old schannel often just hangs up). Undefined for anything
+ * else (a timeout), so a caller never reports an alert nobody sent. OpenSSL
+ * and BoringSSL (Electron) word the same alerts differently; both are matched.
+ */
+export function handshakeAlert(error) {
+    const text = `${error?.code ?? ""} ${error?.message ?? ""}`.toUpperCase();
+    if (/PROTOCOL_VERSION|UNSUPPORTED_PROTOCOL|NO_PROTOCOLS_AVAILABLE|WRONG_VERSION_NUMBER/.test(text)) return 70;
+    if (/INSUFFICIENT_SECURITY/.test(text)) return 71;
+    if (/HANDSHAKE_FAILURE|NO_SHARED_CIPHER|NO_CIPHERS|ECONNRESET|DISCONNECTED BEFORE SECURE|SOCKET HANG UP|CLOSED BEFORE|EPIPE/.test(text)) return 40;
+    return undefined;
+}
+
+let legacyOptions;
+
+/**
+ * The permissive profile a Windows computer with old security settings needs,
+ * the way FreeRDP's `/tls-seclevel:0` and `/tls:ciphers:...` and mstsc's own
+ * schannel do: TLS 1.0 and up, every cipher at security level 0 (RSA key
+ * exchange, SHA-1, CBC, 3DES), and classic key-exchange groups only, because
+ * the hybrid post-quantum share a current OpenSSL or BoringSSL puts in the
+ * hello is a large block an old RDP server may refuse outright. Each option is
+ * kept only if this build's TLS library accepts it: BoringSSL (Electron) has no
+ * `@SECLEVEL` cipher syntax and OpenSSL builds differ in what they enable.
+ */
+export function legacyTlsOptions() {
+    if (legacyOptions) return legacyOptions;
+    const secureOptions = crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT ?? 0;
+    const candidates = [
+        { minVersion: "TLSv1", ciphers: "ALL:@SECLEVEL=0", ecdhCurve: "X25519:P-256:P-384:P-521", secureOptions },
+        { minVersion: "TLSv1", ciphers: "ALL:@SECLEVEL=0", secureOptions },
+        { minVersion: "TLSv1", ecdhCurve: "X25519:P-256:P-384:P-521", secureOptions },
+        { minVersion: "TLSv1", secureOptions },
+        { minVersion: "TLSv1" }
+    ];
+    legacyOptions = candidates.find((options) => {
+        try {
+            tls.createSecureContext(options);
+            return true;
+        } catch {
+            return false;
+        }
+    }) ?? {};
+    return legacyOptions;
+}
+
+export function startTls(socket, options = {}) {
     return new Promise((resolve, reject) => {
         // The computer's certificate is self-signed more often than not; the
         // client checks it, as a desktop RDP client does, from the chain sent back.
-        const secure = tls.connect({ socket, rejectUnauthorized: false });
+        const secure = tls.connect({ socket, rejectUnauthorized: false, ...options });
         const timer = setTimeout(() => {
             secure.destroy();
             reject(new Error("TLS handshake timed out"));
@@ -217,9 +267,33 @@ export function startTls(socket) {
  * The computer's half of an RDCleanPath session on a socket already open to
  * it: forwards the client's X.224 request, reads the answer and upgrades to TLS.
  */
-export async function rdpHandshake(socket, x224Request) {
+export async function rdpHandshake(socket, x224Request, options = {}) {
     socket.write(x224Request);
     const x224 = await readTpkt(socket);
-    const secure = await startTls(socket);
+    const secure = await startTls(socket, options);
     return { x224, secure, certChain: certChainOf(secure) };
+}
+
+/**
+ * `rdpHandshake`, and when the computer turns the TLS down (see
+ * `handshakeAlert`) once more on a fresh connection - a failed handshake
+ * leaves the old one dead - with the permissive profile. `redial` opens that
+ * connection. Resolves with the socket the session ended up on; rejects with
+ * the first failure, which is the one that explains it.
+ */
+export async function rdpHandshakeRetrying(socket, x224Request, redial) {
+    try {
+        return { socket, ...(await rdpHandshake(socket, x224Request)) };
+    } catch (first) {
+        socket.destroy();
+        if (handshakeAlert(first) === undefined) throw first;
+        let again;
+        try {
+            again = await redial();
+            return { socket: again, ...(await rdpHandshake(again, x224Request, legacyTlsOptions())) };
+        } catch {
+            again?.destroy();
+            throw first;
+        }
+    }
 }

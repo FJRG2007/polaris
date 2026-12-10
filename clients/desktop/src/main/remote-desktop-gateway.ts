@@ -131,12 +131,12 @@ async function openRdp(ws: WebSocket, request: Buffer, leftover: Buffer, origin:
         ws.send(rdcp.encodeError({ wsa: rdcp.wsaCode(error) }));
         return ws.close(4004);
     }
-    let handshake: Awaited<ReturnType<typeof rdcp.rdpHandshake>>;
+    let handshake: Awaited<ReturnType<typeof rdcp.rdpHandshakeRetrying>>;
     try {
-        handshake = await rdcp.rdpHandshake(remote, fields.x224);
-    } catch {
-        remote.destroy();
-        ws.send(rdcp.encodeError({ tlsAlert: 40 }));
+        handshake = await rdcp.rdpHandshakeRetrying(remote, fields.x224, () => dial(target));
+    } catch (error) {
+        console.error(`polaris desktop: RDP handshake failed - ${(error as NodeJS.ErrnoException)?.code ?? (error as Error)?.message}`);
+        ws.send(rdcp.encodeError({ tlsAlert: rdcp.handshakeAlert(error) }));
         return ws.close(4005);
     }
     if (ws.readyState !== ws.OPEN) return void handshake.secure.destroy();
