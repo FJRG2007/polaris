@@ -587,7 +587,7 @@ jobs:
     needs: plan
     # Only when its tests are among the ones this change reaches.
     if: ${{ needs.plan.outputs.mls == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
