@@ -1,11 +1,12 @@
 {
     "name": "@polaris-app/cloud-servers",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "description": "Cloud servers: create, run, resize and destroy servers at eight cloud providers, each enrolled as a Polaris server on first boot, with what they cost. A section of Servers on every Polaris.",
     "polaris": {
         "id": "cloud-servers",
+        "hostApi": "1.19",
         "extension": "src/lib/cloud-extension.ts#cloudServersExtension",
         "slot": "src/screens/extension-slot.tsx#CloudServersSlot",
         "integrations": {

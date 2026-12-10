@@ -10,17 +10,21 @@ import Link from "next/link";
 import { useState } from "react";
 import { useCloudT } from "./i18n";
 import { PROVIDER_NAMES } from "../lib/providers/types";
-import { ArrowRight, Cloud, Plus, Trash2 } from "lucide-react";
+import { hostUi } from "@polaris/app-host/client";
+import { ArrowRight, ArrowRightLeft, Cloud, Plus, Trash2 } from "lucide-react";
 import { Button, EmptyState } from "@polaris/ui";
 import type { CloudConnectionsProps, HubAccount } from "../lib/connections-slot";
 import { CLOUD_PAGE } from "../lib/cloud-routes";
 import { ConnectDialog, RemoveAccountDialog } from "./cloud-servers-screen";
+
+const { TransferDialog } = hostUi.transferDialog;
 
 export function CloudConnectionsSection(props: CloudConnectionsProps) {
     const t = useCloudT();
     const [accounts, setAccounts] = useState<HubAccount[]>(props.accounts);
     const [connectOpen, setConnectOpen] = useState(false);
     const [removing, setRemoving] = useState<HubAccount | null>(null);
+    const [transferring, setTransferring] = useState<HubAccount | null>(null);
     const org = props.orgName;
 
     return (
@@ -91,6 +95,16 @@ export function CloudConnectionsSection(props: CloudConnectionsProps) {
                                 ) : null}
                             </div>
                             {props.canManage ? (
+                                <div className="flex shrink-0 gap-1">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("accounts.transfer")}
+                                    title={t("accounts.transfer")}
+                                    onClick={() => setTransferring(account)}
+                                >
+                                    <ArrowRightLeft className="size-4" />
+                                </Button>
                                 <Button
                                     variant="ghost"
                                     size="icon"
@@ -100,6 +114,7 @@ export function CloudConnectionsSection(props: CloudConnectionsProps) {
                                 >
                                     <Trash2 className="size-4" />
                                 </Button>
+                                </div>
                             ) : null}
                         </li>
                     ))}
@@ -117,6 +132,16 @@ export function CloudConnectionsSection(props: CloudConnectionsProps) {
                             { ...account, failing: account.lastError !== null }
                         ]);
                     }}
+                />
+            ) : null}
+            {transferring ? (
+                <TransferDialog
+                    open
+                    onOpenChange={(open: boolean) => !open && setTransferring(null)}
+                    kind="cloud"
+                    id={transferring.id}
+                    name={transferring.name}
+                    onDone={() => window.location.reload()}
                 />
             ) : null}
             {removing ? (

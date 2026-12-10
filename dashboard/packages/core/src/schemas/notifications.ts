@@ -610,6 +610,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "account.transfer",
+        group: "people",
+        label: "Ownership transfers",
+        description: "Somebody offered to hand you something, or answered your offer.",
+        level: "info",
+        target: "/account/organizations",
+        // Mailed like an invitation: nothing moves until it is answered, and the
+        // offer lapses after a day.
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "account.security",
         group: "security",
         label: "Account security changed",

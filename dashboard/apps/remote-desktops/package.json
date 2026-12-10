@@ -1,12 +1,12 @@
 {
     "name": "@polaris-app/remote-desktops",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "description": "Remote desktops: the office computers a person may use, opened in the browser over RDP or VNC, or a Polaris server's terminal over SSH. An installable Polaris app.",
     "polaris": {
         "id": "remote-desktops",
-        "hostApi": "1.15",
+        "hostApi": "1.19",
         "extension": "src/lib/remote-desktops-extension.ts#remoteDesktopsExtension",
         "integrations": {
             "screenKinds": [

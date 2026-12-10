@@ -1,0 +1,121 @@
+"use server";
+
+/**
+ * What the transfer dialog and the incoming-offers list ask the server. Each
+ * action validates its input, answers for the signed-in account, and reports a
+ * refusal as `{ error }` in the reader's language instead of throwing. The
+ * permission checks themselves live in `lib/transfer`, on both sides of a move.
+ */
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/session";
+import * as transfers from "@/lib/transfer/service";
+import { getTranslations } from "@/lib/i18n/request";
+import { TransferError } from "@/lib/transfer/errors";
+import { transferKindSchema, transferTargetSchema, type TransferImpact, type TransferKind } from "@/lib/transfer/kinds";
+
+const target = z.object({
+    kind: transferKindSchema,
+    id: z.string().uuid(),
+    target: transferTargetSchema,
+    newName: z.string().trim().min(1).max(120).nullish()
+});
+const destinations = z.object({ kind: transferKindSchema, id: z.string().uuid(), query: z.string().trim().max(100).default("") });
+const offer = z.object({ id: z.string().uuid() });
+
+export type TransferFailure = { error: string; code?: string };
+type Failure = TransferFailure;
+
+/** Where a moved thing is listed, so the screens it left and reached read fresh. */
+const PATHS = ["/apps/deploy", "/tasks", "/remote-desktops", "/apps/installed", "/apps/servers", "/apps/games", "/account/organizations"];
+
+function refresh(): void {
+    for (const path of PATHS) revalidatePath(path);
+}
+
+async function actor() {
+    const user = await requireUser();
+    return { id: user.id, isAdmin: user.isAdmin };
+}
+
+async function failure(caught: unknown): Promise<Failure> {
+    const t = await getTranslations("ownership");
+    if (caught instanceof TransferError) return { error: t(`errors.${caught.code}`, { value: caught.value ?? "" }), code: caught.code };
+    console.error(caught);
+    return { error: t("errors.generic") };
+}
+
+async function invalid(): Promise<Failure> {
+    return { error: (await getTranslations("ownership"))("errors.invalid") };
+}
+
+export async function transferDestinationsAction(raw: unknown): Promise<Failure | { self: boolean; orgs: transfers.DestinationChoice[] }> {
+    const parsed = destinations.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        return await transfers.listDestinations(await actor(), parsed.data.kind, parsed.data.id, parsed.data.query);
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function previewTransferAction(raw: unknown): Promise<Failure | transfers.TransferPreview> {
+    const parsed = target.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        return await transfers.previewTransfer(await actor(), parsed.data);
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function transferAction(raw: unknown): Promise<Failure | { status: "moved" | "offered"; to: string | null; impact: TransferImpact }> {
+    const parsed = target.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        const done = await transfers.requestTransfer(await actor(), parsed.data);
+        refresh();
+        return { status: done.status, to: done.status === "offered" ? done.to : null, impact: done.impact };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export interface OfferView {
+    readonly id: string;
+    readonly kind: TransferKind;
+    readonly name: string;
+    readonly from: string;
+    readonly expiresAt: string;
+}
+
+export async function listOffersAction(): Promise<OfferView[]> {
+    const user = await requireUser();
+    const offers = await transfers.listOffers(user.id);
+    return offers.map((one) => ({ ...one, expiresAt: one.expiresAt.toISOString() }));
+}
+
+export async function acceptOfferAction(raw: unknown): Promise<Failure | { accepted: true }> {
+    const parsed = offer.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        await transfers.acceptOffer(await actor(), parsed.data.id);
+        refresh();
+        return { accepted: true };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function declineOfferAction(raw: unknown): Promise<Failure | { declined: true }> {
+    const parsed = offer.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        await transfers.declineOffer(await actor(), parsed.data.id);
+        refresh();
+        return { declined: true };
+    } catch (caught) {
+        return failure(caught);
+    }
+}

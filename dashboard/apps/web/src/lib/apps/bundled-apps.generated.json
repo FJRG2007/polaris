@@ -221,7 +221,7 @@
     },
     {
         "id": "cloud-servers",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Cloud servers",
             "es-ES": "Servidores cloud"
@@ -2327,7 +2327,7 @@
     },
     {
         "id": "remote-desktops",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Remote desktops",
             "es-ES": "Escritorios remotos"
