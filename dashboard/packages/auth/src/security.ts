@@ -308,7 +308,66 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
         select: { id: true, bannedAt: true }
     });
     if (!user || user.bannedAt) return false;
+    // Advanced protection only lets a passkey in, so a link that could never
+    // finish the sign-in is not sent at all.
+    if (await advancedProtectionEnrolled(user.id)) return false;
     return (await getUserSecurity(user.id)).emailLinkSignIn;
+}
+
+/**
+ * Whether the account enrolled itself in advanced protection: every session
+ * opened with a passkey or a security key, and no way in that a phished
+ * password, mailbox or connected account could stand in for.
+ */
+export async function advancedProtectionEnrolled(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    return Boolean(row?.advancedProtectionAt);
+}
+
+/**
+ * Whether advanced protection asks this session for a passkey sign-in: the
+ * account is enrolled, and the session was opened after it enrolled some way
+ * other than a passkey. Sessions already open when the owner enrolled keep
+ * working - enrolling is never what signs somebody out of their own devices.
+ */
+export async function advancedProtectionOwesKey(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    if (!row?.advancedProtectionAt) return false;
+    const [session, state] = await Promise.all([
+        prisma.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } }),
+        prisma.sessionState.findUnique({ where: { sessionId }, select: { signInMethod: true } })
+    ]);
+    if (state?.signInMethod === "passkey") return false;
+    if (session && session.createdAt < row.advancedProtectionAt) return false;
+    return true;
+}
+
+/** The passkeys an account enrolled in advanced protection must always keep. */
+export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+
+/** Enroll the account in advanced protection, or take it back out. */
+export async function setAdvancedProtection(userId: string, enrolled: boolean): Promise<void> {
+    await upsertSecurity(userId, { advancedProtectionAt: enrolled ? new Date() : null });
+}
+
+/** Whether Polar and the agents acting for this account are kept off the network. */
+export async function polarLockdownOn(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { polarLockdown: true }
+    });
+    return row?.polarLockdown === true;
+}
+
+/** Keep Polar off the network for this account, or let it back on. */
+export async function setPolarLockdown(userId: string, on: boolean): Promise<void> {
+    await upsertSecurity(userId, { polarLockdown: on });
 }
 
 // ---------------------------------------------------------------------------

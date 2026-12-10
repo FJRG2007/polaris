@@ -27,7 +27,7 @@ import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { emailLinkSignInAllowed, passwordConfirmed } from "./security.js";
+import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed } from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
@@ -1201,6 +1201,7 @@ async function sessionHeldBack(
  * a policy that cannot be read is the stored defaults, which require nothing.
  */
 async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean> {
+    if (await advancedProtectionOwesKey(userId, sessionId)) return true;
     const row = await prisma.setting.findUnique({
         where: { key: INSTANCE_SECURITY_SETTING_KEY },
         select: { value: true }
@@ -1216,11 +1217,16 @@ async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
     if (!phishingResistantApplies(scope, user?.isAdmin === true)) return false;
+    return !(await openedWithPasskey(sessionId));
+}
+
+/** Whether this session's sign-in was recorded as a passkey or security key. */
+async function openedWithPasskey(sessionId: string): Promise<boolean> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: { signInMethod: true }
     });
-    return state?.signInMethod !== "passkey";
+    return state?.signInMethod === "passkey";
 }
 
 /**
@@ -1334,6 +1340,19 @@ export async function refuseProtectedEndpoint(
         return refused(
             "Your account is locked down. Lift it under Security before changing anything else.",
             "ACCOUNT_LOCKED_DOWN"
+        );
+    }
+    // Advanced protection keeps a spare: removing a passkey that would leave
+    // fewer than two is refused here, where the browser calls it directly, and
+    // not only on the screen that offers it.
+    if (
+        endpoint === "/passkey/delete-passkey" &&
+        (await advancedProtectionEnrolled(session.user.id)) &&
+        (await prisma.passkey.count({ where: { userId: session.user.id } })) <= ADVANCED_PROTECTION_MIN_PASSKEYS
+    ) {
+        return refused(
+            "Advanced protection keeps at least two passkeys. Add another before removing this one.",
+            "ADVANCED_PROTECTION_KEYS"
         );
     }
 

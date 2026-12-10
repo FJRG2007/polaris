@@ -40,6 +40,7 @@ import {
 import { polarAccessFor, polarCaller } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { polarTools } from "@/lib/polar/tools";
+import { polarLockdownOn } from "@polaris/auth";
 import { polarAskTools } from "@/lib/polar/ask-tools";
 import { settleUnansweredAsks } from "@/lib/polar/ask";
 import { checkFormReply } from "@/lib/polar/forms";
@@ -174,6 +175,11 @@ import { polarServerTools, serverCommandApprovalFor } from "@/lib/polar/server-c
 
 export const dynamic = "force-dynamic";
 
+/** Said to the model on a turn under lockdown mode, so it tells the person why
+ *  rather than claiming it has no web access at all. */
+const LOCKDOWN_PROMPT =
+    "Lockdown mode is on for this account (Account > Security). Web search, reading pages, connectors and the person's own scripts are switched off. If the person asks for any of them, say lockdown mode is on and that they can turn it off under Account > Security.";
+
 /** Biggest request accepted: a conversation plus a few pictures. */
 const BODY_MAX = 12 * 1024 * 1024;
 /** Most messages one request may carry. */
@@ -286,6 +292,10 @@ export async function POST(request: Request): Promise<Response> {
     // The chat's custom agent (`lib/polar/agents`): the one it was started with,
     // read again on every turn so an edit to the agent reaches it at once.
     const agent = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId, org);
+    // Lockdown mode keeps the web, connectors and the person's own scripts out
+    // of the turn, so a page or file with hidden instructions has nowhere to
+    // send what it read.
+    const lockedDown = await polarLockdownOn(user.id);
     const [toolset, connectorSet, customSet] = await Promise.all([
         polarTools(user, body.data.code, {
             tools: body.data.off,
@@ -312,10 +322,10 @@ export async function POST(request: Request): Promise<Response> {
     // connectors' while they are on for this turn.
     const catalog = [
         ...toolset.catalog,
-        ...(body.data.connectors ? connectorSet.catalog : [])
+        ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
     // The connector tools this turn offers, for the system prompt's naming.
-    const offeredConnectors = body.data.connectors
+    const offeredConnectors = body.data.connectors && !lockedDown
         ? Object.keys(connectorSet.tools).filter((name) => !off.has(name))
         : [];
     // Known to the check even while memory is off, so an older turn that used
@@ -504,7 +514,9 @@ export async function POST(request: Request): Promise<Response> {
         : "";
     // The web is the administrator's to allow and the person's to switch off
     // for a turn; either one off and the tools are simply not offered.
-    const web = access.web && body.data.web && (agent?.web ?? true);
+    // Lockdown mode (Account > Security) is the person's own standing "no":
+    // nothing that reaches outside Polaris is offered while it is on.
+    const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
     const webTools = web ? polarWebTools(resolved.credential.provider, resolved.option.model) : {};
     // Reading a repository is reading the web, under the same switch. Always
     // registered; sent while the page shared or the conversation names one.
@@ -528,7 +540,7 @@ export async function POST(request: Request): Promise<Response> {
         ...(web ? repoTools : {}),
         ...(web ? browserTools : {}),
         ...Object.fromEntries(offeredConnectors.map((name) => [name, connectorSet.tools[name]!])),
-        ...Object.fromEntries(Object.entries(customSet.tools).filter(([name]) => !off.has(name))),
+        ...(lockedDown ? {} : Object.fromEntries(Object.entries(customSet.tools).filter(([name]) => !off.has(name)))),
         ...skillTools
     }, agentRules);
     // Subagents (`lib/polar/subagents`): a child run of this loop with a subset
@@ -762,6 +774,7 @@ export async function POST(request: Request): Promise<Response> {
             polarSystemPrompt(user.name, instructions, memories, web),
             agent ? agentPrompt(agent) : "",
             connectorsPrompt(connectorSet, offeredConnectors),
+            lockedDown ? LOCKDOWN_PROMPT : "",
             codeTaskPrompt(body.data.code),
             skillsPrompt(skills),
             enigma ? enigmaPrompt(enigmaSkills) : "",

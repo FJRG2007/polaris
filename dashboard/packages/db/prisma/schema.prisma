@@ -1682,6 +1682,16 @@ model UserSecurity {
     // case. Optional: making somebody write an essay while they are frightened is
     // how the switch does not get pressed.
     lockdownNote String?
+    // Advanced protection, which the owner enrolled in themselves. While set,
+    // every session must have been opened with a passkey or a security key -
+    // a password, an emailed link or a connected account no longer gets past
+    // the security-key step - no emailed sign-in link is sent, and the last two
+    // passkeys cannot be removed, so the account always keeps a spare.
+    advancedProtectionAt DateTime?
+    // Polar and the agents acting for this account may not reach the web or
+    // any outside service while this is on, so a page or a file carrying
+    // hidden instructions has nowhere to send what it reads.
+    polarLockdown Boolean @default(false)
     // Whether a session stops working when it turns up in a different browser or
     // on a different operating system than the one it was opened in.
     //

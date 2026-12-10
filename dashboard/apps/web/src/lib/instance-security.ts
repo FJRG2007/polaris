@@ -25,7 +25,7 @@ import { prisma } from "@polaris/db";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { phoneCodeRoute } from "@/lib/messaging/code-senders";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { getUserSecurity, twoFactorEnabled } from "@polaris/auth";
+import { advancedProtectionEnrolled, advancedProtectionOwesKey, getUserSecurity, twoFactorEnabled } from "@polaris/auth";
 import {
     INSTANCE_SECURITY_DEFAULTS,
     INSTANCE_SECURITY_SETTING_KEY,
@@ -167,6 +167,9 @@ export async function owesPhishingResistantSignIn(
     sessionId: string,
     isAdmin?: boolean
 ): Promise<boolean> {
+    // The account's own advanced protection asks the same of new sign-ins,
+    // whatever the instance requires.
+    if (await advancedProtectionOwesKey(userId, sessionId)) return true;
     const { requirePhishingResistant: scope } = await getInstanceSecurity();
     if (scope === "off") return false;
     const admin =
@@ -182,6 +185,7 @@ export async function owesPhishingResistantSignIn(
 
 /** Whether the policy asks this account for passkey sign-ins at all. */
 export async function phishingResistantRequiredFor(userId: string): Promise<boolean> {
+    if (await advancedProtectionEnrolled(userId)) return true;
     const { requirePhishingResistant: scope } = await getInstanceSecurity();
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });

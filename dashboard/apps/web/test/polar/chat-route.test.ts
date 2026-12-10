@@ -42,6 +42,7 @@ const state = {
     hit: null as null | { used: number; amount: number; period: string },
     recorded: [] as unknown[],
     web: true,
+    lockdown: false,
     enigma: false,
     models: [] as MockLanguageModelV4[],
     unreadable: null as string | null,
@@ -87,6 +88,11 @@ vi.mock("@/lib/polar/agents/defaults", () => ({ polarAgentDefault: async () => n
 // real store would wait on a database this suite does not have.
 vi.mock("@/lib/polar/router/store", async () => ({
     polarRouting: async () => (await import("@/lib/polar/routing")).POLAR_ROUTING_DEFAULTS
+}));
+// Lockdown mode (Account > Security), read straight from the account's row.
+vi.mock("@polaris/auth", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@polaris/auth")>()),
+    polarLockdownOn: async () => state.lockdown
 }));
 vi.mock("@/lib/polar/access", async () => ({
     ...(await (await import("./fixtures/open-polar-access")).openPolarAccess()),
@@ -423,6 +429,7 @@ beforeEach(() => {
     state.ensured = [];
     state.signals = [];
     state.web = true;
+    state.lockdown = false;
     state.models = [];
     state.unreadable = null;
     state.failWith = null;
@@ -932,6 +939,15 @@ describe("Polar on the web", () => {
         expect(names).not.toContain("read_page");
         expect(names).not.toContain("search_web");
         expect(names).toContain("read_tasks");
+    });
+
+    it("offers nothing that reaches outside Polaris under lockdown mode, and says why", async () => {
+        state.lockdown = true;
+        const names = await offered(body({ messages: LOADED }));
+        expect(names.filter((name) => /web|page|repo_|browser|weather/.test(name))).toEqual([]);
+        expect(names).toContain("read_tasks");
+        const system = JSON.stringify(state.models[0]!.doStreamCalls[0]!.prompt[0]);
+        expect(system).toContain("Lockdown mode is on");
     });
 
     it("offers no web tool for a turn the person switched it off for", async () => {

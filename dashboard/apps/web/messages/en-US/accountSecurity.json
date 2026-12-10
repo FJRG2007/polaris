@@ -118,7 +118,8 @@
         "blockOwnDevice": "You are using this device, so it cannot be blocked from here.",
         "unknownDevice": "That device is no longer listed. Reload the page.",
         "lastRequiredPasskey": "This is your last passkey, and this Polaris requires signing in with one. Add another before removing it.",
-        "passkeyRetry": "The passkey was not removed. Try again."
+        "passkeyRetry": "The passkey was not removed. Try again.",
+        "advancedProtectionKeys": "Advanced protection keeps at least {count} passkeys. Add another before removing this one."
     },
     "phone": {
         "confirmationMessage": "{code} is your Polaris confirmation code. It expires in {minutes} minutes."
@@ -783,5 +784,65 @@
         "waitingStrict": "Approve this device on one where your chats open. Check it shows this code:",
         "denied": "Another of your devices refused this one. Unlock it another way.",
         "noOtherDevice": "None of your other devices is signed in. Unlock it another way."
+    },
+    "advanced": {
+        "title": "Advanced protection",
+        "enrolledTitle": "Advanced protection is on",
+        "description": "For accounts that are worth targeting. Only a passkey or a security key opens a new sign-in.",
+        "enroll": "Turn on",
+        "leave": "Turn off",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
+        "addPasskey": "Add a passkey",
+        "effects": {
+            "passkey": "New sign-ins need a passkey or a security key. A password, an emailed link or a connected account is not enough.",
+            "links": "No sign-in links are emailed to you.",
+            "spare": "You always keep at least {count} passkeys.",
+            "open": "Devices already signed in stay signed in."
+        },
+        "confirm": {
+            "enrollTitle": "Turn on advanced protection?",
+            "enrollDescription": "From your next sign-in, only a passkey or a security key gets in. You stay signed in where you are now.",
+            "leaveTitle": "Turn off advanced protection?",
+            "leaveDescription": "A password and your second step will open new sign-ins again."
+        }
+    },
+    "polarLockdown": {
+        "title": "Lockdown mode for Polar",
+        "description": "Polar and your agents cannot reach the web or outside services, so hidden instructions in a page or file have nowhere to send your data.",
+        "confirm": {
+            "onTitle": "Turn on lockdown mode?",
+            "onDescription": "Web search, page reading, connectors and anything else that reaches outside Polaris stop working for Polar until you turn it off.",
+            "on": "Turn on",
+            "offTitle": "Turn off lockdown mode?",
+            "offDescription": "Polar can use the web and your connectors again.",
+            "off": "Turn off"
+        }
+    },
+    "recommendations": {
+        "title": "Security recommendations",
+        "staleSessions": {
+            "title": "{count, plural, one {# device has not been used in a month} other {# devices have not been used in a month}}",
+            "hint": "Sign out of any you do not recognize."
+        },
+        "secondFactor": {
+            "title": "Add a second step",
+            "hint": "A password alone is one leak away from your account."
+        },
+        "passkey": {
+            "title": "Add a passkey",
+            "hint": "It cannot be phished, and it signs you in with your face, finger or PIN."
+        },
+        "backupCodes": {
+            "title": "Make new backup codes",
+            "hint": "You have used them all. They get you in if your phone is gone."
+        },
+        "successor": {
+            "title": "Name a successor",
+            "hint": "Someone who can close your organizations if you cannot."
+        },
+        "advanced": {
+            "title": "Turn on advanced protection",
+            "hint": "You already have the passkeys it needs."
+        }
     }
 }

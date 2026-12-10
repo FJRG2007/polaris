@@ -34,6 +34,9 @@ import { SuccessorCard, type SuccessorPerson } from "./successor-card";
 import type { TwoFactorMethodStatus } from "@/lib/two-factor-delivery";
 import { Feedback, SettingCard, type SettingLock } from "./setting-card";
 import { LockdownCard } from "./lockdown-card";
+import { AdvancedCard } from "./advanced-card";
+import { RecommendationsCard } from "./recommendations-card";
+import type { Recommendation } from "@/lib/security-recommendations";
 import { ChatRecoveryCard } from "./chat-recovery-card";
 import { KeyRotationCard } from "./key-rotation-card";
 import { DeviceTrustCard } from "./device-trust-card";
@@ -103,6 +106,7 @@ export function SecurityView({
     connections,
     connectionChallenge,
     otherSessions,
+    advanced,
     successor,
     vaultHere,
     part
@@ -158,6 +162,8 @@ export function SecurityView({
     connectionChallenge: ConnectionChallenge;
     /** Open sessions other than this one, which is what a sign-in is approved from. */
     otherSessions: number;
+    /** Advanced protection and Polar's lockdown mode, both the owner's own choice. */
+    advanced: { enrolled: boolean; polarLockdown: boolean; minPasskeys: number; recommendations: Recommendation[] };
     /** The account named to close this one's organizations if its owner dies. */
     successor: SuccessorPerson | null;
     /** This account has a vault on this instance, which cannot hold its own second factor. */
@@ -208,6 +214,7 @@ export function SecurityView({
 
     return (
         <div className="flex flex-col gap-4">
+            {signIn ? <RecommendationsCard items={advanced.recommendations} /> : null}
             {lock ? (
                 <Card>
                     <CardBody className="flex items-start gap-3">
@@ -464,6 +471,17 @@ export function SecurityView({
             {signIn ? <KeyRotationCard /> : null}
             {signIn ? <DeviceTrustCard /> : null}
 
+            {signIn ? (
+                <div id="advanced" className="scroll-mt-20">
+                <AdvancedCard
+                    enrolled={advanced.enrolled}
+                    passkeys={passkeys.length}
+                    minPasskeys={advanced.minPasskeys}
+                    polarLockdown={advanced.polarLockdown}
+                    lock={lock}
+                />
+                </div>
+            ) : null}
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}
 
             <ChangePasswordDialog open={dialog === "password"} onOpenChange={(open) => !open && close()} />
