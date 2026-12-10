@@ -48,9 +48,10 @@ export function useStepUpGate(purpose: GatePurpose) {
     const [error, setError] = useState("");
     const copy = COPY_KEY[purpose];
 
-    async function run<T extends { stepUp?: boolean }>(attempt: () => Promise<T>): Promise<T | null> {
+    // Any answer shape: only one that says `stepUp: true` asks for the proof (a success often has no `stepUp` at all).
+    async function run<T extends object>(attempt: () => Promise<T>): Promise<T | null> {
         const first = await attempt();
-        if (!first.stepUp) return first;
+        if ((first as { stepUp?: unknown }).stepUp !== true) return first;
         return new Promise<T | null>((resolve) => {
             waiting.current = {
                 retry: async () => resolve(await attempt()),
