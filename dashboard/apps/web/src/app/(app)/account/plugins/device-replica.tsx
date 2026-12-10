@@ -381,7 +381,7 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                     )}
                 >
                     <span aria-hidden className={cn("size-2 shrink-0 rounded-full border", picked ? "border-primary bg-primary" : "border-border")} />
-                    <span className="min-w-0 truncate">{pluginText(setting.label, locale)}</span>
+                    <span className="min-w-0 truncate" title={pluginText(setting.label, locale)}>{pluginText(setting.label, locale)}</span>
                 </button>
             ) : (
                 <p className={cn(settingType.small, "truncate text-foreground-subtle")} title={pluginText(setting.label, locale)}>
@@ -448,7 +448,7 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                     </div>
                     {onScreen ? (
                         <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" aria-live="polite">
-                            <p className={cn(settingType.title, "truncate font-medium")}>{say(t, "replica.screen")}</p>
+                            <p className={cn(settingType.title, "truncate font-medium")} title={say(t, "replica.screen")}>{say(t, "replica.screen")}</p>
                             <div className="grid min-w-0 gap-3 sm:grid-cols-2">{screenSettings.map((setting) => field(setting, control(setting)))}</div>
                         </div>
                     ) : current ? (
