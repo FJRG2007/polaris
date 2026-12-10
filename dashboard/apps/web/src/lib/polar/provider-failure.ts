@@ -201,8 +201,9 @@ const NO_KEY_SENT = /authentication required/i;
  *  to Pro users". The key is fine; the plan is not. */
 const PLAN_ONLY = /only available to pro\b/i;
 /** Refused for what the request said, not for who sent it: OpenRouter's
- *  moderation flag and guardrail block are 403s that are not about the key. */
-const CONTENT = /flagged|moderation|guardrail|request blocked/i;
+ *  moderation flag and guardrail block, or a provider's "cannot be served
+ *  under the content policy", are 401/403s that are not about the key. */
+const CONTENT = /flagged|moderation|guardrail|request blocked|content[ _-]?(policy|filter|management)|safety (policy|system)|usage polic/i;
 
 /** Most characters of a body read for its reasons. */
 const BODY_MOST = 16_384;
@@ -454,6 +455,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     }
     // A generic server-error type on a 4xx (Ollama's 404 `api_error`) says
     // less than the status does.
+    // A refusal for the conversation's content is not the key's fault, whatever reason code it wears.
+    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "other", status };
     if (named && !(named === "down" && status < 500)) return { kind: named, status };
     if (status === 429 && BUSY.test(text)) return { kind: "busy", status };
     if (status < 500 && status !== 404 && MODEL.test(text)) return { kind: "model", status };
