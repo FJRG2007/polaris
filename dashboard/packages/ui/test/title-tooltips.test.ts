@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Every `title` shows Polaris's own tooltip instead of the browser's grey box:
+ * Every `title` shows Polaris's own tooltip instead of the browser's gray box:
  * the text moves aside so the browser has nothing to draw, the element keeps
  * it for a screen reader, and one styled tooltip shows after a rest, inside
  * the window.

@@ -1,6 +1,6 @@
 /**
  * Polaris's own tooltip for every `title` on the page, in place of the
- * browser's grey box (which Electron draws as the system's, unstyled). One
+ * browser's gray box (which Electron draws as the system's, unstyled). One
  * listener on the document: the first time the pointer rests on, or the
  * keyboard focuses, an element with a `title`, the text moves to
  * `data-polaris-title` and the `title` is left empty, so the browser never
