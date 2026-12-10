@@ -3483,6 +3483,9 @@ function MessageView({
     const answering = message.parts
         .slice(lastWork ? message.parts.indexOf(lastWork) + 1 : 0)
         .some((part) => part.type === "text" && withoutPseudoToolCalls(part.text).trim() !== "");
+    // The model is thinking right now: its words are drawn as they arrive, and
+    // fold away once the answer starts.
+    const thinkingLive = streaming && !answering && lastWork?.type === "reasoning";
     const current =
         lastTool &&
         (lastTool.tool.state === "input-streaming" || lastTool.tool.state === "input-available")
@@ -3609,6 +3612,7 @@ function MessageView({
                             key={`work-${index}`}
                             messageId={message.id}
                             streaming={streaming && !answering}
+                            follow={thinkingLive ? { open: false } : undefined}
                             current={current}
                             orb={
                                 streaming && !answering
@@ -3650,7 +3654,7 @@ function MessageView({
                                     }
                                     const entry = run.entry;
                                     return entry.type === "reasoning" ? (
-                                        <Reasoning key={message.parts.indexOf(entry)} isStreaming={false}>
+                                        <Reasoning key={message.parts.indexOf(entry)} isStreaming={thinkingLive && entry === lastWork}>
                                             {entry.text}
                                         </Reasoning>
                                     ) : (
