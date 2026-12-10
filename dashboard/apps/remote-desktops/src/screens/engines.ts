@@ -13,7 +13,7 @@
 import type { RdpSettings } from "../model/session-options";
 import { keyFor, type CapturedKey } from "./keyboard-capture";
 
-export type Failure = "unreachable" | "refused" | "tls" | "lost" | "expired";
+export type Failure = "unreachable" | "refused" | "tls" | "securityLayer" | "stalled" | "lost" | "expired";
 
 /** A connect option the client loaded in this page cannot honor. */
 export type Unavailable = "audio" | "keyboardLayout";
@@ -130,6 +130,10 @@ export function rdpFailure(error: unknown): Failure {
         const details = iron.rdcleanpathDetails?.();
         if (details?.httpStatusCode === 403) return "expired";
         if (details?.tlsAlertCode !== undefined) return "tls";
+        // The gateway reached the computer and the handshake failed with no
+        // alert to report (see `handshakeStatus` in rdcleanpath.mjs).
+        if (details?.httpStatusCode === 501) return "securityLayer";
+        if (details?.httpStatusCode === 504) return "stalled";
         return "unreachable";
     }
     if (kind === 5) return "unreachable";

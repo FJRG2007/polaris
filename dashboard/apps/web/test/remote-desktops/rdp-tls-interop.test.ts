@@ -76,6 +76,38 @@ describe("TLS interop with an old RDP computer", () => {
         await expect(rdcp.rdpHandshakeRetrying(socket, Buffer.from([3, 0, 0, 4]), dial)).rejects.toBeTruthy();
         expect(dials).toBe(2);
     });
+
+    it("reads the security the computer chose from its X.224 confirm", () => {
+        expect(rdcp.negotiationOf(confirm)).toEqual({ protocol: 1 });
+        expect(rdcp.negotiationOf(Buffer.from("030000130ed000001234000300080002000000", "hex"))).toEqual({ failure: 2 });
+        // A confirm with no negotiation at all: standard RDP security only.
+        expect(rdcp.negotiationOf(Buffer.from("0300000b06d00000123400", "hex"))).toEqual({ protocol: 0 });
+    });
+
+    it("stops at a computer that refuses TLS, without trying it or retrying", async () => {
+        const refusal = Buffer.from("030000130ed000001234000300080002000000", "hex");
+        let hellos = 0;
+        const port = await listen(net.createServer((raw) => {
+            raw.once("data", () => {
+                raw.write(refusal);
+                raw.on("data", () => hellos++);
+            });
+        }));
+        let dials = 0;
+        const dial = () => new Promise<net.Socket>((resolve) => { dials++; const s = net.connect(port, "127.0.0.1", () => resolve(s)); });
+        const error = await rdcp.rdpHandshakeRetrying(await dial(), Buffer.from([3, 0, 0, 4]), dial).catch((e: unknown) => e);
+        expect(rdcp.handshakeAlert(error)).toBeUndefined();
+        expect(rdcp.handshakeStatus(error)).toBe(501);
+        expect(dials).toBe(1);
+        expect(hellos).toBe(0);
+    });
+
+    it("gives every handshake failure a status or an alert, never neither", () => {
+        expect(rdcp.handshakeStatus(new Error("TLS handshake timed out"))).toBe(504);
+        expect(rdcp.handshakeStatus(new Error("no X.224 answer"))).toBe(504);
+        expect(rdcp.handshakeStatus(new Error("not a TPKT"))).toBe(504);
+        expect(rdcp.handshakeStatus({ code: "ECONNRESET" })).toBeUndefined();
+    });
 });
 
 describe("what a failed RDP connection means to the person", () => {
@@ -86,6 +118,9 @@ describe("what a failed RDP connection means to the person", () => {
         expect(rdpFailure(rdcleanpath({ wsaErrorCode: 10061 }))).toBe("unreachable");
         expect(rdpFailure(rdcleanpath({ httpStatusCode: 403 }))).toBe("expired");
         expect(rdpFailure(rdcleanpath({}))).toBe("unreachable");
+        // Reached, then the handshake failed: never read as the computer being off.
+        expect(rdpFailure(rdcleanpath({ httpStatusCode: 501 }))).toBe("securityLayer");
+        expect(rdpFailure(rdcleanpath({ httpStatusCode: 504 }))).toBe("stalled");
         expect(rdpFailure({ kind: () => 1 })).toBe("refused");
     });
 });

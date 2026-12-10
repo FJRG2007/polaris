@@ -102,6 +102,12 @@ WebSocket carries the TLS session's plaintext; the client runs CredSSP against
 the public key in that chain. Errors are RDCleanPath error PDUs: HTTP 403 for
 a bad ticket, the WSA code for a failed dial (10061 refused, 10060 timeout...),
 a TLS alert for a failed handshake; the screen maps them to its sentences.
+A handshake that fails with no alert to report still carries a status, so it
+never reads as the computer being off: 501 when the computer's X.224 confirm
+rules TLS out (a negotiation failure, or standard RDP security chosen - its
+security layer is set to RDP, which IronRDP does not speak; the gateway stops
+there instead of sending a TLS hello it would ignore), 504 when it connected
+and then stopped answering or answered with something that is not RDP.
 
 The TLS leg uses the library's defaults first. When the computer turns that
 down (alert 40/70/71, no shared cipher, or a hang-up mid-handshake) the

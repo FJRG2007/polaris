@@ -361,3 +361,4 @@ row by hand when its status changes.
 | BUG-0371 | The dependency audit blocked every PR on two MongoDB driver advisories | CI, dependencies | Fixed | dashboard/apps/web/package.json, dashboard/package.json | 2026-12-10 |
 | BUG-0372 | A Windows PC that rejected the TLS handshake was reported as having remote desktop off | Remote desktops | Fixed, watching | dashboard/apps/web/rdcleanpath.mjs | 2026-12-10 |
 | BUG-0373 | Searching "aws" in the model picker found nothing | Polar | Fixed | dashboard/apps/web/src/components/polar/elements/model-selector.tsx | 2026-12-10 |
+| BUG-0374 | A remote desktop handshake that stalled, or a PC that refuses TLS, was reported as the computer being off | Remote desktops | Fixed, watching | dashboard/apps/web/rdcleanpath.mjs | 2026-12-10 |
