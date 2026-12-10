@@ -1819,6 +1819,10 @@
             "breachResponse": {
                 "title": "Confirm it is you",
                 "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+            },
+            "ownershipTransfer": {
+                "title": "Confirm it is you",
+                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for two minutes."
             }
         }
     },
