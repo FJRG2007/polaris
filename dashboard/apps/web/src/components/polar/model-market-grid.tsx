@@ -14,7 +14,7 @@
 
 import { shellScroller } from "@polaris/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ModelCardSkeleton } from "@/components/polar/model-market-card";
+import { ModelCardSkeleton } from "@/components/polar/model-market-skeleton";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** A card's height before it is measured, plus the gap under its row. */

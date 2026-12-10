@@ -93,7 +93,7 @@ function FilterMenu({ label, options, values, onChange, multiple, className }: {
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 min-w-48">
+            <DropdownMenuContent align="start" className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-48">
                 {options.map(option => {
                     const on = values.includes(option.value);
                     return (
@@ -218,7 +218,7 @@ export function FilterBar({ filters, facets, onChange }: {
             {wide ? null : (
                 <Dialog open={sheet} onOpenChange={setSheet}>
                     <SheetContent className="sm:w-[24rem]">
-                        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+                        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
                             <DialogTitle>{t("filter.title")}</DialogTitle>
                             <DialogDescription className="sr-only">{t("filter.sheetHint")}</DialogDescription>
                             <Controls filters={filters} facets={facets} onChange={onChange} stacked />
