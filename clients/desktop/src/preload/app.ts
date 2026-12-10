@@ -77,6 +77,7 @@ const pluginsBridge: NonNullable<PolarisDesktop["plugins"]> = {
         };
     },
     live: (id) => ipcRenderer.invoke(CHANNELS.pluginsLiveGet, id),
+    programIcons: (names) => ipcRenderer.invoke(CHANNELS.pluginsProgramIcons, names),
     watchLive: (id, on) => ipcRenderer.invoke(CHANNELS.pluginsWatch, id, on),
     onLevels: (listener) => {
         const heard = (_event: unknown, id: unknown, levels: unknown) => {

@@ -28,6 +28,7 @@ import { createRequirements, type EnsureReason, type Requirements } from "./requ
 import { runningPrograms, sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
 import { watchScreenLock } from "./screen-lock";
+import { ProgramIcons, readIconNames } from "./program-icons";
 import { closeVendorAction, createCollisionWatch, takeOverAction, CLOSE_VENDOR_ACTION, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
 import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
 import { showNotice } from "../notices";
@@ -311,6 +312,15 @@ function runningNow(): Promise<string[]> {
     return runningSeen.names;
 }
 
+/** The programs' icons, read from their running executables on Windows; elsewhere none yet. */
+const programIcons = new ProgramIcons(
+    () => (process.platform === "win32" ? sharedWindowsLister().list() : Promise.resolve([])),
+    async (path) => {
+        const icon = await app.getFileIcon(path, { size: "normal" });
+        return icon.isEmpty() ? null : icon.toDataURL();
+    }
+);
+
 /** Which pages watch which plugins' live values; a plugin meters its channels while any does. */
 const watchers = new Map<string, Set<number>>();
 /** The pages already followed for closing or reloading. */
@@ -590,6 +600,7 @@ export function registerPluginIpc(
     };
     handle(CHANNELS.pluginsGet, (event) => (allowed(event) ? snapshotWithActions(ready()) : null));
     handle(CHANNELS.pluginsLiveGet, (event, id: unknown) => (allowed(event) && typeof id === "string" ? (liveValues.get(id) ?? null) : null));
+    handle(CHANNELS.pluginsProgramIcons, (event, names: unknown) => (allowed(event) ? programIcons.of(readIconNames(names)) : {}));
     handle(CHANNELS.pluginsWatch, (event, id: unknown, on: unknown) => {
         if (!allowed(event) || typeof id !== "string" || typeof on !== "boolean") return false;
         watchFrom(event.sender, id, on);

@@ -325,7 +325,12 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                 {shape === "ring" ? <span aria-hidden className="absolute top-1 h-2 w-0.5 rounded-full bg-foreground/50" /> : null}
                 <span className={cn(settingType.small, "max-w-full truncate text-foreground-subtle")} title={caption}>{caption}</span>
                 <span className={cn(settingType.small, "max-w-full truncate font-medium")}>{valueLabel(slot)}</span>
-                {holding ? <span className={cn(settingType.small, "max-w-full truncate text-foreground-subtle")}>{say(t, "replica.whenHeld", { value: holding })}</span> : null}
+                {/* What holding it runs, also where a search for it lands. */}
+                {hold ? (
+                    <span id={pluginSettingAnchor(hold.key)} className={cn(settingType.small, "max-w-full scroll-mt-24 truncate text-foreground-subtle", !holding && "sr-only")}>
+                        {holding ? say(t, "replica.whenHeld", { value: holding }) : labelOf(hold)}
+                    </span>
+                ) : null}
             </button>
         );
     };

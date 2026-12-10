@@ -508,6 +508,52 @@ export function readPluginLive(value: unknown): PluginLive | null {
  * at once, then every change it pushes. Null from an app older than them, or
  * before the device has shown anything.
  */
+/** A program's icon as the desktop app reads it from the running executable: a small PNG. */
+const programIconsSchema = z.record(z.string().min(1).max(80), z.string().max(65_536).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/).nullable().catch(null));
+
+/** Icons already answered, by program name, for the tab's lifetime: a program's icon does not change while it runs. */
+const programIconsKept = new Map<string, string>();
+
+/** Forget the kept icons. For tests. */
+export function resetProgramIcons(): void {
+    programIconsKept.clear();
+}
+
+/**
+ * The icons of the named programs that are running, from the desktop app; the
+ * ones it already answered show at once and are not asked again. Empty from an
+ * app older than them, or in a browser.
+ */
+export function useProgramIcons(names: readonly string[]): ReadonlyMap<string, string> {
+    const desktop = useDesktopBridge();
+    const bridge = desktop?.plugins ?? null;
+    const [, redraw] = useState(0);
+    const key = names.join("\n");
+    useEffect(() => {
+        const missing = [...new Set(key.split("\n"))].filter((name) => name && !programIconsKept.has(name)).slice(0, 64);
+        if (!bridge?.programIcons || missing.length === 0) return;
+        let open = true;
+        void bridge
+            .programIcons(missing)
+            .then((answer) => {
+                const parsed = programIconsSchema.safeParse(answer);
+                if (!parsed.success) return;
+                let added = false;
+                for (const [name, icon] of Object.entries(parsed.data)) {
+                    if (!icon) continue;
+                    programIconsKept.set(name, icon);
+                    added = true;
+                }
+                if (open && added) redraw((count) => count + 1);
+            })
+            .catch(() => undefined);
+        return () => {
+            open = false;
+        };
+    }, [bridge, key]);
+    return programIconsKept;
+}
+
 export function usePluginLive(bridge: Pick<PluginsBridge, "live" | "onLive"> | null, id: string): PluginLive | null {
     const [live, setLive] = useState<PluginLive | null>(null);
     useEffect(() => {

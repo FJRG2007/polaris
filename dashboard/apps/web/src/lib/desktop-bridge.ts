@@ -343,6 +343,8 @@ export interface PolarisDesktop {
         onOpen(listener: (id: string) => void): () => void;
         /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */
         live?(id: string): Promise<unknown>;
+        /** Each named program's icon (a PNG data URL) by its name, for the ones running now. Absent from an app older than them. */
+        programIcons?(names: readonly string[]): Promise<unknown>;
         /** Called with a plugin's id and its live values each time they change. Absent from an app older than them. */
         onLive?(listener: (id: string, live: unknown) => void): () => void;
         /** Whether this page watches a plugin's live values now: its channels are metered only meanwhile. Absent from an app older than them. */
