@@ -211,7 +211,8 @@ describe("the device replica", () => {
         fireEvent.click(view.container.querySelector("#setting-button2")!);
         const hold = manifest.settings.find((setting) => setting.key === "hold2")!;
         const holdName = hold.label["es-ES"] ?? hold.label["en-US"]!;
-        const pick = screen.getByRole("button", { name: holdName });
+        // The part's own name picks it; the picker beside it carries the same name.
+        const pick = screen.getAllByRole("button", { name: holdName }).find((button) => button.hasAttribute("aria-pressed"))!;
         expect(pick.getAttribute("aria-pressed")).toBe("false");
         fireEvent.click(pick);
         expect(pick.getAttribute("aria-pressed")).toBe("true");
