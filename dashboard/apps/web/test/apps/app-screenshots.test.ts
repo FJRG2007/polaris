@@ -29,8 +29,6 @@ const NOT_CAPTURED_YET = new Set([
     "analytics",
     "telemetry",
     "vpn",
-    "minecraft-manager",
-    "ark-manager",
     "arcade",
     "finance",
     "hospitality",

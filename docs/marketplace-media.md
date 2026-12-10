@@ -41,6 +41,6 @@ id, add it to `SCENES`, and run the workflow.
 ## Apps still needing captures
 
 The `NOT_CAPTURED_YET` list in `app-screenshots.test.ts` is the current set:
-Analytics, Telemetry, VPN, the Minecraft and ARK managers, Arcade, Finance,
+Analytics, Telemetry, VPN, Arcade, Finance,
 Hospitality, Remote desktops and Translate. Each needs a scene with sample data;
 OpenClaw and Hermes are coming soon and have nothing to capture yet.
