@@ -1,19 +1,28 @@
 {
     "title": "Mercado de modelos",
-    "hint": "Modelos de catalogos publicos, actualizados a diario. Precios, velocidades y pruebas solo se muestran si una fuente los publica.",
+    "hint": "Modelos de catálogos públicos, actualizados a diario. Los precios, velocidades y pruebas solo se muestran si una fuente los publica.",
     "refresh": "Actualizar",
-    "refreshed": "Catalogo actualizado: {count} modelos.",
+    "refreshed": "Catálogo actualizado: {count} modelos.",
     "refreshFailed": "No se pudo leer: {sources}. Se conserva la lista anterior.",
     "search": "Buscar modelos o autores",
     "filter": {
+        "title": "Filtros",
         "kind": "Tipo",
         "host": "Corre en",
         "speed": "Rapidez",
-        "speedAll": "Cualquiera",
+        "price": "Precio",
+        "context": "Contexto",
+        "license": "Licencia",
         "openWeights": "Pesos abiertos",
-        "uncensored": "Sin censura (segun las etiquetas del autor)",
-        "maxPrice": "Precio maximo entrada por 1M",
-        "minContext": "Contexto minimo (tokens)"
+        "uncensored": "Sin censura",
+        "priceFree": "Gratis",
+        "priceUpTo": "Hasta {price} por 1M",
+        "contextAtLeast": "{size}+ tokens",
+        "active": "Filtros activos",
+        "remove": "Quitar filtro {name}",
+        "clear": "Quitar todos",
+        "show": "Ver resultados",
+        "sheetHint": "Acota la lista de modelos."
     },
     "kind": {
         "text": "Texto",
@@ -31,7 +40,7 @@
         "vps": "VPS de Polaris"
     },
     "speed": {
-        "fast": "Rapido",
+        "fast": "Rápido",
         "ok": "Moderado",
         "slow": "Lento",
         "unmeasured": "Sin medir"
@@ -47,42 +56,43 @@
         "uncensored": "Sin censura",
         "unknown": "n/d",
         "released": "Publicado {date}",
-        "add": "Anadir",
+        "add": "Añadir",
         "remove": "Quitar",
         "use": "Abrir en chat",
         "needsKey": "Necesita una clave de {provider}.",
-        "addConnection": "Anadir una conexion",
-        "noChat": "Aun no disponible en el chat."
+        "addConnection": "Añadir una conexión",
+        "noChat": "Aún no disponible en el chat."
     },
-    "empty": "Ningun modelo coincide con estos filtros.",
-    "loadMore": "Cargar mas",
-    "error": "No se pudo leer el catalogo. Vuelve a intentarlo.",
+    "empty": "Ningún modelo coincide con estos filtros.",
+    "error": "No se pudo leer el catálogo. Vuelve a intentarlo.",
     "targets": {
-        "title": "Donde corren modelos",
-        "bedrock": "Amazon Bedrock: conecta la cuenta en las claves de IA de arriba y carga aqui sus modelos. El chat usa el perfil de inferencia si el modelo no admite acceso directo.",
+        "title": "Dónde corren modelos",
+        "bedrock": "Amazon Bedrock: conecta la cuenta en Proveedores IA y carga aquí sus modelos. El chat usa el perfil de inferencia si el modelo no admite acceso directo.",
         "bedrockLoad": "Cargar modelos Bedrock",
         "bedrockLoaded": "Bedrock lista {count} modelos para esta cuenta.",
-        "no-key": "Conecta antes Amazon Bedrock en las claves de IA de arriba.",
-        "unreadable": "No se pudo leer la credencial de Bedrock guardada. Vuelve a anadirla.",
-        "refused": "Bedrock rechazo la peticion. Revisa la region y que la clave pueda listar modelos.",
-        "huggingface": "Hugging Face: los modelos se listan, y los que sirve Inference Providers se usan con un token de Hugging Face. Los Inference Endpoints dedicados no estan conectados.",
-        "vps": "VPS de Polaris: alojar en tus servidores aun no se conecta desde aqui.",
-        "agentcore": "Amazon Bedrock AgentCore ejecuta agentes, no modelos, asi que no se ofrece como lugar donde alojar uno."
+        "no-key": "Conecta antes Amazon Bedrock en Proveedores IA.",
+        "unreadable": "No se pudo leer la credencial de Bedrock guardada. Vuelve a añadirla.",
+        "refused": "Bedrock rechazó la petición. Revisa la región y que la clave pueda listar modelos.",
+        "huggingface": "Hugging Face: los modelos se listan, y los que sirve Inference Providers se usan con un token de Hugging Face. Los Inference Endpoints dedicados no están conectados.",
+        "vps": "VPS de Polaris: alojar en tus servidores aún no se conecta desde aquí.",
+        "agentcore": "Amazon Bedrock AgentCore ejecuta agentes, no modelos, así que no se ofrece como lugar donde alojar uno."
     },
     "scope": {
         "title": "Modelos para",
         "account": "Solo yo",
         "hint": {
             "account": "Aparecen en tu selector de modelos, con tus propias claves.",
-            "org": "Aparecen en el selector de todos en esta organizacion, con sus claves.",
-            "instance": "Aparecen en el selector de todos aqui, con sus claves o las compartidas."
-        }
+            "org": "Aparecen en el selector de todos en esta organización, con sus claves.",
+            "instance": "Aparecen en el selector de todos aquí, con sus claves o las compartidas."
+        },
+        "search": "Buscar organizaciones",
+        "empty": "Ninguna organización coincide."
     },
     "picked": {
-        "title": "Anadidos",
+        "title": "Añadidos",
         "remove": "Quitar {name}"
     },
-    "pickError": "No se guardo el cambio. Intentalo de nuevo.",
+    "pickError": "No se guardó el cambio. Inténtalo de nuevo.",
     "hf": {
         "use": "Usar con Hugging Face",
         "ready": "Listo para usar como {id}",
@@ -93,6 +103,7 @@
         "cancel": "Cancelar",
         "connect": "Conectar",
         "tokenInvalid": "Pega el token sin espacios.",
-        "failed": "No se pudo guardar el token. Intentalo de nuevo."
-    }
+        "failed": "No se pudo guardar el token. Inténtalo de nuevo."
+    },
+    "retry": "Reintentar"
 }

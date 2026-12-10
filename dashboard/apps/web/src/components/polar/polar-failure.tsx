@@ -114,6 +114,8 @@ export function PolarFailureNotice({
                     ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
                   : failure?.tried && failure.tried.length > 1
                     ? t("errors.provider.allTried", { count: failure.tried.length })
+                    : failure?.detail
+                      ? t(`errors.provider.details.${failure.detail}`, { provider: failedName(failure) })
                     : failure
                       ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
                       : t("errors.failed");

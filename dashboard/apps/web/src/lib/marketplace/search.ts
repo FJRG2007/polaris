@@ -11,18 +11,27 @@ export const MARKET_KINDS = ["text", "voice", "tts", "stt", "image", "embedding"
 export const MARKET_SPEEDS = ["fast", "ok", "slow", "unmeasured"] as const;
 export const MARKET_HOSTS = ["bedrock", "huggingface", "hfrouter", "vps"] as const;
 
+/** One value, as before, or several that widen the match (a person ticking two types). */
+function oneOrMany<T extends z.ZodTypeAny>(item: T, max: number) {
+    return z.union([item, z.array(item).max(max)]).nullish();
+}
+
+function listOf<T>(value: T | T[] | null | undefined): T[] {
+    return value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
+}
+
 export const marketSearchSchema = z.object({
     q: z.string().trim().max(100).default(""),
-    kind: z.enum(MARKET_KINDS).nullish(),
+    kind: oneOrMany(z.enum(MARKET_KINDS), MARKET_KINDS.length),
     source: z.enum(["models.dev", "openrouter", "huggingface", "bedrock"]).nullish(),
-    host: z.enum(MARKET_HOSTS).nullish(),
+    host: oneOrMany(z.enum(MARKET_HOSTS), MARKET_HOSTS.length),
     openWeights: z.boolean().nullish(),
     uncensored: z.boolean().nullish(),
-    speed: z.enum(MARKET_SPEEDS).nullish(),
+    speed: oneOrMany(z.enum(MARKET_SPEEDS), MARKET_SPEEDS.length),
     minContext: z.number().int().min(0).max(100_000_000).nullish(),
     maxPriceIn: z.number().min(0).max(100_000).nullish(),
     minScore: z.number().min(0).max(100).nullish(),
-    license: z.string().trim().max(60).nullish(),
+    license: oneOrMany(z.string().trim().min(1).max(60), 12),
     cursor: z.string().min(1).max(300).nullish(),
     take: z.number().int().min(1).max(48).default(24)
 });
@@ -47,16 +56,20 @@ export function marketWhere(search: z.output<typeof marketSearchSchema>): Prisma
             ]
         });
     }
-    if (search.kind) all.push({ kind: search.kind });
+    const kinds = listOf(search.kind);
+    if (kinds.length > 0) all.push({ kind: { in: kinds } });
     if (search.source) all.push({ source: search.source });
-    if (search.host) all.push({ hosts: { contains: `,${search.host},` } });
+    const hosts = listOf(search.host);
+    if (hosts.length > 0) all.push({ OR: hosts.map(host => ({ hosts: { contains: `,${host},` } })) });
     if (search.openWeights !== null && search.openWeights !== undefined) all.push({ openWeights: search.openWeights });
     if (search.uncensored) all.push({ uncensored: true });
-    if (search.speed) all.push(speedWhere(search.speed));
+    const speeds = listOf(search.speed);
+    if (speeds.length > 0) all.push({ OR: speeds.map(speedWhere) });
     if (search.minContext) all.push({ contextTokens: { gte: search.minContext } });
     if (search.maxPriceIn !== null && search.maxPriceIn !== undefined) all.push({ priceIn: { lte: search.maxPriceIn } });
     if (search.minScore) all.push({ score: { gte: search.minScore } });
-    if (search.license) all.push({ license: { contains: search.license, mode: "insensitive" } });
+    if (typeof search.license === "string") all.push({ license: { contains: search.license, mode: "insensitive" } });
+    else if (search.license && search.license.length > 0) all.push({ OR: search.license.map(license => ({ license: { equals: license, mode: "insensitive" as const } })) });
     return all.length === 0 ? {} : { AND: all };
 }
 

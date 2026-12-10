@@ -3357,6 +3357,8 @@ function MessageView({
         fellBackFrom?: string | null;
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
+        /** Why the answer came whole instead of streaming (`bedrock-stream.ts`). */
+        streamless?: "permission" | "no-streaming";
         /** The providers the turn was routed past, and why (`passedOverProviders`). */
         passedOver?: ReadonlyArray<{ provider?: unknown; kind?: unknown }>;
         /** Steps refused before the answer, and the model that gave it. */
@@ -3561,6 +3563,9 @@ function MessageView({
         <Message from={from}>
             {meta.fellBackFrom ? (
                 <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
+            ) : null}
+            {meta.streamless ? (
+                <p className="text-xs text-muted-foreground">{t(`errors.streamless.${meta.streamless}`)}</p>
             ) : null}
             {meta.standInFor && meta.model ? (
                 <p className="text-xs text-muted-foreground">
