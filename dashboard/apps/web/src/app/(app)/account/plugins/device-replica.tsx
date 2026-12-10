@@ -71,13 +71,21 @@ export interface ReplicaLayout {
     readonly buttonsGroup: PluginSettingGroup | null;
     readonly knobs: readonly ReplicaKnob[];
     readonly buttons: readonly ActionSetting[];
+    /** What holding each button runs, beside it in order; null for a button that cannot be held. */
+    readonly holds: readonly (ActionSetting | null)[];
+}
+
+/** A `buttons` group's action that runs when its button is held (`hold1`), not a button of its own. */
+function isHold(setting: ActionSetting): boolean {
+    return /^hold\d*$/i.test(setting.key);
 }
 
 /**
  * The device as the manifest declares it: each `dials` group's choices are
  * the knobs' turns and its actions their presses, paired in order (knob 1
  * turns with the first choice and is pressed with the first action), and a
- * `buttons` group's actions are the buttons. Null when it declares neither,
+ * `buttons` group's actions are the buttons, and its `hold<n>` actions what
+ * holding each one runs, paired in order. Null when it declares neither,
  * so the page keeps its rows.
  */
 export function replicaLayout(manifest: Pick<PluginManifest, "settings" | "groups">): ReplicaLayout | null {
@@ -88,8 +96,10 @@ export function replicaLayout(manifest: Pick<PluginManifest, "settings" | "group
     const turns = inGroup(dials).filter((setting): setting is ChoiceSetting => setting.kind === "choice");
     const presses = inGroup(dials).filter((setting): setting is ActionSetting => setting.kind === "action");
     const knobs = Array.from({ length: Math.max(turns.length, presses.length) }, (_, index) => ({ turn: turns[index] ?? null, press: presses[index] ?? null }));
-    const buttons = inGroup(buttonsGroup).filter((setting): setting is ActionSetting => setting.kind === "action");
-    return { dials, buttonsGroup, knobs, buttons };
+    const actions = inGroup(buttonsGroup).filter((setting): setting is ActionSetting => setting.kind === "action");
+    const buttons = actions.filter((setting) => !isHold(setting));
+    const held = actions.filter(isHold);
+    return { dials, buttonsGroup, knobs, buttons, holds: buttons.map((_, index) => held[index] ?? null) };
 }
 
 /** What is being dragged: an action from the list, or what a control holds. */
@@ -125,6 +135,11 @@ export function replicaDrop(drag: ReplicaDrag, target: ReplicaSlot, slots: Reado
 
 const DRAG_TYPE = "application/x-polaris-device-action";
 
+/** What `selected` holds while the screen is the part picked. */
+const SCREEN = "@screen";
+/** The groups that say how the screen looks and when it sleeps: edited by picking the screen. */
+const SCREEN_GROUPS: readonly string[] = ["screen", "look"];
+
 /**
  * The layout with each control the device's current page moves elsewhere
  * (`slots`: `button1` -> `page2Button1`) swapped for that setting, when the
@@ -140,7 +155,8 @@ export function pagedLayout(layout: ReplicaLayout, manifest: Pick<PluginManifest
     return {
         ...layout,
         knobs: layout.knobs.map((knob) => ({ turn: swap(knob.turn), press: swap(knob.press) })),
-        buttons: layout.buttons.map((button) => swap(button) ?? button)
+        buttons: layout.buttons.map((button) => swap(button) ?? button),
+        holds: layout.holds.map((hold) => swap(hold))
     };
 }
 
@@ -178,6 +194,7 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
             if (knob.press) all.set(knob.press.key, knob.press);
         }
         for (const button of layout.buttons) all.set(button.key, button);
+        for (const hold of layout.holds) if (hold) all.set(hold.key, hold);
         return all;
     }, [layout]);
     // A search result that names one control (`#setting-<key>`) opens with it selected, so its pickers are the ones shown.
@@ -270,10 +287,13 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
         setOver(null);
     };
 
-    const slotButton = (slot: ReplicaSlot, shape: "ring" | "cap" | "key", caption: string) => {
+    const slotButton = (slot: ReplicaSlot, shape: "ring" | "cap" | "key", caption: string, hold: ActionSetting | null = null) => {
         const target = targetProps(slot);
         const value = values[slot.key] ?? null;
         const lit = slot.kind === "action" ? value !== null && value !== NONE : true;
+        const holding = hold && actionPickValue(values[hold.key] ?? null) !== NONE ? valueLabel(hold) : null;
+        const said = say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) });
+        const selectedHere = current?.key === slot.key || (hold !== null && current?.key === hold.key);
         return (
             <button
                 key={slot.key}
@@ -281,8 +301,8 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                 type="button"
                 draggable
                 aria-pressed={current?.key === slot.key}
-                aria-label={say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) })}
-                title={say(t, "replica.holds", { name: labelOf(slot), value: valueLabel(slot) })}
+                aria-label={said}
+                title={holding ? `${said}\n${say(t, "replica.whenHeld", { value: holding })}` : said}
                 onClick={() => setSelected(slot.key)}
                 onDragStart={startDrag({ from: "slot", key: slot.key })}
                 onDragEnd={endDrag}
@@ -290,46 +310,112 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                 onDragLeave={target.onDragLeave}
                 onDrop={target.onDrop}
                 className={cn(
-                    "flex min-w-0 scroll-mt-24 cursor-grab flex-col items-center justify-center gap-0.5 border-2 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                    shape === "ring" && "aspect-square w-full max-w-24 rounded-full bg-background p-2",
-                    shape === "cap" && "w-full max-w-24 rounded-full px-2 py-1",
-                    shape === "key" && "aspect-[4/3] w-full max-w-24 rounded-lg p-2",
+                    "relative flex min-w-0 scroll-mt-24 cursor-grab flex-col items-center justify-center gap-0.5 border-2 text-center outline-none transition-[color,background-color,border-color,box-shadow,transform] focus-visible:ring-2 focus-visible:ring-ring active:translate-y-px",
+                    // Drawn like the hardware: a raised knob with its pointer mark, a rubber cap, a key with depth.
+                    shape === "ring" && "aspect-square w-full max-w-24 rounded-full bg-gradient-to-b from-background to-muted p-2 shadow-[inset_0_-4px_8px_rgba(0,0,0,0.18),0_3px_6px_rgba(0,0,0,0.25)]",
+                    shape === "cap" && "w-full max-w-24 rounded-full px-2 py-1 shadow-[0_2px_3px_rgba(0,0,0,0.2)]",
+                    shape === "key" && "aspect-[4/3] w-full max-w-24 rounded-lg p-2 shadow-[0_4px_0_0_rgba(0,0,0,0.22)]",
                     shape !== "ring" && (lit ? "border-primary bg-primary/15" : "border-border bg-background"),
                     shape === "ring" && "border-border",
-                    current?.key === slot.key && "border-foreground",
+                    selectedHere && "border-foreground",
                     target.can && "border-dashed border-primary",
                     over === slot.key && "bg-primary/25"
                 )}
             >
+                {shape === "ring" ? <span aria-hidden className="absolute top-1 h-2 w-0.5 rounded-full bg-foreground/50" /> : null}
                 <span className={cn(settingType.small, "max-w-full truncate text-foreground-subtle")} title={caption}>{caption}</span>
                 <span className={cn(settingType.small, "max-w-full truncate font-medium")}>{valueLabel(slot)}</span>
+                {holding ? <span className={cn(settingType.small, "max-w-full truncate text-foreground-subtle")}>{say(t, "replica.whenHeld", { value: holding })}</span> : null}
             </button>
         );
     };
 
-    // A selected knob's icon is set right beside it, not looked for further down the page.
-    const knobIndex = current ? layout.knobs.findIndex((knob) => knob.turn?.key === current.key || knob.press?.key === current.key) : -1;
-    const knobIcon = knobIndex === -1 ? null : (manifest.settings.find((setting) => setting.key === `knob${knobIndex + 1}Image` && setting.kind === "image") ?? null);
+    // The control the selected part belongs to: every setting of it is edited together, beside the device.
+    const knobIndex = current ? layout.knobs.findIndex((item) => item.turn?.key === current.key || item.press?.key === current.key) : -1;
+    const buttonIndex = current ? layout.buttons.findIndex((button, index) => button.key === current.key || layout.holds[index]?.key === current.key) : -1;
+    const knobOwn = (index: number) => [`knob${index + 1}Image`, `knob${index + 1}OffImage`, `knob${index + 1}Name`];
+    const knob = knobIndex === -1 ? null : (layout.knobs[knobIndex] ?? null);
+    const button = buttonIndex === -1 ? null : (layout.buttons[buttonIndex] ?? null);
+    const parts: ReplicaSlot[] = knob
+        ? [knob.turn, knob.press].filter((part): part is ReplicaSlot => part !== null)
+        : button
+          ? [button, layout.holds[buttonIndex] ?? null].filter((part): part is ActionSetting => part !== null)
+          : [];
+    const extras = knobIndex === -1 ? [] : knobOwn(knobIndex).flatMap((key) => manifest.settings.find((setting) => setting.key === key) ?? []);
+    const controlTitle = knob ? labelOf((knob.turn ?? knob.press)!) : button ? labelOf(button) : "";
+
+    // The screen's own settings, when it is the part picked; a knob's picture and name stay with that knob.
+    const everyKnobOwn = new Set(layout.knobs.flatMap((_, index) => knobOwn(index)));
+    const screenSettings = manifest.groups
+        .filter((group) => SCREEN_GROUPS.includes(group.key))
+        .flatMap((group) => manifest.settings.filter((setting) => setting.group === group.key && !everyKnobOwn.has(setting.key)));
+    const pickable = screenSettings.length > 0;
+    const onScreen = selected === SCREEN && pickable;
 
     // Games, a category or "Programs I pick" on a knob's turn: the programs it controls are listed and edited right here.
-    const knobSetting = knobIndex === -1 || current?.key !== layout.knobs[knobIndex]?.turn?.key ? null : (manifest.settings.find((setting) => setting.key === current?.key) ?? null);
-    const knobAction = knobSetting ? (typeof values[knobSetting.key] === "string" ? String(values[knobSetting.key]) : String(knobSetting.default ?? "")) : "";
-    const programScope = knobSetting ? programRules.scopeFor(knobAction, knobIndex) : null;
+    const knobAction = knob?.turn ? (typeof values[knob.turn.key] === "string" ? String(values[knob.turn.key]) : String(knob.turn.default ?? "")) : "";
+    const programScope = knob?.turn ? programRules.scopeFor(knobAction, knobIndex) : null;
     const programsSetting = manifest.settings.find((setting) => setting.key === "programs" && setting.kind === "text") ?? null;
 
     const swapWith = current ? [...slots.values()].filter((other) => replicaDrop({ from: "slot", key: current.key }, other, slots, values) !== null) : [];
-    const libraryTarget = current;
+    const libraryTarget = onScreen ? null : current;
+
+    /** One setting of the picked control, named above its picker; a part the list can fill is picked by its name. */
+    const field = (setting: PluginSetting, body: ReactNode, pick?: () => void, picked = false) => (
+        <div key={setting.key} className="flex min-w-0 flex-col gap-1.5">
+            {pick ? (
+                <button
+                    type="button"
+                    aria-pressed={picked}
+                    onClick={pick}
+                    title={say(t, "replica.target")}
+                    className={cn(
+                        settingType.small,
+                        "flex min-w-0 items-center gap-1.5 self-start rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        picked ? "font-medium text-foreground" : "text-foreground-subtle hover:text-foreground"
+                    )}
+                >
+                    <span aria-hidden className={cn("size-2 shrink-0 rounded-full border", picked ? "border-primary bg-primary" : "border-border")} />
+                    <span className="min-w-0 truncate">{pluginText(setting.label, locale)}</span>
+                </button>
+            ) : (
+                <p className={cn(settingType.small, "truncate text-foreground-subtle")} title={pluginText(setting.label, locale)}>
+                    {pluginText(setting.label, locale)}
+                </p>
+            )}
+            {body}
+        </div>
+    );
 
     return (
         <section className="flex min-w-0 flex-col gap-3" aria-label={manifest.name}>
             <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
                 <div className="flex min-w-0 flex-col gap-4">
-                    <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col items-center gap-4 rounded-3xl border-2 border-border bg-muted p-4 sm:p-6">
-                        {declaresLook(manifest) ? (
-                            <ScreenPreview manifest={manifest} values={values} names={layout.knobs.map((knob) => (knob.turn ? valueLabel(knob.turn) : ""))} actions={actionNames} live={live} levels={levels} frame={frame} />
-                        ) : (
-                            <div aria-hidden className="aspect-[480/272] w-3/5 max-w-64 rounded-md border-2 border-border bg-foreground/85" />
-                        )}
+                    <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col items-center gap-4 rounded-[2rem] border-2 border-border bg-gradient-to-b from-muted to-muted/70 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_rgba(0,0,0,0.18)] sm:p-6">
+                        <div
+                            role={pickable ? "button" : undefined}
+                            tabIndex={pickable ? 0 : undefined}
+                            aria-pressed={pickable ? onScreen : undefined}
+                            aria-label={pickable ? say(t, "replica.screen") : undefined}
+                            title={pickable ? say(t, "replica.screen") : undefined}
+                            onClick={pickable ? () => setSelected(SCREEN) : undefined}
+                            onKeyDown={(event) => {
+                                if (!pickable || (event.key !== "Enter" && event.key !== " ")) return;
+                                event.preventDefault();
+                                setSelected(SCREEN);
+                            }}
+                            className={cn(
+                                "flex w-full min-w-0 justify-center rounded-lg outline-none ring-offset-2 ring-offset-muted focus-visible:ring-2 focus-visible:ring-ring",
+                                pickable && "cursor-pointer",
+                                onScreen && "ring-2 ring-foreground"
+                            )}
+                        >
+                            {declaresLook(manifest) ? (
+                                <ScreenPreview manifest={manifest} values={values} names={layout.knobs.map((item) => (item.turn ? valueLabel(item.turn) : ""))} actions={actionNames} live={live} levels={levels} frame={frame} />
+                            ) : (
+                                <div aria-hidden className="aspect-[480/272] w-3/5 max-w-64 rounded-md border-2 border-border bg-foreground/85" />
+                            )}
+                        </div>
                         {page ? (
                             <p className={cn(settingType.small, "text-foreground-subtle")} aria-live="polite">
                                 {say(t, "replica.page", { index: page.index + 1, count: page.count })}
@@ -337,56 +423,61 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                         ) : null}
                         {layout.knobs.length > 0 && layout.dials ? (
                             <div id={pluginGroupAnchor(layout.dials.key)} role="region" aria-label={pluginText(layout.dials.label, locale)} className="grid w-full min-w-0 scroll-mt-24 grid-cols-4 gap-2 sm:gap-4">
-                                {layout.knobs.map((knob, index) => (
+                                {layout.knobs.map((item, index) => (
                                     <div key={index} className="flex min-w-0 flex-col items-center gap-2">
-                                        {knob.turn ? slotButton(knob.turn, "ring", labelOf(knob.turn)) : null}
-                                        {knob.press ? slotButton(knob.press, "cap", say(t, "replica.press")) : null}
+                                        {item.turn ? slotButton(item.turn, "ring", labelOf(item.turn)) : null}
+                                        {item.press ? slotButton(item.press, "cap", say(t, "replica.press")) : null}
                                     </div>
                                 ))}
                             </div>
                         ) : null}
                         {layout.buttons.length > 0 && layout.buttonsGroup ? (
                             <div id={pluginGroupAnchor(layout.buttonsGroup.key)} role="region" aria-label={pluginText(layout.buttonsGroup.label, locale)} className="grid w-full min-w-0 scroll-mt-24 grid-cols-4 gap-2 sm:gap-4">
-                                {layout.buttons.map((button) => (
-                                    <div key={button.key} className="flex min-w-0 justify-center">
-                                        {slotButton(button, "key", labelOf(button))}
+                                {layout.buttons.map((item, index) => (
+                                    <div key={item.key} className="flex min-w-0 justify-center">
+                                        {slotButton(item, "key", labelOf(item), layout.holds[index] ?? null)}
                                     </div>
                                 ))}
                             </div>
                         ) : null}
                     </div>
-                    {current ? (
+                    {onScreen ? (
+                        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" aria-live="polite">
+                            <p className={cn(settingType.title, "truncate font-medium")}>{say(t, "replica.screen")}</p>
+                            <div className="grid min-w-0 gap-3 sm:grid-cols-2">{screenSettings.map((setting) => field(setting, control(setting)))}</div>
+                        </div>
+                    ) : current ? (
                         <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" aria-live="polite">
                             <div className="min-w-0">
-                                <p className={cn(settingType.title, "truncate font-medium")} title={labelOf(current)}>
-                                    {labelOf(current)}
+                                <p className={cn(settingType.title, "truncate font-medium")} title={controlTitle || labelOf(current)}>
+                                    {controlTitle || labelOf(current)}
                                 </p>
                                 {current.hint ? <p className={settingType.hint}>{pluginText(current.hint, locale)}</p> : null}
                             </div>
-                            <div className="flex min-w-0 flex-wrap items-center gap-3">
-                                <div className="min-w-0 flex-1 basis-48">{control(current)}</div>
-                                {swapWith.length > 0 ? (
-                                    <Select
-                                        value=""
-                                        placeholder={say(t, "replica.swap")}
-                                        aria-label={say(t, "replica.swap")}
-                                        className="w-full sm:w-48"
-                                        onValueChange={(key) => {
-                                            const other = slots.get(key);
-                                            if (other) land(other, { from: "slot", key: current.key });
-                                        }}
-                                        options={swapWith.map((other) => ({ value: other.key, label: labelOf(other) }))}
-                                    />
-                                ) : null}
-                            </div>
-                            {knobIcon ? (
-                                <div className="flex min-w-0 flex-col gap-1.5">
-                                    <p className={cn(settingType.small, "truncate text-foreground-subtle")} title={pluginText(knobIcon.label, locale)}>
-                                        {pluginText(knobIcon.label, locale)}
-                                    </p>
-                                    {control(knobIcon)}
-                                </div>
-                            ) : null}
+                            {(parts.length > 0 ? parts : [current]).map((part) =>
+                                field(
+                                    part,
+                                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                                        <div className="min-w-0 flex-1 basis-48">{control(part)}</div>
+                                        {part.key === current.key && swapWith.length > 0 ? (
+                                            <Select
+                                                value=""
+                                                placeholder={say(t, "replica.swap")}
+                                                aria-label={say(t, "replica.swap")}
+                                                className="w-full sm:w-48"
+                                                onValueChange={(key) => {
+                                                    const other = slots.get(key);
+                                                    if (other) land(other, { from: "slot", key: current.key });
+                                                }}
+                                                options={swapWith.map((other) => ({ value: other.key, label: labelOf(other) }))}
+                                            />
+                                        ) : null}
+                                    </div>,
+                                    parts.length > 1 ? () => setSelected(part.key) : undefined,
+                                    part.key === current.key
+                                )
+                            )}
+                            {extras.length > 0 ? <div className="grid min-w-0 gap-3 sm:grid-cols-2">{extras.map((setting) => field(setting, control(setting)))}</div> : null}
                             {programScope && programsSetting ? (
                                 <KnobPrograms
                                     scope={programScope}

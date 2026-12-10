@@ -31,7 +31,7 @@ const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/devi
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
 const manifest = readPluginManifest(raw)!;
 
-function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>, live: unknown = null, stored: Record<string, unknown> = {}) {
+function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>, live: unknown = null, stored: Record<string, unknown> = {}, part: { kind: "general" } | { kind: "group"; key: string } = { kind: "group", key: "knobs" }) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
@@ -50,7 +50,7 @@ function open(setSetting: (id: string, key: string, value: unknown) => Promise<u
         }
     };
     // The knobs' own screen: the device is drawn on it, with the action list beside it.
-    return render(<PluginPage id={manifest.id} part={{ kind: "group", key: "knobs" }} />);
+    return render(<PluginPage id={manifest.id} part={part} />);
 }
 
 /** jsdom has no DataTransfer: what a drag carries is the component's own state, this only lets it be set. */
@@ -200,6 +200,36 @@ describe("the device replica", () => {
             expect(within(shelf).getAllByRole("button").map((button) => button.textContent)).toEqual(expected);
         }
         expect(within(library).queryByRole("group", { name: "plugins.picker.category.custom" })).toBeNull();
+    });
+
+    it("draws the whole device on General, with a button's press and hold edited together", async () => {
+        const setSetting = app();
+        const view = open(setSetting, null, {}, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones iluminados" });
+        // Four keys, not eight: holding a button is part of that button.
+        expect(within(screen.getByRole("region", { name: "Botones iluminados" })).getAllByRole("button")).toHaveLength(4);
+        fireEvent.click(view.container.querySelector("#setting-button2")!);
+        const hold = manifest.settings.find((setting) => setting.key === "hold2")!;
+        const holdName = hold.label["es-ES"] ?? hold.label["en-US"]!;
+        const pick = screen.getByRole("button", { name: holdName });
+        expect(pick.getAttribute("aria-pressed")).toBe("false");
+        fireEvent.click(pick);
+        expect(pick.getAttribute("aria-pressed")).toBe("true");
+        const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
+        fireEvent.click(within(library).getByRole("button", { name: "plugins.action.camera" }));
+        await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "hold2", "call.camera"));
+    });
+
+    it("opens the screen's own settings when the screen is picked", async () => {
+        open(app(), null, {}, { kind: "general" });
+        const display = await screen.findByRole("button", { name: "plugins.replica.screen" });
+        fireEvent.click(display);
+        expect(display.getAttribute("aria-pressed")).toBe("true");
+        const brightness = manifest.settings.find((setting) => setting.key === "brightness")!;
+        expect(screen.getAllByText(brightness.label["es-ES"] ?? brightness.label["en-US"]!).length).toBeGreaterThan(0);
+        // A knob's own picture stays with that knob, not on the screen's list.
+        const knobImage = manifest.settings.find((setting) => setting.key === "knob1Image")!;
+        expect(screen.queryByText(knobImage.label["es-ES"] ?? knobImage.label["en-US"]!)).toBeNull();
     });
 
     it("narrows the list to what is typed", async () => {

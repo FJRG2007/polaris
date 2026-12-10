@@ -830,9 +830,11 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
     const sections = pluginSettingSections(manifest).filter(({ group }) => (part.kind === "general" ? group === null : part.kind === "group" ? group?.key === part.key : false));
 
     if (manifest.settings.length === 0) return part.kind === "general" ? <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "detail.noSettings")}</p> : null;
-    if (part.kind === "general" && sections.length === 0) return null;
+    // General draws the whole device when the plugin declares one, so every control is edited from the first screen.
+    const deviceOnGeneral = part.kind === "general" && layout !== null;
+    if (part.kind === "general" && sections.length === 0 && !deviceOnGeneral) return null;
     // Only a first visit waits (later ones draw the kept values at once); a device's drawing is tall, so its wait is too, and nothing jumps when it lands.
-    if (!values) return <Skeleton className={cn("w-full", sections.some(({ group }) => onDevice(group)) ? "h-[28rem]" : "h-24")} />;
+    if (!values) return <Skeleton className={cn("w-full", deviceOnGeneral || sections.some(({ group }) => onDevice(group)) ? "h-[28rem]" : "h-24")} />;
 
     /**
      * Several settings at once (a swap on the device is two), saved one after
@@ -864,7 +866,7 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
     };
 
     // A device with pages: the keys drawn are the picked page's, and a change lands on that page's own keys.
-    const paged = pluginHasPages(manifest.settings) && sections.some(({ settings }) => settings.some((setting) => setting.paged === true));
+    const paged = pluginHasPages(manifest.settings) && (deviceOnGeneral || sections.some(({ settings }) => settings.some((setting) => setting.paged === true)));
     const count = pluginPageCount(values);
     const pageNo = paged ? Math.min(Math.max(picked ?? (live?.page ? live.page.index + 1 : 1), 1), count) : 1;
     const view = paged ? pageView(manifest.settings, values, pageNo) : values;
@@ -900,6 +902,19 @@ function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; man
         <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
             {paged ? <PluginPageBar values={values} page={pageNo} onSelect={setPicked} onRequest={changePages} /> : null}
+            {deviceOnGeneral && layout ? (
+                <DeviceReplica
+                    manifest={manifest}
+                    layout={layout}
+                    values={view}
+                    live={shownLive}
+                    levels={levels}
+                    frame={frame}
+                    locale={locale}
+                    onChange={pageChange}
+                    control={(setting) => <SettingControl setting={setting} value={view[setting.key] ?? null} locale={locale} onChange={(value) => pageChange({ [setting.key]: value })} width="w-full" />}
+                />
+            ) : null}
             {sections.map(({ group, settings }) => {
                 if (onDevice(group) && group && layout) {
                     // The knobs and the buttons are one device: each one's screen draws all of it, with its own controls selected first.
