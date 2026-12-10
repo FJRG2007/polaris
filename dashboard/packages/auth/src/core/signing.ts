@@ -5,8 +5,9 @@
  * Each scheme is a `MacScheme` that can tell its own tags apart from every other
  * scheme's (`owns`). Verification walks the schemes it is given, so a newer one
  * can be added for new writes while every tag already sitting in a browser keeps
- * verifying under the scheme that wrote it. A scheme's tag never contains a `.`,
- * because a signed cookie is `value.tag` split at its last dot.
+ * verifying under the scheme that wrote it. A scheme's tag never contains a `.`
+ * or a `!`: a signed cookie is `value.tag` split at its last dot, and a
+ * trust-device value is `tag!id` split at its first `!`.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";

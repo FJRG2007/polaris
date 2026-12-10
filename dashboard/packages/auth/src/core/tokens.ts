@@ -33,8 +33,13 @@ export function newTrustDeviceId(): string {
 }
 
 /** What goes inside the signed trust-device cookie for `userId` and `trustId`. */
-export function trustDeviceValue(secret: string, userId: string, trustId: string): string {
-    const scheme = TRUST_DEVICE_MAC_SCHEMES[0] as MacScheme;
+export function trustDeviceValue(
+    secret: string,
+    userId: string,
+    trustId: string,
+    schemes: readonly MacScheme[] = TRUST_DEVICE_MAC_SCHEMES
+): string {
+    const scheme = schemes[0] as MacScheme;
     return `${scheme.sign(`${userId}!${trustId}`, secret)}!${trustId}`;
 }
 
@@ -46,11 +51,12 @@ export function trustDeviceValue(secret: string, userId: string, trustId: string
 export function readTrustDeviceValue(
     secret: string,
     userId: string,
-    value: string
+    value: string,
+    schemes: readonly MacScheme[] = TRUST_DEVICE_MAC_SCHEMES
 ): { readonly trustId: string; readonly outdated: boolean } | null {
     const [mac, trustId] = value.split("!");
     if (!mac || !trustId) return null;
-    const check = verifyMac(TRUST_DEVICE_MAC_SCHEMES, `${userId}!${trustId}`, mac, secret);
+    const check = verifyMac(schemes, `${userId}!${trustId}`, mac, secret);
     return check.valid ? { trustId, outdated: check.outdated } : null;
 }
 
