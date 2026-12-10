@@ -81,3 +81,14 @@ describe("model search", () => {
         expect(search("")).toEqual(["openrouter", "anthropic", "amazon-bedrock"]);
     });
 });
+
+describe("provider aliases", () => {
+    it("finds Amazon Bedrock by the name people use for it", () => {
+        expect(search("aws")).toEqual(["amazon-bedrock"]);
+        expect(search("AWS")).toEqual(["amazon-bedrock"]);
+    });
+
+    it("keeps an alias from changing what a model's own name finds", () => {
+        expect(search("ergo")[0]).toBe("amazon-bedrock");
+    });
+});
