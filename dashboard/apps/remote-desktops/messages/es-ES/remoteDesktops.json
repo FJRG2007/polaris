@@ -246,6 +246,8 @@
         "refused": "{name} no aceptó el usuario o la contraseña.",
         "refusedStored": "{name} no aceptó su acceso guardado. Pide a un administrador que lo actualice.",
         "tls": "{name} tiene el escritorio remoto activado, pero rechazó la conexión segura, incluso tras reintentar Polaris con una seguridad más antigua. Instala las actualizaciones de Windows en ese equipo y comprueba que la capa de seguridad del escritorio remoto esté en Negociar.",
+        "securityLayer": "{name} solo acepta la capa de seguridad RDP antigua del escritorio remoto, que Polaris no puede usar. En ese equipo, pon la capa de seguridad del escritorio remoto en Negociar o SSL y vuelve a intentarlo.",
+        "stalled": "{name} respondió, pero dejó de contestar antes de asegurar la conexión. Reinicia ese equipo o comprueba que nada más usa su puerto de escritorio remoto y vuelve a intentarlo.",
         "lost": "Se perdió la conexión con {name}.",
         "expired": "La conexión tardó demasiado en empezar. Inténtalo de nuevo."
     },

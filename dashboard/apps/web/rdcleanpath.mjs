@@ -264,12 +264,56 @@ export function startTls(socket, options = {}) {
 }
 
 /**
+ * What the computer's X.224 connection confirm says about security (MS-RDPBCGR
+ * 2.2.1.2): the protocol it chose (0 standard RDP security; 1 TLS, 2 CredSSP,
+ * 4 RDSTLS and 8 CredSSP with early auth all start with TLS), the failure code it refused with (2 TLS not allowed, 3 no
+ * certificate, ...), or neither when the confirm carries no negotiation at all,
+ * which is a computer that only speaks standard RDP security.
+ */
+export function negotiationOf(confirm) {
+    // TPKT (4) + X.224 CC (7), then an optional 8-byte RDP_NEG_RSP/RDP_NEG_FAILURE.
+    if (!Buffer.isBuffer(confirm) || confirm.length < 19) return { protocol: 0 };
+    const type = confirm[11];
+    const value = confirm.readUInt32LE(15);
+    if (type === 2) return { protocol: value };
+    if (type === 3) return { failure: value };
+    return { protocol: 0 };
+}
+
+/**
+ * Thrown when the computer's confirm rules TLS out before it is tried: its
+ * remote desktop is set to the standard RDP security layer only (or has no
+ * certificate to offer), which IronRDP does not speak. Nothing is gained by
+ * retrying, and a TLS hello sent to it would only hang until the timeout.
+ */
+export class SecurityLayerError extends Error {
+    constructor(negotiation) {
+        super(negotiation.failure !== undefined ? `the computer refused TLS (negotiation failure ${negotiation.failure})` : `the computer chose RDP security protocol ${negotiation.protocol}, not TLS`);
+        this.securityLayer = true;
+    }
+}
+
+/**
+ * The HTTP status an RDCleanPath error carries for a handshake that failed with
+ * no TLS alert to report, so the screen still tells it apart from a computer
+ * that cannot be reached: 501 the computer will not do TLS at all (its security
+ * layer), 504 it connected and then stopped answering, or answered with
+ * something that is not RDP. Undefined when a TLS alert explains it.
+ */
+export function handshakeStatus(error) {
+    if (error?.securityLayer) return 501;
+    return handshakeAlert(error) === undefined ? 504 : undefined;
+}
+
+/**
  * The computer's half of an RDCleanPath session on a socket already open to
  * it: forwards the client's X.224 request, reads the answer and upgrades to TLS.
  */
 export async function rdpHandshake(socket, x224Request, options = {}) {
     socket.write(x224Request);
     const x224 = await readTpkt(socket);
+    const negotiation = negotiationOf(x224);
+    if (negotiation.failure !== undefined || negotiation.protocol === 0) throw new SecurityLayerError(negotiation);
     const secure = await startTls(socket, options);
     return { x224, secure, certChain: certChainOf(secure) };
 }
