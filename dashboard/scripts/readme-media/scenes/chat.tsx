@@ -66,6 +66,24 @@ export function chatApi(ctx: SceneContext) {
         }),
         "GET /api/chat/voice-presence": () => ({ inRoom: voicePresence() }),
         "GET /api/chat/channels/:id/live-call": () => ({ live: null }),
+        // A conversation's pages (`message-reads.ts`): the newest one with the
+        // conversation for its header, nothing above it, and what arrived since.
+        "GET /api/chat/channels/:id/history": ({ url }: { url: URL }) => {
+            const channelId = decodeURIComponent(url.pathname.split("/")[4] ?? "");
+            if (url.searchParams.has("after")) {
+                return {
+                    page: {
+                        messages: channelId === CHANNEL_ID ? arriving(ctx).slice(0, delivered) : [],
+                        newerThan: null
+                    }
+                };
+            }
+            if (url.searchParams.has("before")) return { page: { messages: [], olderThan: null } };
+            return {
+                page: { messages: conversation(ctx, channelId), olderThan: null },
+                channel: chatChannels(ctx).find((one) => one.id === channelId)
+            };
+        },
         "GET /api/chat/meetings/:id/soundboard": () => ({ board: callSoundboard(ctx) }),
         "GET /api/chat/sounds/:id": () => soundClip()
     };
