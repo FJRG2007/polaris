@@ -3183,7 +3183,7 @@
                 "command": "Comando",
                 "shell": "Ejecutar con",
                 "window": "Mostrar su ventana",
-                "text": "Texto que escribir",
+                "text": "Texto a teclear",
                 "discordOp": "Discord",
                 "discordTo": "Ponerlo",
                 "key": "Tecla",
@@ -3196,7 +3196,7 @@
                 "website": "Abrir una web",
                 "run": "Abrir programa",
                 "hotkey": "Pulsar un atajo",
-                "command": "Ejecutar un comando",
+                "command": "Ejecutar comando",
                 "text": "Escribir texto",
                 "discord": "Discord",
                 "launcher": "Lanzador de Polaris",
@@ -3206,13 +3206,13 @@
                 "delay": "Esperar"
             },
             "discord": {
-                "mute": "Silenciar micro",
-                "deafen": "Ensordecer",
+                "mute": "Silenciar",
+                "deafen": "Ensordecerme",
                 "leave": "Salir del canal de voz",
                 "to": {
-                    "toggle": "Alternar (cada pulsación)",
-                    "on": "Activado",
-                    "off": "Desactivado"
+                    "toggle": "Alternar al pulsar",
+                    "on": "Activar",
+                    "off": "Desactivar"
                 }
             },
             "shell": {
