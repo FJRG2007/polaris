@@ -11,7 +11,7 @@ import { prisma } from "@polaris/db";
 import { polarAccessFor, polarKeySources } from "@/lib/polar/access";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { modelProviders } from "@/lib/agents/agent-providers";
-import { listOrgsByIds, orgIdsWhere, requireOrgPermission } from "@/lib/orgs/org-service";
+import { orgIdsWhere, requireOrgPermission } from "@/lib/orgs/org-service";
 import { takesTypedModels } from "@/lib/polar/models";
 import { picksFor } from "@/lib/marketplace/picks-read";
 import { ownerKeyOf, type PickScope } from "@/lib/marketplace/pick-scope";
@@ -49,11 +49,31 @@ export async function authorizeScope(
     return { ownerKey, userId: user.id, orgId: null };
 }
 
-/** The organizations this person may add models for, named. Their own
- *  memberships only: an instance administrator manages the deployment's list
- *  from Management, not every organization's from here. */
-export async function offeredOrgs(user: SessionUser): Promise<{ id: string; name: string }[]> {
-    return listOrgsByIds(await orgIdsWhere({ id: user.id, isAdmin: false }, ORG_MODELS_PERMISSION));
+/** Whether this person may add models for any organization at all, which is
+ *  all the screen needs to decide to offer the choice. */
+export async function offersOrgs(user: SessionUser): Promise<boolean> {
+    return (await orgIdsWhere({ id: user.id, isAdmin: false }, ORG_MODELS_PERMISSION)).length > 0;
+}
+
+const SCOPE_PAGE = 30;
+
+/** One page of those organizations, by name, for a picker that never holds the
+ *  whole list. The cursor is the last organization's id. */
+export async function searchOfferedOrgs(
+    user: SessionUser,
+    input: { query: string; cursor: string | null }
+): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
+    const ids = await orgIdsWhere({ id: user.id, isAdmin: false }, ORG_MODELS_PERMISSION);
+    if (ids.length === 0) return { items: [], next: null };
+    const rows = await prisma.organization.findMany({
+        where: { id: { in: ids }, ...(input.query ? { name: { contains: input.query, mode: "insensitive" } } : {}) },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true },
+        take: SCOPE_PAGE + 1,
+        ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {})
+    });
+    const items = rows.slice(0, SCOPE_PAGE);
+    return { items, next: rows.length > SCOPE_PAGE ? (items[items.length - 1]?.id ?? null) : null };
 }
 
 export interface MarketItem extends MarketCard {

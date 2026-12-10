@@ -756,6 +756,7 @@
             "routing": "Fallbacks",
             "codingTools": "Coding tools",
             "providers": "AI providers",
+            "marketplace": "Model marketplace",
             "usage": "Usage",
             "skills": "Skills",
             "agents": "Agents",
@@ -2506,11 +2507,13 @@
         },
         "links": {
             "access": "Who may use Polar and spend this deployment's keys is a permission: <link>Roles</link>, or a person's Capabilities under Users.",
-            "shared": "The deployment's provider keys and model catalog are under <link>AI providers</link>. Usage limits and agent defaults are below."
+            "shared": "The deployment's provider keys and model catalog are under <link>AI providers</link>. Usage limits and agent defaults are below.",
+            "marketplace": "Models from public catalogs are added for everybody in the <link>model marketplace</link>."
         },
         "providers": {
             "title": "AI providers",
             "intro": "This deployment's own accounts with the model providers. A key is handed to a run over an authenticated call and never written into a repository, so replacing it here takes effect everywhere at once. Every provider bills you directly - Polaris adds nothing.",
+            "marketLink": "More models, from public catalogs, are in the <link>model marketplace</link>.",
             "keys": {
                 "title": "The deployment's provider keys",
                 "hint": "Tried from the top. The first key whose provider serves the model is the one a run uses.",

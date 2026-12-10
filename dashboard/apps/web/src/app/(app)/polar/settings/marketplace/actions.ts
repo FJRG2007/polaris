@@ -13,7 +13,8 @@ import { marketSearchSchema } from "@/lib/marketplace/search";
 import { searchMarket } from "@/lib/marketplace/refresh";
 import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
-import { addPick, authorizeScope, cardsFor, ensureUsable, listPicks, removePick } from "@/lib/marketplace/picks";
+import { marketFacets } from "@/lib/marketplace/facets";
+import { addPick, authorizeScope, cardsFor, ensureUsable, listPicks, removePick, searchOfferedOrgs } from "@/lib/marketplace/picks";
 
 const scoped = z.object({ scope: pickScopeSchema.default({ kind: "account" }) });
 const entrySchema = scoped.extend({ entryId: z.string().min(1).max(300) });
@@ -24,6 +25,27 @@ export async function searchMarketAction(input: unknown) {
     await authorizeScope(user, scope);
     const page = await searchMarket(search);
     return { items: await cardsFor(user, scope, page.items), nextCursor: page.nextCursor };
+}
+
+const scopeSearchSchema = z.object({
+    query: z.string().trim().max(100).default(""),
+    cursor: z.string().uuid().nullish()
+});
+
+/** The organizations this person may add models for, a page at a time and
+ *  narrowed by name, for the scope picker. */
+export async function searchScopesAction(input: unknown) {
+    const user = await requireUser();
+    await authorizeScope(user, { kind: "account" });
+    const { query, cursor } = scopeSearchSchema.parse(input);
+    return searchOfferedOrgs(user, { query, cursor: cursor ?? null });
+}
+
+/** What the filter bar offers, with the catalog's own counts. */
+export async function marketFacetsAction() {
+    const user = await requireUser();
+    await authorizeScope(user, { kind: "account" });
+    return marketFacets();
 }
 
 export async function listPicksAction(input: unknown) {

@@ -45,3 +45,30 @@ describe("marketWhere", () => {
         expect(text).toContain("modelId");
     });
 });
+
+describe("marketWhere with several choices", () => {
+    it("widens type, host, speed and license to any of the values", () => {
+        const kinds = JSON.stringify(marketWhere(marketSearchSchema.parse({ kind: ["text", "image"] })));
+        expect(kinds).toContain("\"kind\":{\"in\":[\"text\",\"image\"]}");
+        const hosts = JSON.stringify(marketWhere(marketSearchSchema.parse({ host: ["bedrock", "vps"] })));
+        expect(hosts).toContain(",bedrock,");
+        expect(hosts).toContain(",vps,");
+        expect(hosts).toContain("OR");
+        const speeds = JSON.stringify(marketWhere(marketSearchSchema.parse({ speed: ["fast", "slow"] })));
+        expect(speeds).toContain("\"gte\":80");
+        expect(speeds).toContain("\"lt\":35");
+        const licenses = JSON.stringify(marketWhere(marketSearchSchema.parse({ license: ["mit", "apache-2.0"] })));
+        expect(licenses).toContain("\"equals\":\"mit\"");
+        expect(licenses).toContain("\"equals\":\"apache-2.0\"");
+    });
+
+    it("still takes one license as a fragment to look for", () => {
+        expect(JSON.stringify(marketWhere(marketSearchSchema.parse({ license: "apache" })))).toContain("\"contains\":\"apache\"");
+    });
+
+    it("treats an empty list as no filter and bounds the lists", () => {
+        expect(marketWhere(marketSearchSchema.parse({ kind: [], host: [], speed: [], license: [] }))).toEqual({});
+        expect(() => marketSearchSchema.parse({ kind: ["text", "bogus"] })).toThrow();
+        expect(() => marketSearchSchema.parse({ license: new Array(13).fill("mit") })).toThrow();
+    });
+});

@@ -756,6 +756,7 @@
             "routing": "Respaldos",
             "codingTools": "Herramientas",
             "providers": "Proveedores IA",
+            "marketplace": "Mercado de modelos",
             "usage": "Uso",
             "skills": "Skills",
             "agents": "Agentes",
@@ -2506,11 +2507,13 @@
         },
         "links": {
             "access": "Quién puede usar Polar y gastar las claves del despliegue es un permiso: <link>Roles</link>, o las Capacidades de cada persona en Usuarios.",
-            "shared": "Las claves de proveedor y el catálogo de modelos del despliegue están en <link>Proveedores de IA</link>. Los límites de uso y los ajustes de agentes, más abajo."
+            "shared": "Las claves de proveedor y el catálogo de modelos del despliegue están en <link>Proveedores de IA</link>. Los límites de uso y los ajustes de agentes, más abajo.",
+            "marketplace": "Los modelos de catálogos públicos se añaden para todos en el <link>mercado de modelos</link>."
         },
         "providers": {
             "title": "Proveedores IA",
             "intro": "Las cuentas propias de este despliegue con los proveedores de modelos. Una clave se entrega a una ejecución mediante una llamada autenticada y nunca se escribe en un repositorio, así que al sustituirla aquí el cambio se aplica en todas partes a la vez. Cada proveedor te factura directamente: Polaris no añade nada.",
+            "marketLink": "Hay más modelos, de catálogos públicos, en el <link>mercado de modelos</link>.",
             "keys": {
                 "title": "Las claves de proveedor del despliegue",
                 "hint": "Se prueban de arriba abajo. La primera clave cuyo proveedor sirve el modelo es la que usa una ejecución.",
