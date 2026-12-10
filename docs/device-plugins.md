@@ -276,7 +276,8 @@ An `action` setting (a lit button, or a knob press on the Stream 100) can name m
 `launcher:<entry>` runs a launcher entry (`system:<command>` or
 `page:/<path>`). Custom actions follow Stream Deck's System actions and Multi
 Action: steps that open a file or folder, open a website, run a program with an
-argument list, press a hotkey, run a launcher entry or a Polaris call action,
+argument list, press a hotkey, run a command line (the system's shell or PowerShell), mute, deafen or leave in Discord,
+type text into the program in front, run a launcher entry or a Polaris call action,
 run an automation or a Polaris action, and waits between them (10 s each, 60 s in all, 50 steps). With a second list
 (`off`) the action has two states and each press runs the other one (Multi
 Action Switch, Hotkey Switch). Schemas: `deviceActionSchema` in

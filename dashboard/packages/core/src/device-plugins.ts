@@ -1250,6 +1250,15 @@ export const MAX_DEVICE_ACTION_DELAY_MS = 10_000;
 /** All the delays of one state together: a macro never holds the device for longer. */
 export const MAX_DEVICE_ACTION_TOTAL_DELAY_MS = 60_000;
 export const MAX_DEVICE_ACTION_ARGS = 32;
+/** The longest command line a `command` step holds: well past what one line of a shell needs. */
+export const MAX_DEVICE_ACTION_COMMAND = 2000;
+/** What reads a `command` step: the system's shell, or PowerShell. */
+export const DEVICE_ACTION_SHELLS = ["system", "powershell"] as const;
+/** The step kinds that run on this computer and arrived after the first ones; an app lists the ones it runs (`DeviceActionsView.localSteps`). */
+export const LATER_LOCAL_STEP_KINDS = ["command", "text", "discord"] as const;
+/** What a `discord` step does: mute or deafen, turned on, off or over, or leave the voice channel. */
+export const DISCORD_STEP_OPS = ["mute", "deafen", "leave"] as const;
+export const DISCORD_STEP_SWITCHES = ["toggle", "on", "off"] as const;
 
 /** The prefixes an `action` setting carries for a custom action and for a launcher entry. */
 export const CUSTOM_ACTION_PREFIX = "custom:";
@@ -1334,6 +1343,26 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
         meta: z.boolean().default(false)
     }),
     z.object({ kind: z.literal("polaris"), action: z.enum(PLUGIN_ACTIONS) }),
+    /**
+     * A command line the person typed, read by the system's shell (`cmd.exe` on
+     * Windows, `/bin/sh` elsewhere) or by PowerShell. Unlike `run` it is a
+     * shell's to read, which is the point; the desktop shows it word for word
+     * and asks before its first run, as for every new or changed action.
+     */
+    z.object({
+        kind: z.literal("command"),
+        line: plainText(MAX_DEVICE_ACTION_COMMAND).refine((line) => line.trim().length > 0, "empty"),
+        shell: z.enum(DEVICE_ACTION_SHELLS).default("system"),
+        window: z.boolean().default(false)
+    }),
+    /**
+     * Discord's own mute, deafen or leave, through the desktop's Discord
+     * connection (its keyboard shortcuts until one is set up), so one button
+     * can mute Polaris, Discord and another app together.
+     */
+    z.object({ kind: z.literal("discord"), op: z.enum(DISCORD_STEP_OPS), to: z.enum(DISCORD_STEP_SWITCHES).default("toggle") }),
+    /** Text typed into the program in front: put on the clipboard, pasted, and the clipboard given back. */
+    z.object({ kind: z.literal("text"), text: optionTextSchema.refine((text) => text.length > 0, "empty") }),
     z.object({ kind: z.literal("launcher"), entry: launcherEntrySchema }),
     z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) }),
     ...polarisStepSchema.options
@@ -1390,6 +1419,8 @@ export interface DeviceActionsView {
     readonly hotkeys: "unsupported" | null;
     /** Whether this app runs the steps that run in Polaris (`polarisStepSchema`); absent from an older app. */
     readonly polarisSteps?: boolean;
+    /** Which of `LATER_LOCAL_STEP_KINDS` this app runs; absent from an older app, which runs none of them. */
+    readonly localSteps?: readonly (typeof LATER_LOCAL_STEP_KINDS)[number][];
 }
 
 /** What an `action` setting's value names: a call action, a custom action or a launcher entry; null when none of them. */

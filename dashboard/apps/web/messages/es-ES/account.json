@@ -3180,6 +3180,12 @@
                 "url": "Dirección web",
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
+                "command": "Comando",
+                "shell": "Ejecutar con",
+                "window": "Mostrar su ventana",
+                "text": "Texto que escribir",
+                "discordOp": "Discord",
+                "discordTo": "Ponerlo",
                 "key": "Tecla",
                 "ms": "Milisegundos",
                 "automation": "Automatización",
@@ -3190,11 +3196,28 @@
                 "website": "Abrir una web",
                 "run": "Abrir programa",
                 "hotkey": "Pulsar un atajo",
+                "command": "Ejecutar un comando",
+                "text": "Escribir texto",
+                "discord": "Discord",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
                 "automation": "Lanzar automatización",
                 "action": "Acción de Polaris",
                 "delay": "Esperar"
+            },
+            "discord": {
+                "mute": "Silenciar micro",
+                "deafen": "Ensordecer",
+                "leave": "Salir del canal de voz",
+                "to": {
+                    "toggle": "Alternar (cada pulsación)",
+                    "on": "Activado",
+                    "off": "Desactivado"
+                }
+            },
+            "shell": {
+                "system": "Símbolo del sistema / shell",
+                "powershell": "PowerShell"
             },
             "modifier": {
                 "ctrl": "Ctrl",
