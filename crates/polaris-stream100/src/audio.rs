@@ -253,7 +253,14 @@ const SYSTEM: &[&str] = &[
 /// Windows audio engine, and the official Stream Control. They hold sessions
 /// on every channel they mix, and moving one would turn the mixer's own
 /// channel up or down, so no knob follows them and no list offers them.
-const INFRASTRUCTURE: &[&str] = &["audiodg", "stream-control", "wavelink", "wave link", "elgatowavelink", "equalizerapo"];
+const INFRASTRUCTURE: &[&str] = &[
+    "audiodg",
+    "stream-control",
+    "wavelink",
+    "wave link",
+    "elgatowavelink",
+    "equalizerapo",
+];
 /// Name prefixes of the same kind (`SteelSeriesSonar`, `voicemeeter8x64`).
 const INFRASTRUCTURE_PREFIXES: &[&str] = &["steelseries", "voicemeeter", "nahimic"];
 
@@ -279,11 +286,24 @@ pub fn output_group(default: &str, endpoints: &[(String, String)]) -> Vec<String
         let inner = name[open + 1..].trim_end().strip_suffix(')')?;
         Some(inner.trim().to_ascii_lowercase())
     };
-    let channel = |name: &str| name.split(" (").next().unwrap_or(name).trim().to_ascii_lowercase();
+    let channel = |name: &str| {
+        name.split(" (")
+            .next()
+            .unwrap_or(name)
+            .trim()
+            .to_ascii_lowercase()
+    };
     let is_virtual = |driver: &str| {
-        ["virtual", "sonar", "voicemeeter", "vb-audio", "wave link", "nahimic"]
-            .iter()
-            .any(|word| driver.contains(word))
+        [
+            "virtual",
+            "sonar",
+            "voicemeeter",
+            "vb-audio",
+            "wave link",
+            "nahimic",
+        ]
+        .iter()
+        .any(|word| driver.contains(word))
     };
     let Some((_, name)) = endpoints.iter().find(|(id, _)| id == default) else {
         return vec![default.to_owned()];
@@ -951,7 +971,11 @@ mod tests {
     fn an_idle_polaris_session_does_not_shadow_slack_and_discord() {
         let mut polaris = running("1", "polaris.exe");
         polaris.idle = true;
-        let sessions = [polaris, running("2", "Slack.exe"), running("3", "Discord.exe")];
+        let sessions = [
+            polaris,
+            running("2", "Slack.exe"),
+            running("3", "Discord.exe"),
+        ];
         let calls = Target::Category {
             category: Category::Calls,
         };
@@ -976,7 +1000,11 @@ mod tests {
                 program: "audiodg".into(),
             },
             Target::Apps {
-                apps: vec!["SteelSeries Sonar".into(), "audiodg".into(), "Stream Control".into()],
+                apps: vec![
+                    "SteelSeries Sonar".into(),
+                    "audiodg".into(),
+                    "Stream Control".into(),
+                ],
             },
             Target::Category {
                 category: Category::Other,
@@ -985,7 +1013,11 @@ mod tests {
                 category: Category::System,
             },
         ] {
-            assert_eq!(resolve(&target, &sessions, |_| false), Some(vec![]), "{target:?}");
+            assert_eq!(
+                resolve(&target, &sessions, |_| false),
+                Some(vec![]),
+                "{target:?}"
+            );
         }
         let calls = Target::Category {
             category: Category::Calls,
@@ -996,10 +1028,22 @@ mod tests {
     #[test]
     fn the_master_knob_moves_every_channel_of_a_virtual_driver() {
         let endpoints: Vec<(String, String)> = [
-            ("g", "SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)"),
-            ("c", "SteelSeries Sonar - Chat (SteelSeries Sonar Virtual Audio Device)"),
-            ("m", "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)"),
-            ("mic", "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)"),
+            (
+                "g",
+                "SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "c",
+                "SteelSeries Sonar - Chat (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "m",
+                "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "mic",
+                "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)",
+            ),
             ("h", "Headphones (2- Arctis Nova Elite)"),
             ("o", "Headphones (Oculus Virtual Audio Device)"),
         ]
