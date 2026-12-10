@@ -258,6 +258,7 @@ function actionsNow(): DeviceActions {
             },
             command: (step) => runCommand(step),
             text: (text) => typeText(text),
+            discord: (step) => discordNow().run(step.op === "leave" ? { op: "leave" } : { op: step.op, to: step.to }),
             polaris: async (action) => runPluginAction(action),
             launcher: async (entry) => runLauncherEntry(entry),
             // On the window's own session, so the person's sign-in goes with it and Polaris checks what they may do.
@@ -710,7 +711,7 @@ export function registerPluginIpc(
         const actions = actionsNow();
         switch (parsed.data.kind) {
             case "list":
-                return { ok: true, value: { actions: await actions.list(), launcher: launcherEntries(), hotkeys: process.platform === "win32" ? null : "unsupported", polarisSteps: true, localSteps: ["command", "text"] } };
+                return { ok: true, value: { actions: await actions.list(), launcher: launcherEntries(), hotkeys: process.platform === "win32" ? null : "unsupported", polarisSteps: true, localSteps: ["command", "text", "discord"] } };
             case "save":
                 return (await actions.save(parsed.data.action)) ? { ok: true } : { ok: false, error: "bad-request" };
             case "remove":

@@ -102,6 +102,8 @@ export function describeStep(step: DeviceActionStep, launcherLabel: (entry: stri
             return `Press ${hotkeyText(step)}`;
         case "command":
             return `Run this ${step.shell === "powershell" ? "PowerShell" : "shell"} command${step.window ? " in a window" : ""}: ${step.line}`;
+        case "discord":
+            return step.op === "leave" ? "Leave the Discord voice channel" : `Discord: ${step.to === "toggle" ? "switch" : `turn ${step.to}`} ${step.op}`;
         case "text":
             return `Type ${JSON.stringify(step.text.length > 200 ? `${step.text.slice(0, 200)}...` : step.text)}`;
         case "polaris":
@@ -151,6 +153,7 @@ export interface StepRunner {
     hotkey(step: Extract<DeviceActionStep, { kind: "hotkey"; }>): Promise<boolean>;
     command(step: Extract<DeviceActionStep, { kind: "command"; }>): Promise<boolean>;
     text(text: string): Promise<boolean>;
+    discord(step: Extract<DeviceActionStep, { kind: "discord"; }>): Promise<boolean>;
     polaris(action: Extract<DeviceActionStep, { kind: "polaris"; }>["action"]): Promise<boolean>;
     launcher(entry: string): Promise<boolean>;
     /** A step that runs in Polaris: true when it went through, else the sentence to show. Absent: such steps fail. */
@@ -194,6 +197,8 @@ async function runStep(step: DeviceActionStep, runner: StepRunner, sleep: (ms: n
             return runner.command(step);
         case "text":
             return runner.text(step.text);
+        case "discord":
+            return runner.discord(step);
         case "polaris":
             return runner.polaris(step.action);
         case "launcher":

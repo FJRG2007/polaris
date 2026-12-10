@@ -3184,6 +3184,8 @@
                 "shell": "Run with",
                 "window": "Show its window",
                 "text": "Text to type",
+                "discordOp": "Discord",
+                "discordTo": "Turn it",
                 "key": "Key",
                 "ms": "Milliseconds",
                 "automation": "Automation to run",
@@ -3196,11 +3198,22 @@
                 "hotkey": "Press a hotkey",
                 "command": "Run a command",
                 "text": "Type text",
+                "discord": "Discord",
                 "launcher": "Polaris launcher",
                 "polaris": "Polaris call",
                 "automation": "Run an automation",
                 "action": "Polaris action",
                 "delay": "Wait"
+            },
+            "discord": {
+                "mute": "Mute",
+                "deafen": "Deafen",
+                "leave": "Leave the voice channel",
+                "to": {
+                    "toggle": "Over (each press)",
+                    "on": "On",
+                    "off": "Off"
+                }
             },
             "shell": {
                 "system": "Command Prompt / shell",

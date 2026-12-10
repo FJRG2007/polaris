@@ -1255,7 +1255,10 @@ export const MAX_DEVICE_ACTION_COMMAND = 2000;
 /** What reads a `command` step: the system's shell, or PowerShell. */
 export const DEVICE_ACTION_SHELLS = ["system", "powershell"] as const;
 /** The step kinds that run on this computer and arrived after the first ones; an app lists the ones it runs (`DeviceActionsView.localSteps`). */
-export const LATER_LOCAL_STEP_KINDS = ["command", "text"] as const;
+export const LATER_LOCAL_STEP_KINDS = ["command", "text", "discord"] as const;
+/** What a `discord` step does: mute or deafen, turned on, off or over, or leave the voice channel. */
+export const DISCORD_STEP_OPS = ["mute", "deafen", "leave"] as const;
+export const DISCORD_STEP_SWITCHES = ["toggle", "on", "off"] as const;
 
 /** The prefixes an `action` setting carries for a custom action and for a launcher entry. */
 export const CUSTOM_ACTION_PREFIX = "custom:";
@@ -1352,6 +1355,12 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
         shell: z.enum(DEVICE_ACTION_SHELLS).default("system"),
         window: z.boolean().default(false)
     }),
+    /**
+     * Discord's own mute, deafen or leave, through the desktop's Discord
+     * connection (its keyboard shortcuts until one is set up), so one button
+     * can mute Polaris, Discord and another app together.
+     */
+    z.object({ kind: z.literal("discord"), op: z.enum(DISCORD_STEP_OPS), to: z.enum(DISCORD_STEP_SWITCHES).default("toggle") }),
     /** Text typed into the program in front: put on the clipboard, pasted, and the clipboard given back. */
     z.object({ kind: z.literal("text"), text: optionTextSchema.refine((text) => text.length > 0, "empty") }),
     z.object({ kind: z.literal("launcher"), entry: launcherEntrySchema }),

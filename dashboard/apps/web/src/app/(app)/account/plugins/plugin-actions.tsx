@@ -23,6 +23,8 @@ import {
     CUSTOM_ACTION_PREFIX,
     DEVICE_ACTION_KEYS,
     DEVICE_ACTION_SHELLS,
+    DISCORD_STEP_OPS,
+    DISCORD_STEP_SWITCHES,
     MAX_DEVICE_ACTION_COMMAND,
     deviceActionSchema,
     LAUNCHER_ACTION_PREFIX,
@@ -142,6 +144,8 @@ export function blankStep(kind: Kind): Step {
             return { kind, line: "", shell: "system", window: false };
         case "text":
             return { kind, text: "" };
+        case "discord":
+            return { kind, op: "mute", to: "toggle" };
         case "launcher":
             return { kind, entry: "system:lock" };
         case "polaris":
@@ -240,6 +244,15 @@ function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: Plu
                             {say(t, "field.window")}
                         </label>
                     </div>
+                </div>
+            );
+        case "discord":
+            return (
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <Select value={step.op} onValueChange={(op) => onChange({ ...step, op: op as Extract<Step, { kind: "discord" }>["op"] })} aria-label={say(t, "field.discordOp")} className="w-56" options={DISCORD_STEP_OPS.map((op) => ({ value: op, label: say(t, `discord.${op}`) }))} />
+                    {step.op === "leave" ? null : (
+                        <Select value={step.to} onValueChange={(to) => onChange({ ...step, to: to as Extract<Step, { kind: "discord" }>["to"] })} aria-label={say(t, "field.discordTo")} className="w-56" options={DISCORD_STEP_SWITCHES.map((to) => ({ value: to, label: say(t, `discord.to.${to}`) }))} />
+                    )}
                 </div>
             );
         case "text":

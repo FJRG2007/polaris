@@ -12,6 +12,7 @@ function fakes() {
         hotkey: async (step) => (log.push(`${clock} key ${step.key}`), true),
         command: async (step) => (log.push(`${clock} command ${step.shell} ${step.line}`), true),
         text: async (text) => (log.push(`${clock} type ${text}`), true),
+        discord: async (step) => (log.push(`${clock} discord ${step.op} ${step.to}`), true),
         polaris: async (action) => (log.push(`${clock} call ${action}`), true),
         launcher: async (entry) => (log.push(`${clock} launch ${entry}`), true),
         polarisStep: async (step) => {
@@ -30,6 +31,22 @@ const AUTOMATION = "5b0b8f8e-3c43-4d55-8a3e-2f4f6f0c9a11";
 const action = { id: "rec", name: "Record", steps: [{ kind: "hotkey" as const, key: "f9", ctrl: false, alt: false, shift: false, meta: false }], off: [{ kind: "hotkey" as const, key: "f10", ctrl: false, alt: false, shift: false, meta: false }] };
 
 describe("device actions", () => {
+    it("mutes Polaris, Discord and another app with one press, and unmutes them with the next", async () => {
+        const { log, runner, sleep } = fakes();
+        const mute = deviceActionSchema.parse({
+            id: "mute-all",
+            name: "Mute everywhere",
+            steps: [{ kind: "polaris", action: "call.mic" }, { kind: "discord", op: "mute", to: "on" }, { kind: "hotkey", key: "space", ctrl: true, shift: true }],
+            off: [{ kind: "polaris", action: "call.mic" }, { kind: "discord", op: "mute", to: "off" }, { kind: "hotkey", key: "space", ctrl: true, shift: true }]
+        });
+        expect(await runSteps(mute.steps, runner, sleep)).toBe(true);
+        expect(await runSteps(mute.off!, runner, sleep)).toBe(true);
+        expect(log).toEqual(["0 call call.mic", "0 discord mute on", "0 key space", "0 call call.mic", "0 discord mute off", "0 key space"]);
+        expect(describeStep({ kind: "discord", op: "deafen", to: "toggle" })).toBe("Discord: switch deafen");
+        expect(describeStep({ kind: "discord", op: "mute", to: "on" })).toBe("Discord: turn on mute");
+        expect(describeStep({ kind: "discord", op: "leave", to: "toggle" })).toBe("Leave the Discord voice channel");
+    });
+
     it("runs a command and typed text as steps of a macro", async () => {
         const { log, runner, sleep } = fakes();
         const ok = await runSteps([{ kind: "command", line: "echo hi", shell: "system", window: false }, { kind: "text", text: "hello" }], runner, sleep);
