@@ -70,3 +70,24 @@ permission removed, the answer still arrives, with the notice.
   is matched by exception name plus a sentence about streaming not being
   supported. The cause of this owner's all-at-once answer is not yet known: the
   new log line tells whether Bedrock or Polar is holding it.
+
+## Follow-up: the thinking was never drawn live
+
+Compared with how OpenCode and the AI SDK handle Bedrock (the Converse
+event-stream decoded frame by frame, reasoning deltas passed on as they come):
+Polar's server path matches, and no AI SDK issue about Bedrock text arriving as
+one chunk was found for `@ai-sdk/amazon-bedrock` 5.0.118 / `ai` 7.0.143.
+The signing fetch returns the response untouched, so nothing there holds it.
+
+What did hold the words back was the panel: the model's reasoning was drawn
+inside the folded "work" group, which is closed while the turn runs, and with
+`isStreaming` false. A model that thinks for a long time before its first
+answer word therefore showed only the shimmer line, then the whole answer.
+
+- Changed: while the last step is reasoning and no answer text has started,
+  the work group follows the turn (open) and the reasoning is drawn open and
+  streaming; the answer's first word folds both away
+  (`polar-panel.tsx`, `thinkingLive`). Test: `test/polar/work.test.tsx`.
+- Not verified: nothing was run against AWS. If the next `polar: turn stream
+  amazon-bedrock` line still shows one text delta, Bedrock sent it whole.
+
