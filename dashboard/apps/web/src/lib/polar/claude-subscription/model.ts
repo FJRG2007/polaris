@@ -28,6 +28,7 @@ import { holdsServerTurn, runServerSubscriptionTurn } from "@/lib/polar/claude-s
 import { mintTurnToken } from "@/lib/polar/claude-subscription/mcp-token";
 import type { z } from "zod";
 import * as localModels from "@/lib/polar/local-models/catalogue";
+import { computerTurnOptions } from "@/lib/polar/local-models/computer-turn";
 import { LOCAL_FAILURES, SUBSCRIPTION_FAILURES, type LocalFailure, type SubscriptionFailure } from "@/lib/polar/provider-failure";
 
 type Model = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["model"];
@@ -358,8 +359,9 @@ async function turnMcp(userId: string, turnId: string): Promise<{ url: string; t
 export function subscriptionLanguageModel(userId: string, model: string, local?: localModels.LocalModelRef | null): Model {
     const server = local ? { server: localModels.localServerName(local.server) } : null;
     async function doStream(options: CallOptions): Promise<Awaited<ReturnType<Model["doStream"]>>> {
+        const facts = local === undefined ? null : local ? await localModels.localModelFacts(userId, local) : null;
         if (local !== undefined) {
-            const state = local ? await localModels.localModelState(userId, local) : "model-missing";
+            const state = facts?.state ?? "model-missing";
             if (state !== "ready") throw new LocalTurnError(state, server?.server ?? "");
         }
         const read = readPrompt(options.prompt);
@@ -402,7 +404,11 @@ export function subscriptionLanguageModel(userId: string, model: string, local?:
                                 server: local.server,
                                 host: local.host,
                                 model: local.model,
-                                ...(tools ? { tools, conversation: localConversationOf(options.prompt) } : {})
+                                ...(tools ? { tools, conversation: localConversationOf(options.prompt) } : {}),
+                                options: computerTurnOptions(local, options, tools !== undefined, {
+                                    hardware: facts?.hardware ?? null,
+                                    sizeBytes: facts?.sizeBytes ?? null
+                                })
                             }
                         }
                       : {}),

@@ -111,8 +111,9 @@ export interface SubscriptionTurnInput {
     readonly effort: core.AgentEffortLevel | null;
     readonly mcp: { url: string; token: string } | null;
     /** A model server on that computer to run the turn on instead of Claude
-     *  (`local-models`). */
-    readonly local?: { server: core.LocalModelServer; host: string; model: string };
+     *  (`local-models`), with the tools, conversation and options the frame
+     *  carries. */
+    readonly local?: core.ServerChatTurn["local"];
     readonly signal?: AbortSignal;
     /** Carry on a turn that stopped at an approval instead of starting one:
      *  the position it stopped at and the person's answers. */

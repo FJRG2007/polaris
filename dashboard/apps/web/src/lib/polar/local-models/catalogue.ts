@@ -132,17 +132,37 @@ export function localServerName(server: core.LocalModelServer): string {
     return SERVER_NAMES[server];
 }
 
+/** What a turn on a model needs to know about the computer that serves it. */
+export interface LocalModelFacts {
+    readonly state: "ready" | "offline" | "unreachable" | "model-missing";
+    /** The computer's memory and cards, when its runner reports them (`local-install`). */
+    readonly hardware: core.LocalHardware | null;
+    /** The model's weights in bytes, when its server lists them. */
+    readonly sizeBytes: number | null;
+}
+
 /** Whether `ref` names a model one of this person's online computers still
  *  announces: a stale pick fails here, before a frame is sent - `offline`
  *  when that computer is not connected, `unreachable` when it no longer finds
- *  that server, `model-missing` when the server no longer lists the model. */
-export async function localModelState(userId: string, ref: LocalModelRef, now = Date.now()): Promise<"ready" | "offline" | "unreachable" | "model-missing"> {
+ *  that server, `model-missing` when the server no longer lists the model -
+ *  and, when it does, what that computer reports about its hardware and the
+ *  model's size, from the same read. */
+export async function localModelFacts(userId: string, ref: LocalModelRef, now = Date.now()): Promise<LocalModelFacts> {
     const row = await prisma.agentRunner.findFirst({
         where: { id: ref.runnerId, userId, relayNode: { not: null } },
         select: { relayNode: true, lastSeenAt: true, capabilities: true }
     });
-    if (!row || !isOnline(row, now)) return "offline";
+    const none = { hardware: null, sizeBytes: null };
+    if (!row || !isOnline(row, now)) return { state: "offline", ...none };
     const server = servedBy(row.capabilities).find((served) => served.server === ref.server && served.host === ref.host);
-    if (!server) return "unreachable";
-    return server.models.some((entry) => entry.id === ref.model) ? "ready" : "model-missing";
+    if (!server) return { state: "unreachable", ...none };
+    const entry = server.models.find((model) => model.id === ref.model);
+    if (!entry) return { state: "model-missing", ...none };
+    const hardware = core.localHardwareSchema.safeParse((row.capabilities as { hardware?: unknown } | null)?.hardware);
+    return { state: "ready", hardware: hardware.success ? hardware.data : null, sizeBytes: entry.size && entry.size > 0 ? entry.size : null };
+}
+
+/** `localModelFacts`, its state alone. */
+export async function localModelState(userId: string, ref: LocalModelRef, now = Date.now()): Promise<LocalModelFacts["state"]> {
+    return (await localModelFacts(userId, ref, now)).state;
 }

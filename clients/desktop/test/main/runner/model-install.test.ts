@@ -26,6 +26,7 @@ function rig(options: { answering?: boolean; free?: number | null; pull?: object
     const calls: { url: string; body?: string; }[] = [];
     const installed: string[] = [];
     let served = 0;
+    let env: Record<string, string> = {};
     const deps: install.InstallDeps = {
         platform: "linux",
         arch: "x64",
@@ -46,7 +47,8 @@ function rig(options: { answering?: boolean; free?: number | null; pull?: object
             writeFileSync(join(dir, ".polaris-ready"), "0.40.16\n");
             return { ok: true };
         },
-        serve: () => {
+        serve: (_file, given) => {
+            env = given;
             served++;
             up = true;
             return { kill: () => undefined, exited: new Promise<number>(() => undefined) };
@@ -56,7 +58,7 @@ function rig(options: { answering?: boolean; free?: number | null; pull?: object
         changed: () => undefined,
         sleep: async () => undefined
     };
-    return { installer: new install.LocalInstaller(deps), calls, installed, served: () => served };
+    return { installer: new install.LocalInstaller(deps), calls, installed, served: () => served, env: () => env };
 }
 
 const frame = (action: object) => ({ v: 1, type: "local.install" as const, requestId: REQUEST, action }) as never;
@@ -74,11 +76,18 @@ describe("model install", () => {
     });
 
     it("installs and starts the runtime first when nothing answers", async () => {
-        const { installer, installed, served } = rig({ answering: false });
+        const { installer, installed, served, env } = rig({ answering: false });
         installer.handle(frame({ kind: "pull", tag: "qwen3:8b", sizeBytes: 100 }));
         await settle();
         expect(installed[0]).toBe("https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-amd64.tar.zst");
         expect(served()).toBe(1);
+        expect(env()).toMatchObject({
+            OLLAMA_HOST: "127.0.0.1:11434",
+            OLLAMA_KV_CACHE_TYPE: "f16",
+            OLLAMA_KEEP_ALIVE: "5m",
+            OLLAMA_NUM_PARALLEL: "1",
+            OLLAMA_MAX_LOADED_MODELS: "0"
+        });
         expect(installer.runtime()).toEqual({ version: "0.40.16", running: true });
         expect(installer.jobs().at(-1)).toEqual({ kind: "pull", tag: "qwen3:8b", step: "done" });
     });
@@ -120,5 +129,24 @@ describe("model install", () => {
         expect(install.readPullLine("not json")).toBeNull();
         expect(install.diskEnough(null, 10)).toBe(true);
         expect(install.diskEnough(GIB, GIB)).toBe(false);
+    });
+});
+
+describe("the managed runtime's settings", () => {
+    it("starts with the settings Polaris's own model servers run", () => {
+        expect(install.managedOllamaEnvironment()).toEqual({
+            OLLAMA_KV_CACHE_TYPE: "f16",
+            OLLAMA_MAX_LOADED_MODELS: "0",
+            OLLAMA_KEEP_ALIVE: "5m",
+            OLLAMA_NUM_PARALLEL: "1"
+        });
+    });
+
+    it("leaves flash attention to Ollama on auto, and keeps a quantized cache only with it", () => {
+        const base = { flashAttention: "auto", kvCacheType: "q8_0", maxLoaded: 2, keepAliveMinutes: 30, parallel: 2 } as const;
+        expect(install.managedOllamaEnvironment(base)).not.toHaveProperty("OLLAMA_FLASH_ATTENTION");
+        expect(install.managedOllamaEnvironment(base).OLLAMA_KV_CACHE_TYPE).toBe("q8_0");
+        expect(install.managedOllamaEnvironment({ ...base, flashAttention: "on" })).toMatchObject({ OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: "q8_0", OLLAMA_KEEP_ALIVE: "30m" });
+        expect(install.managedOllamaEnvironment({ ...base, flashAttention: "off" })).toMatchObject({ OLLAMA_FLASH_ATTENTION: "0", OLLAMA_KV_CACHE_TYPE: "f16" });
     });
 });

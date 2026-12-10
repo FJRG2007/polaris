@@ -80,3 +80,20 @@ describe("localModelRunners", () => {
         expect(catalogue.readLocalModelId(model.model)).toEqual(REF);
     });
 });
+
+describe("localModelFacts", () => {
+    const HARDWARE = { cpu: { model: "CPU", cores: 8 }, ramBytes: 32 * 1024 ** 3, gpus: [{ vendor: "nvidia", name: "GPU", vramBytes: 12 * 1024 ** 3, unified: false }] };
+
+    it("reads the computer's hardware and the model's size from the same row", async () => {
+        db.findFirst.mockResolvedValue({ ...ONLINE, capabilities: { ...served({ ...OLLAMA, models: [{ id: "llama3.2:3b", size: 2_000_000_000 }] }), hardware: HARDWARE } });
+        expect(await catalogue.localModelFacts("user-1", REF, NOW)).toEqual({ state: "ready", hardware: HARDWARE, sizeBytes: 2_000_000_000 });
+        expect(db.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves both unknown for an older runner that reports neither, or hardware that does not read", async () => {
+        db.findFirst.mockResolvedValueOnce({ ...ONLINE, capabilities: served(OLLAMA) });
+        expect(await catalogue.localModelFacts("user-1", REF, NOW)).toEqual({ state: "ready", hardware: null, sizeBytes: null });
+        db.findFirst.mockResolvedValueOnce({ ...ONLINE, capabilities: { ...served(OLLAMA), hardware: { ramBytes: "lots" } } });
+        expect((await catalogue.localModelFacts("user-1", REF, NOW)).hardware).toBeNull();
+    });
+});

@@ -25,12 +25,24 @@ import type { ServerFrame } from "./connection";
 import * as ollamaPins from "@toolchain/ollama";
 import type * as protocol from "../../../../../dashboard/packages/core/src/runner-protocol";
 import type * as models from "../../../../../dashboard/packages/core/src/local-models/index";
+import * as engine from "../../../../../dashboard/packages/core/src/local-models/params";
 
 type Job = protocol.LocalJob;
 type InstallFrame = ServerFrame & { type: "local.install"; };
 
 /** The address the managed runtime listens on; never anything but loopback. */
 export const OLLAMA_ADDRESS = "127.0.0.1:11434";
+
+/**
+ * The engine settings the runtime Polaris installed here starts with: the
+ * ones Polaris's own model servers run (`ollamaEnvironment`, the same
+ * defaults), so a model loads the same way on a computer and on a server. A
+ * variable the settings leave empty (flash attention on "auto") is not set at
+ * all, which is Ollama's own choice. Pure.
+ */
+export function managedOllamaEnvironment(settings: engine.EngineSettings = engine.DEFAULT_ENGINE_SETTINGS): Record<string, string> {
+    return Object.fromEntries(Object.entries(engine.ollamaEnvironment(settings)).filter(([, value]) => value !== ""));
+}
 const OLLAMA_URL = `http://${OLLAMA_ADDRESS}`;
 const GIB = 1024 ** 3;
 const START_WAIT_MS = 20_000;
@@ -146,6 +158,7 @@ export class LocalInstaller {
             if (!this.#serve) {
                 const env: Record<string, string> = {};
                 for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+                Object.assign(env, managedOllamaEnvironment());
                 env.OLLAMA_HOST = OLLAMA_ADDRESS;
                 env.OLLAMA_MODELS = this.deps.modelsDir;
                 const child = this.deps.serve(binary, env);

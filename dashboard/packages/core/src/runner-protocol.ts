@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
 import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
-import { localHardwareSchema, ollamaTagSchema } from "./local-models/index.js";
+import { localHardwareSchema, localTurnOptionsSchema, ollamaTagSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -180,7 +180,16 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
                 server: z.enum(["ollama", "lmstudio", "vllm", "llamacpp"]),
                 /** `loopback` or one of the private addresses the person added. */
                 host: shortText(80),
-                models: z.array(z.object({ id: shortText(200), name: shortText(200).optional() })).max(LOCAL_MODEL_LIMITS.models)
+                models: z
+                    .array(
+                        z.object({
+                            id: shortText(200),
+                            name: shortText(200).optional(),
+                            /** The weights' size in bytes, where the server lists it (Ollama's `/api/tags`). */
+                            size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional()
+                        })
+                    )
+                    .max(LOCAL_MODEL_LIMITS.models)
             })
         )
         .max(LOCAL_MODEL_LIMITS.servers)
@@ -698,8 +707,9 @@ export const serverChatTurnSchema = frame("chat.turn", {
             /** Polaris's tools offered to the model as OpenAI-compatible
              *  `tools`. The model only asks for a call (`tool-call`, then
              *  `finish` with `tool-calls`); Polaris runs it and sends the next
-             *  turn with the result in `conversation`. A server that refuses
-             *  tools is asked again without them. */
+             *  turn with the result in `conversation`. A server or model that
+             *  refuses tools is offered them in the prompt instead
+             *  (`<tool_call>` blocks the runner reads back). */
             tools: z
                 .array(
                     z.object({
@@ -729,10 +739,15 @@ export const serverChatTurnSchema = frame("chat.turn", {
                 )
                 .min(1)
                 .max(400)
-                .optional()
+                .optional(),
+            /** How the model answers: the samplers, and for Ollama the context
+             *  it is loaded with (`local-models/params.ts`). Absent from an
+             *  older server, and dropped unread by an older runner. */
+            options: localTurnOptionsSchema.optional()
         })
         .optional()
 });
+export type ServerChatTurn = z.infer<typeof serverChatTurnSchema>;
 
 /** The private addresses the person allows this runner to look for model
  *  servers on (`local-models`). The runner keeps them and checks each is a
