@@ -16,6 +16,16 @@ the caller runs, or another person. Code is in
   destination check (`ORG_PERMISSIONS` in `@polaris/core`, or an app's own
   `remote-desktops.manage`).
 
+## A fresh proof first
+
+A transfer, a bulk transfer, and handing an organization itself to another
+owner (`transferOrgAction`, Account > Organizations > settings) all go through
+the `ownership-transfer` step-up gate (`use-step-up-gate.tsx`,
+`lib/step-up-grant.ts`) first: a PIN, passkey or code from this session in the
+last two minutes, because once it moves the caller no longer controls it. A
+session that already proved itself for something else does not get a free
+pass; each purpose asks on its own.
+
 ## Rules, after GitHub
 
 Source: <https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository>.
