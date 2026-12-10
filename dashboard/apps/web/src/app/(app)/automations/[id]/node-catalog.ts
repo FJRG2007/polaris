@@ -226,6 +226,11 @@ export function catalogGroups(options: {
             id: "send",
             items: ["core.notify", "core.alertNotify", "core.alert", "core.message", "core.chat", "core.http"].map(plain)
         },
+        // Every package action is one step: its action is searched inside the step, not listed here.
+        {
+            id: "integrations",
+            items: ["core.package"].map(plain)
+        },
         // Polar's own steps: write, run an agent, decide, extract.
         {
             id: "polar",

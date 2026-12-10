@@ -117,7 +117,8 @@ export function appSteps(): RegisteredAppStep[] {
     return [...stepRegistry.values()];
 }
 
-function fieldSchema(field: AppStepField): z.ZodTypeAny {
+/** One declared field's check, shared by app steps and automation packages. */
+export function appFieldSchema(field: AppStepField): z.ZodTypeAny {
     const optional = (schema: z.ZodTypeAny) => (field.required ? schema : schema.optional());
     switch (field.kind) {
         case "number": {
@@ -144,7 +145,7 @@ function fieldSchema(field: AppStepField): z.ZodTypeAny {
 
 /** A step's settings as its fields declare them: strict, so nothing undeclared rides along. */
 export function appStepConfigSchema(step: Pick<AppStepDefinition, "fields">): z.ZodType<Record<string, unknown>> {
-    return z.object(Object.fromEntries(step.fields.map((field) => [field.key, fieldSchema(field)]))).strict();
+    return z.object(Object.fromEntries(step.fields.map((field) => [field.key, appFieldSchema(field)]))).strict();
 }
 
 function outputSchema(kind: AppStepOutputKind): z.ZodTypeAny {
