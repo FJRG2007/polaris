@@ -145,6 +145,9 @@ export const gameConsole = serverScene("game-console", "console", {
     actions: (ctx) => ({
         listConsoleSchedulesAction: () => ({ schedules: [] }),
         listConsoleCommandsAction: () => survivalCommands(ctx),
+        listConsoleRepeatsAction: () => ({ repeats: [] }),
+        // No live stream to follow: the console reads the log below instead.
+        openConsoleStreamAction: () => ({ follow: false }),
         recentItemsAction: () => ({ items: [] })
     }),
     api: (ctx) => ({

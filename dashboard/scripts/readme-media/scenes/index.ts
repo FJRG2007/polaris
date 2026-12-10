@@ -40,6 +40,14 @@ import { securityScans } from "./security-scans";
 import { crm } from "./crm";
 import { networkFilter } from "./network-filter";
 import { router } from "./router";
+import { finance } from "./finance";
+import { telemetry } from "./telemetry";
+import { remoteDesktops } from "./remote-desktops";
+import { translate } from "./translate";
+import { arcade } from "./arcade";
+import { vpn } from "./vpn";
+import { hospitality } from "./hospitality";
+import { analytics } from "./analytics";
 import type { SceneDefinition } from "../runtime/scene";
 
 /**
@@ -92,6 +100,14 @@ export const SCENES: readonly SceneDefinition[] = [
     crm,
     networkFilter,
     router,
+    finance,
+    telemetry,
+    remoteDesktops,
+    translate,
+    arcade,
+    vpn,
+    hospitality,
+    analytics,
     marketplace,
     marketplaceInstall,
     launcher,

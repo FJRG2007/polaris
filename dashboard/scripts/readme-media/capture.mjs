@@ -77,6 +77,10 @@ const itemIcons = join(root, "resources", "mcicons", "icons");
 const DEFAULT_SKIN =
     /^\/api\/app-bundles\/game-servers\/current\/assets\/default-skins\/(slim|wide)\/([\w-]+)\.png$/;
 const defaultSkins = join(root, "resources", "default-skins");
+/** Where the Games app serves a game's files, its cover among them, from the
+ *  folder it stages (`apps/arcade/game`). */
+const ARCADE_ASSET = /^\/api\/app-bundles\/arcade\/current\/assets\/([\w-]+\/[\w.-]+)$/;
+const arcadeGames = join(root, "apps", "arcade", "game");
 const output = resolve(root, "..", MEDIA_DIR);
 const require = createRequire(join(root, "package.json"));
 const { chromium } = require("playwright");
@@ -162,6 +166,14 @@ function serve() {
         const skin = worn ? join(defaultSkins, worn[1], `${worn[2]}.png`) : null;
         if (skin && existsSync(skin)) {
             res.writeHead(200, { "content-type": "image/png" }).end(readFileSync(skin));
+            return;
+        }
+        const staged = ARCADE_ASSET.exec(path)?.[1];
+        const asset = staged ? join(arcadeGames, staged) : null;
+        if (asset && existsSync(asset)) {
+            res.writeHead(200, {
+                "content-type": TYPES[extname(asset)] ?? "application/octet-stream"
+            }).end(readFileSync(asset));
             return;
         }
         const sent = MEDIA_ROUTES.map((route) => route.exec(path)?.[1]).find(Boolean);
