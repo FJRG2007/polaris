@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.43",
+            "notes": "Works with SteelSeries Sonar, VoiceMeeter and other audio managers: Slack, Discord and every app are found on any channel, the output knob moves every channel you hear, and the manager's own processes are never treated as apps."
+        },
+        {
             "version": "0.1.42",
             "notes": "A knob set to games or chosen programs lists them right in its settings: search, add or leave one out in a click."
         },

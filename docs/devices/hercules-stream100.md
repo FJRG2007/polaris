@@ -486,6 +486,35 @@ controls swapped as a whole:
   plugin's page says so whenever a Discord button is set. Polaris does not know
   Discord's state, so the button has no on/off label.
 
+### Audio managers with virtual devices
+
+SteelSeries Sonar, VoiceMeeter, Elgato Wave Link and Nahimic add virtual output
+devices and route each app to one of them, so one app can hold sessions on
+several channels and the manager's own processes hold sessions on all of them.
+
+- **Audio infrastructure is not an app.** `SteelSeries*` (Sonar, GG client),
+  `audiodg`, `voicemeeter*`, `nahimic*`, Wave Link and Stream Control are never
+  moved by any knob and are not offered in the program lists
+  (`audio::is_infrastructure`). Moving them would turn a mixer channel itself.
+- **Every session of a program is one program**, on any channel and whether or
+  not it is playing: a Slack huddle's session exists, idle, before the sound
+  starts, and a knob set to Slack (or to Calls) already holds it. When a
+  process cannot be opened (packaged or elevated apps) the name comes from the
+  session identifier's executable path.
+- **A Polaris call takes the Calls knob only while it plays.** Polaris keeps an
+  idle session open all the time; counting it made the Calls knob move Polaris
+  alone and never Slack or Discord.
+- **The Output knob moves what is heard.** Sonar makes its Gaming channel the
+  Windows default ([SteelSeries support](https://support.steelseries.com/hc/en-us/articles/16956226107661-Why-does-Sonar-take-control-of-my-windows-audio-automatically)),
+  so the default device alone is one channel. When the default is a channel of a
+  virtual driver, the knob moves every output channel of that same driver
+  together (the Microphone channel excepted), shows the loudest, and its meter
+  is the loudest channel's (`audio::output_group`). A physical default is moved
+  alone, as before.
+- **Not exercised on a real Sonar install**: the grouping is unit-tested on the
+  endpoint names Windows reported on a Sonar machine; the knob itself has not
+  been turned against Sonar's live mixer.
+
 ### Export, import and Stream Control's settings
 
 The plugin's page has Export and Import (`plugin-settings-transfer.tsx`,
