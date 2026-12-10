@@ -96,6 +96,8 @@ describe("the device replica", () => {
             ["knob4", "press4"]
         ]);
         expect(layout.buttons.map((button) => button.key)).toEqual(["button1", "button2", "button3", "button4"]);
+        // What holding a button runs belongs to that button, not a button of its own.
+        expect(layout.holds.map((hold) => hold?.key)).toEqual(["hold1", "hold2", "hold3", "hold4"]);
         expect(replicaLayout({ settings: manifest.settings, groups: [] })).toBeNull();
     });
 

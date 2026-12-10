@@ -1819,6 +1819,10 @@
             "breachResponse": {
                 "title": "Confirma que eres tú",
                 "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            },
+            "ownershipTransfer": {
+                "title": "Confirma que eres tú",
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
             }
         }
     },

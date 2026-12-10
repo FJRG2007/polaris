@@ -6,6 +6,7 @@
  */
 
 export { cn } from "./lib/cn";
+export { listenForRowMenus, rowMenuTrigger } from "./lib/row-context-menu";
 // Menus, selects and tabs read the reading direction from this, not from
 // `<html dir>`: the dashboard wraps every page in it (see I18nProvider).
 export { DirectionProvider, useDirection } from "@radix-ui/react-direction";
@@ -231,6 +232,7 @@ export {
 } from "./lib/series-summary";
 export * from "./components/dropdown-menu";
 export * from "./components/context-menu";
+export * from "./components/confirm-name";
 export * from "./components/dialog";
 export * from "./components/bottom-tabs";
 export * from "./shell/capabilities";

@@ -3181,7 +3181,7 @@
                 "program": "Program",
                 "args": "Arguments, one per line",
                 "command": "Command",
-                "shell": "Run with",
+                "shell": "Run it with",
                 "window": "Show its window",
                 "text": "Text to type",
                 "discordOp": "Discord",
@@ -3197,7 +3197,7 @@
                 "run": "Run a program",
                 "hotkey": "Press a hotkey",
                 "command": "Run a command",
-                "text": "Type text",
+                "text": "Type some text",
                 "discord": "Discord",
                 "launcher": "Polaris launcher",
                 "polaris": "Polaris call",
@@ -3206,13 +3206,13 @@
                 "delay": "Wait"
             },
             "discord": {
-                "mute": "Mute",
-                "deafen": "Deafen",
+                "mute": "Mute mic",
+                "deafen": "Deafen me",
                 "leave": "Leave the voice channel",
                 "to": {
-                    "toggle": "Over (each press)",
-                    "on": "On",
-                    "off": "Off"
+                    "toggle": "Toggle (each press)",
+                    "on": "Turn on",
+                    "off": "Turn off"
                 }
             },
             "shell": {

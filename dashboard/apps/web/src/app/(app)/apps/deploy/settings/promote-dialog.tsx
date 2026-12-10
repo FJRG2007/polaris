@@ -27,7 +27,8 @@ import {
     Select,
     Checkbox,
     settingType,
-    cn
+    cn,
+    withConfirmName
 } from "@polaris/ui";
 import { promoteEnvironmentAction } from "../project-actions";
 
@@ -250,7 +251,7 @@ export function PromoteDialog({
                     {needsName && blocked === null && preview && (
                         <label className="flex flex-col gap-1.5">
                             <span className={cn(settingType.hint, "font-medium")}>
-                                {t("promotion.typeName", { name: target?.name ?? "" })}{" "}
+                                {withConfirmName((shown) => t("promotion.typeName", { name: shown }), target?.name ?? "")}{" "}
                                 <span aria-hidden>*</span>
                             </span>
                             <Input

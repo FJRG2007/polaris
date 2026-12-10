@@ -75,7 +75,7 @@ export function directTarget(protocol: string, destination: string): DirectTarge
 
 /** A server route that ended as out of reach is worth one try from here, when the app is there. */
 export function shouldTryDirect(input: { failure: string | null; hasBridge: boolean; local: boolean }): boolean {
-    return input.failure === "unreachable" && input.hasBridge && !input.local;
+    return (input.failure === "unreachable" || input.failure === "closed" || input.failure === "notFound") && input.hasBridge && !input.local;
 }
 
 /** Whether this computer reaches the target, asked of the app; false on any failure. */

@@ -44,7 +44,7 @@ import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
 import type { SessionStart } from "../model/computers";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { gatewayUrl, openRdp, openVnc, type Engine, type Failure, type Unavailable } from "./engines";
+import { gatewayUrl, openRdp, openVnc, OUT_OF_REACH, type Engine, type Failure, type Unavailable } from "./engines";
 import * as direct from "../model/direct";
 import { ArrowLeft, Expand, Loader2, MonitorX, Power, Settings2, Shrink, Command } from "lucide-react";
 
@@ -488,7 +488,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                                 <Link href="/remote-desktops">{t("actions.back")}</Link>
                             </Button>
                         </div>
-                        {phase.failure === "unreachable" && !direct.directBridge() ? (
+                        {phase.failure !== null && OUT_OF_REACH.includes(phase.failure) && !direct.directBridge() ? (
                             <p className="max-w-md text-center text-xs text-muted-foreground">{t("session.directNoApp")}</p>
                         ) : null}
                         {phase.saved !== null ? (
@@ -557,6 +557,10 @@ function endedText(t: ReturnType<typeof useRemoteT>, phase: Extract<Phase, { kin
             return phase.stored ? t("failure.refusedStored", { name }) : t("failure.refused", { name });
         case "unreachable":
             return t("failure.unreachable", { name });
+        case "closed":
+            return t("failure.closed", { name });
+        case "notFound":
+            return t("failure.notFound", { name });
         case "tls":
             return t("failure.tls", { name });
         case "securityLayer":
