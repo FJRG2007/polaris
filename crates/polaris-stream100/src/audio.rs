@@ -38,6 +38,11 @@ pub struct Session {
     /// PulseAudio's event sounds).
     #[serde(default)]
     pub system: bool,
+    /// Not playing right now (Windows: the session is inactive). An app's
+    /// session is created before its sound starts and stays after it ends, so
+    /// an idle one is still the app's, and a knob moves it ahead of time.
+    #[serde(default)]
+    pub idle: bool,
     /// Volume 0-100.
     pub volume: u8,
     pub muted: bool,
@@ -243,6 +248,62 @@ const SYSTEM: &[&str] = &[
     "systemsoundserverd",
 ];
 
+/// Programs that are audio infrastructure, not apps: a virtual-device manager
+/// (SteelSeries Sonar and GG, VoiceMeeter, Elgato Wave Link, Nahimic), the
+/// Windows audio engine, and the official Stream Control. They hold sessions
+/// on every channel they mix, and moving one would turn the mixer's own
+/// channel up or down, so no knob follows them and no list offers them.
+const INFRASTRUCTURE: &[&str] = &["audiodg", "stream-control", "wavelink", "wave link", "elgatowavelink", "equalizerapo"];
+/// Name prefixes of the same kind (`SteelSeriesSonar`, `voicemeeter8x64`).
+const INFRASTRUCTURE_PREFIXES: &[&str] = &["steelseries", "voicemeeter", "nahimic"];
+
+/// Whether `program` is an audio manager's own process ([`INFRASTRUCTURE`]).
+pub fn is_infrastructure(program: &str) -> bool {
+    let key = program_key(program);
+    INFRASTRUCTURE.contains(&key.as_str())
+        || INFRASTRUCTURE_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+}
+
+/// The endpoints the master knob moves together: the default one, and when
+/// that is a channel of a virtual-device manager (SteelSeries Sonar's
+/// `Sonar - Gaming`, VoiceMeeter's inputs), every other output channel of the
+/// same virtual driver, since the default alone moves one channel and not what
+/// is heard. `endpoints` are `(id, friendly name)` and the friendly name is
+/// `Channel (Driver)` as Windows writes it. A channel named Microphone is the
+/// manager's own capture path and is left out.
+pub fn output_group(default: &str, endpoints: &[(String, String)]) -> Vec<String> {
+    let driver = |name: &str| -> Option<String> {
+        let open = name.rfind('(')?;
+        let inner = name[open + 1..].trim_end().strip_suffix(')')?;
+        Some(inner.trim().to_ascii_lowercase())
+    };
+    let channel = |name: &str| name.split(" (").next().unwrap_or(name).trim().to_ascii_lowercase();
+    let is_virtual = |driver: &str| {
+        ["virtual", "sonar", "voicemeeter", "vb-audio", "wave link", "nahimic"]
+            .iter()
+            .any(|word| driver.contains(word))
+    };
+    let Some((_, name)) = endpoints.iter().find(|(id, _)| id == default) else {
+        return vec![default.to_owned()];
+    };
+    let Some(wanted) = driver(name).filter(|d| is_virtual(d)) else {
+        return vec![default.to_owned()];
+    };
+    let mut group: Vec<String> = endpoints
+        .iter()
+        .filter(|(id, other)| {
+            id == default
+                || (driver(other).as_deref() == Some(wanted.as_str())
+                    && !channel(other).ends_with("microphone"))
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    group.dedup();
+    group
+}
+
 /// The category of a session. `is_game` comes from the desktop app's game
 /// detection (its known-games list and launcher stores), which knows far more
 /// games than any list here could.
@@ -334,6 +395,9 @@ pub fn category_of(
     is_game: impl Fn(&str) -> bool,
     overrides: &Overrides,
 ) -> Option<Category> {
+    if is_infrastructure(&session.program) {
+        return None;
+    }
     let excluded = |category: Category| {
         overrides
             .exclude
@@ -383,7 +447,7 @@ pub fn resolve_with<'a>(
             Some(
                 sessions
                     .iter()
-                    .filter(|s| program_key(&s.program) == wanted)
+                    .filter(|s| program_key(&s.program) == wanted && !is_infrastructure(&s.program))
                     .map(|s| s.id.as_str())
                     .collect(),
             )
@@ -391,6 +455,7 @@ pub fn resolve_with<'a>(
         Target::Apps { apps } => Some(
             sessions
                 .iter()
+                .filter(|s| !is_infrastructure(&s.program))
                 .filter(|s| apps.iter().any(|app| app_matches(app, &s.program)))
                 .map(|s| s.id.as_str())
                 .collect(),
@@ -399,10 +464,12 @@ pub fn resolve_with<'a>(
             if *category == Category::Calls {
                 // A Polaris call is the call: while one plays audio, the knob
                 // moves it alone and leaves a Discord idling in the tray alone.
+                // Polaris keeps an idle session open all the time, so only an
+                // active one counts, or Slack and Discord would never be moved.
                 // Taken out of Calls by hand, it no longer stands in for them.
                 let polaris: Vec<&str> = sessions
                     .iter()
-                    .filter(|s| POLARIS.contains(&program_key(&s.program).as_str()))
+                    .filter(|s| POLARIS.contains(&program_key(&s.program).as_str()) && !s.idle)
                     .filter(|s| category_of(s, &is_game, overrides) == Some(Category::Calls))
                     .map(|s| s.id.as_str())
                     .collect();
@@ -719,6 +786,7 @@ mod tests {
                 program: "brave.exe".into(),
                 pid: 1,
                 system: false,
+                idle: false,
                 volume: 50,
                 muted: false,
             },
@@ -727,6 +795,7 @@ mod tests {
                 program: "chrome.exe".into(),
                 pid: 2,
                 system: false,
+                idle: false,
                 volume: 50,
                 muted: false,
             },
@@ -739,6 +808,7 @@ mod tests {
             program: program.into(),
             pid: 1,
             system: false,
+            idle: false,
             volume: 50,
             muted: false,
         }
@@ -875,5 +945,70 @@ mod tests {
             resolve_with(&calls, &sessions, |_| false, &taken),
             Some(vec!["2"])
         );
+    }
+
+    #[test]
+    fn an_idle_polaris_session_does_not_shadow_slack_and_discord() {
+        let mut polaris = running("1", "polaris.exe");
+        polaris.idle = true;
+        let sessions = [polaris, running("2", "Slack.exe"), running("3", "Discord.exe")];
+        let calls = Target::Category {
+            category: Category::Calls,
+        };
+        assert_eq!(
+            resolve(&calls, &sessions, |_| false),
+            Some(vec!["1", "2", "3"])
+        );
+    }
+
+    #[test]
+    fn audio_managers_are_never_moved_by_a_knob() {
+        let sessions = [
+            running("1", "SteelSeriesSonar.exe"),
+            running("2", "SteelSeriesGGClient.exe"),
+            running("3", "audiodg.exe"),
+            running("4", "voicemeeter8x64.exe"),
+            running("5", "Stream-control.exe"),
+            running("6", "Slack.exe"),
+        ];
+        for target in [
+            Target::Program {
+                program: "audiodg".into(),
+            },
+            Target::Apps {
+                apps: vec!["SteelSeries Sonar".into(), "audiodg".into(), "Stream Control".into()],
+            },
+            Target::Category {
+                category: Category::Other,
+            },
+            Target::Category {
+                category: Category::System,
+            },
+        ] {
+            assert_eq!(resolve(&target, &sessions, |_| false), Some(vec![]), "{target:?}");
+        }
+        let calls = Target::Category {
+            category: Category::Calls,
+        };
+        assert_eq!(resolve(&calls, &sessions, |_| false), Some(vec!["6"]));
+    }
+
+    #[test]
+    fn the_master_knob_moves_every_channel_of_a_virtual_driver() {
+        let endpoints: Vec<(String, String)> = [
+            ("g", "SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)"),
+            ("c", "SteelSeries Sonar - Chat (SteelSeries Sonar Virtual Audio Device)"),
+            ("m", "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)"),
+            ("mic", "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)"),
+            ("h", "Headphones (2- Arctis Nova Elite)"),
+            ("o", "Headphones (Oculus Virtual Audio Device)"),
+        ]
+        .map(|(id, name)| (id.to_owned(), name.to_owned()))
+        .into();
+        assert_eq!(output_group("g", &endpoints), ["g", "c", "m"]);
+        assert_eq!(output_group("c", &endpoints), ["g", "c", "m"]);
+        // A physical default moves alone; so does an unknown one.
+        assert_eq!(output_group("h", &endpoints), ["h"]);
+        assert_eq!(output_group("zz", &endpoints), ["zz"]);
     }
 }

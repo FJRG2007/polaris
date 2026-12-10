@@ -714,6 +714,7 @@ fn session(id: &str, program: &str, volume: u8, muted: bool) -> Session {
         program: program.to_owned(),
         pid: 1,
         system: false,
+        idle: false,
         volume,
         muted,
     }

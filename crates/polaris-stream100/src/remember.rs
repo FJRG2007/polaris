@@ -272,6 +272,7 @@ mod tests {
             program: program.into(),
             pid: 1,
             system: false,
+            idle: false,
             volume,
             muted,
         }

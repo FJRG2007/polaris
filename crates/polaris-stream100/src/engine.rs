@@ -664,7 +664,7 @@ impl Engine {
         let mut seen = HashSet::new();
         sessions
             .iter()
-            .filter(|s| !s.program.trim().is_empty())
+            .filter(|s| !s.program.trim().is_empty() && !crate::audio::is_infrastructure(&s.program))
             .filter(|s| seen.insert(program_key(&s.program)))
             .map(|s| Program {
                 name: display_name(&s.program),
@@ -873,6 +873,7 @@ mod tests {
             program: program.into(),
             pid: 1,
             system: false,
+            idle: false,
             volume,
             muted,
         }
