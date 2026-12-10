@@ -13,7 +13,10 @@
 import type { RdpSettings } from "../model/session-options";
 import { keyFor, type CapturedKey } from "./keyboard-capture";
 
-export type Failure = "unreachable" | "refused" | "tls" | "securityLayer" | "stalled" | "lost" | "expired";
+export type Failure = "unreachable" | "closed" | "notFound" | "refused" | "tls" | "securityLayer" | "stalled" | "lost" | "expired";
+
+/** The failures that mean the computer was not reached from the server: worth a try from this device's app. */
+export const OUT_OF_REACH: readonly Failure[] = ["unreachable", "closed", "notFound"];
 
 /** A connect option the client loaded in this page cannot honor. */
 export type Unavailable = "audio" | "keyboardLayout";
@@ -134,6 +137,10 @@ export function rdpFailure(error: unknown): Failure {
         // alert to report (see `handshakeStatus` in rdcleanpath.mjs).
         if (details?.httpStatusCode === 501) return "securityLayer";
         if (details?.httpStatusCode === 504) return "stalled";
+        // The gateway's dial (`wsaCode` in rdcleanpath.mjs): something answered and
+        // refused the port, or the name did not resolve - neither is a PC that is off.
+        if (details?.wsaErrorCode === 10061) return "closed";
+        if (details?.wsaErrorCode === 11001) return "notFound";
         return "unreachable";
     }
     if (kind === 5) return "unreachable";
@@ -154,7 +161,20 @@ export function rdpDetail(error: unknown): string | null {
     } catch {
         text = null;
     }
-    const line = text?.replace(/\s+/g, " ").trim() ?? "";
+    // The codes the gateway sent back, so the sentence on screen says which failure it was.
+    let codes = "";
+    try {
+        const details = typeof iron.rdcleanpathDetails === "function" ? iron.rdcleanpathDetails() : undefined;
+        const named = [
+            details?.wsaErrorCode !== undefined ? `network ${details.wsaErrorCode}` : "",
+            details?.httpStatusCode !== undefined ? `status ${details.httpStatusCode}` : "",
+            details?.tlsAlertCode !== undefined ? `TLS alert ${details.tlsAlertCode}` : ""
+        ].filter(Boolean);
+        codes = named.length > 0 ? ` (${named.join(", ")})` : "";
+    } catch {
+        codes = "";
+    }
+    const line = `${text?.replace(/\s+/g, " ").trim() ?? ""}${codes}`.trim();
     if (!line) return null;
     console.error("polaris: the remote desktop client ended:", line);
     return line.length > 300 ? `${line.slice(0, 299)}...` : line;

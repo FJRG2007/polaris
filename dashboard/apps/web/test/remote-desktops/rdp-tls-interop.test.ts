@@ -115,7 +115,10 @@ describe("what a failed RDP connection means to the person", () => {
     it("names a TLS alert its own failure, separate from unreachable and refused", () => {
         expect(rdpFailure(rdcleanpath({ tlsAlertCode: 40 }))).toBe("tls");
         expect(rdpFailure(rdcleanpath({ tlsAlertCode: 70 }))).toBe("tls");
-        expect(rdpFailure(rdcleanpath({ wsaErrorCode: 10061 }))).toBe("unreachable");
+        // Something answered and refused the port, or the name never resolved: not a PC that is off.
+        expect(rdpFailure(rdcleanpath({ wsaErrorCode: 10061 }))).toBe("closed");
+        expect(rdpFailure(rdcleanpath({ wsaErrorCode: 11001 }))).toBe("notFound");
+        expect(rdpFailure(rdcleanpath({ wsaErrorCode: 10060 }))).toBe("unreachable");
         expect(rdpFailure(rdcleanpath({ httpStatusCode: 403 }))).toBe("expired");
         expect(rdpFailure(rdcleanpath({}))).toBe("unreachable");
         // Reached, then the handshake failed: never read as the computer being off.
