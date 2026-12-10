@@ -36,24 +36,42 @@ export const securityScans = defineScene({
             focusAction: () => ({ ok: true, data: null }),
             serversAction: () => ({
                 ok: true,
-                data: [
-                    {
-                        id: HOST,
-                        name: ctx.say("This machine", "Esta máquina"),
-                        local: true,
-                        everyHours: 24,
-                        updates: "security",
-                        distro: "Ubuntu 24.04"
-                    },
-                    {
-                        id: id("server", 2),
-                        name: "edge-01",
-                        local: false,
-                        everyHours: 24,
-                        updates: "all",
-                        distro: "Debian 12"
-                    }
-                ]
+                data: {
+                    nextCursor: null,
+                    items: [
+                        {
+                            id: HOST,
+                            name: ctx.say("This machine", "Esta máquina"),
+                            local: true,
+                            everyHours: 24,
+                            updates: "security",
+                            distro: "Ubuntu 24.04"
+                        },
+                        {
+                            id: id("server", 2),
+                            name: "edge-01",
+                            local: false,
+                            everyHours: 24,
+                            updates: "all",
+                            distro: "Debian 12"
+                        }
+                    ].map((server) => ({
+                        pending: 0,
+                        securityPending: 0,
+                        reboot: "none",
+                        offByHandAt: null,
+                        rebootAt: null,
+                        held: [],
+                        firewall: "on",
+                        firewallClosing: null,
+                        firewallOffByHandAt: null,
+                        ssh: "keys",
+                        sshHardened: true,
+                        sshBlocked: null,
+                        sshOffByHandAt: null,
+                        ...server
+                    }))
+                }
             }),
             overviewAction: () => ({
                 ok: true,
