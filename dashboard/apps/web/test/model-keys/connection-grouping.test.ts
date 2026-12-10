@@ -55,3 +55,25 @@ describe.each([
         }
     });
 });
+
+describe("Add connection grouping with the catalog's providers", () => {
+    const provider = (slug: string, name: string) => ({ slug, name, aliases: [] }) as unknown as ProviderRow;
+
+    it("puts GitHub's Copilot account beside the GitHub Copilot provider, not on a GitHub card of its own", () => {
+        const options = connectOptions([]);
+        const copilot = options.find((one) => one.vendor === "GitHub");
+        expect(copilot).toBeDefined();
+        const groups = groupConnections(options, [...withoutWayRows(options, rows), provider("github-copilot", "GitHub Copilot")]);
+        const holding = groups.filter((group) => group.ways.some((way) => way.option.slug === copilot!.slug));
+        expect(holding.map((group) => group.key)).toEqual(["github-copilot"]);
+        expect(groups.some((group) => group.key === "vendor:github")).toBe(false);
+    });
+
+    it("matches a maker named with a trailing AI to the provider named without it, and never cuts OpenAI", () => {
+        const options = connectOptions([]);
+        const mistral = options.find((one) => one.vendor === "Mistral AI");
+        const groups = groupConnections(options, [...withoutWayRows(options, rows), provider("mistral", "Mistral"), provider("open", "Open")]);
+        if (mistral) expect(groups.find((group) => group.ways.some((way) => way.option.slug === mistral.slug))?.key).toBe("mistral");
+        expect(groups.find((group) => group.key === "open")?.ways).toHaveLength(1);
+    });
+});

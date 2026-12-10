@@ -45,7 +45,8 @@ import {
     Select,
     Skeleton,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    withConfirmName
 } from "@polaris/ui";
 
 const CACHE_KEY = "polaris.cloud-servers.overview";
@@ -1073,7 +1074,7 @@ function DestroyDialog({
                     <DialogTitle>{t("destroy.title", { name: server.name })}</DialogTitle>
                     <DialogDescription>{t("destroy.body")}</DialogDescription>
                 </DialogHeader>
-                <Field label={t("destroy.typeName", { name: server.name })}>
+                <Field label={withConfirmName((shown) => t("destroy.typeName", { name: shown }), server.name)}>
                     <Input
                         value={typed}
                         autoComplete="off"

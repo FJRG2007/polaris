@@ -243,6 +243,8 @@
     },
     "failure": {
         "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",
+        "closed": "Se llegó a {name}, pero rechazó el escritorio remoto. En ese equipo, activa Escritorio remoto (Configuración > Sistema > Escritorio remoto) y comprueba que su firewall permite su puerto de escritorio remoto (3389 salvo que se cambiara), y vuelve a intentarlo.",
+        "notFound": "No se encontró la dirección guardada de {name}. Revisa su dirección o usa su IP y vuelve a intentarlo.",
         "refused": "{name} no aceptó el usuario o la contraseña.",
         "refusedStored": "{name} no aceptó su acceso guardado. Pide a un administrador que lo actualice.",
         "tls": "{name} tiene el escritorio remoto activado, pero rechazó la conexión segura, incluso tras reintentar Polaris con una seguridad más antigua. Instala las actualizaciones de Windows en ese equipo y comprueba que la capa de seguridad del escritorio remoto esté en Negociar.",

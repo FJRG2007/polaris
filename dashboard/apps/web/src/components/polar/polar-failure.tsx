@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
-import type { PolarFailure, StoredFailure, RouteRefusal, RunningRefusal } from "@/lib/polar/provider-failure";
+import { refusedForContent, type PolarFailure, type StoredFailure, type RouteRefusal, type RunningRefusal } from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
@@ -74,7 +74,9 @@ export function PolarFailureNotice({
     onTryWith?: (model: ModelEntry) => void;
 }) {
     const t = useTranslations("polar");
-    const failure: PolarFailure | null = stored?.code === "provider" ? stored : null;
+    // A refusal for the conversation's content reads as one, also when it was stored as a key problem before `content` existed.
+    const failure: PolarFailure | null =
+        stored?.code === "provider" ? (refusedForContent(stored) ? { ...stored, kind: "content" } : stored) : null;
     const alternative = failure && onTryWith ? standIn(failure, failedModel, providers) : null;
     // Only a key problem is somebody's to fix: a limit or an outage passes.
     const fixable = (kind: string | undefined): kind is "key" | "credit" | "paid" =>
@@ -116,6 +118,8 @@ export function PolarFailureNotice({
                     ? t("errors.provider.allTried", { count: failure.tried.length })
                     : failure?.detail
                       ? t(`errors.provider.details.${failure.detail}`, { provider: failedName(failure) })
+                    : failure?.kind === "content" && failure.said
+                      ? t("errors.provider.contentSaid", { provider: failedName(failure), said: failure.said })
                     : failure
                       ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
                       : t("errors.failed");
@@ -134,7 +138,7 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p>{sentence}</p>
-            {failure?.said ? (
+            {failure?.said && failure.kind !== "content" ? (
                 <p className="min-w-0 break-words">
                     {t("errors.provider.said", { provider: failure.provider, said: failure.said })}
                 </p>

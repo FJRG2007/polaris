@@ -243,6 +243,8 @@
     },
     "failure": {
         "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",
+        "closed": "{name} was reached, but it refused remote desktop. On that PC, turn on Remote Desktop (Settings > System > Remote Desktop) and check its firewall allows its remote desktop port (3389 unless it was changed), then try again.",
+        "notFound": "The address saved for {name} could not be found. Check its address, or use its IP address instead, then try again.",
         "refused": "{name} did not accept the user name or password.",
         "refusedStored": "{name} did not accept its saved sign-in. Ask an administrator to update it.",
         "tls": "{name} has remote desktop on, but it rejected the secure connection, even after Polaris retried with older security settings. Install Windows updates on that PC and check its remote desktop security layer is set to Negotiate.",

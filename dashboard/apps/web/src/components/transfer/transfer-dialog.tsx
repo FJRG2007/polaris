@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     AsyncSelect,
     Button,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -26,8 +27,10 @@ import {
     Input,
     Skeleton,
     useToast,
-    type AsyncLoad
+    type AsyncLoad,
+    withConfirmName
 } from "@polaris/ui";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TransferKind, TransferTarget } from "@/lib/transfer/kinds";
 import type { DestinationChoice, TransferPreview } from "@/lib/transfer/service";
@@ -71,6 +74,7 @@ function hasError(value: unknown): value is { error: string; code?: string } {
 export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone }: TransferDialogProps) {
     const t = useTranslations("ownership");
     const toast = useToast();
+    const gate = useStepUpGate("ownership-transfer");
     const router = useRouter();
     const [choice, setChoice] = useState<string | null>(null);
     const [person, setPerson] = useState("");
@@ -162,8 +166,10 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
     async function submit() {
         if (!target || !ready) return;
         setPending(true);
-        const answer = ids && target.type !== "person" ? await bulkTransferAction({ kind, ids, target }) : await transferAction({ kind, id, target, newName: newName.trim() || null });
+        // A move gives the thing away, so the server asks for a fresh proof first (`ownership-transfer`).
+        const answer = await gate.run(() => (ids && target.type !== "person" ? bulkTransferAction({ kind, ids, target }) : transferAction({ kind, id, target, newName: newName.trim() || null })));
         setPending(false);
+        if (answer === null) return;
         if (hasError(answer)) {
             setProblem({ message: answer.error, code: answer.code });
             return;
@@ -175,13 +181,20 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
     }
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) gate.cancel();
+                onOpenChange(next);
+            }}
+        >
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="min-w-0 break-words">{t("title", { name })}</DialogTitle>
                     <DialogDescription>{t("description")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex flex-col gap-4">
+                {gate.pending ? gate.panel : null}
+                <div className={cn("flex flex-col gap-4", gate.pending && "hidden")}>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium">{t("destination")}</span>
                         <AsyncSelect<DestinationChoice>
@@ -233,7 +246,7 @@ export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone
                     {preview ? (
                         <div className="flex flex-col gap-1.5">
                             <label htmlFor="transfer-confirm" className="min-w-0 break-words text-sm">
-                                {t("confirmLabel", { name })}
+                                {withConfirmName((shown) => t("confirmLabel", { name: shown }), name)}
                             </label>
                             <Input id="transfer-confirm" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
                         </div>
