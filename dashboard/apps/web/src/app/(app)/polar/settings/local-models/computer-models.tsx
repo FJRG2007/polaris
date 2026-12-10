@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Cpu, Laptop, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { LocalModelServer } from "@polaris/core";
 import type { ComputerView } from "@/lib/computers/computer-service";
 import { LAN_HOSTS_MAX, lanHostSchema, normalizeLanHost } from "@/lib/computers/lan-hosts";
 import { LocalModelsInstall } from "@/components/polar/computers/local-models-install";
@@ -195,7 +196,7 @@ function LocalModelsDialog({
                             {local.servers.map((one) => (
                                 <li key={`${one.server}-${one.host}`} className="flex min-w-0 items-center justify-between gap-2">
                                     <span className="min-w-0 truncate">
-                                        {t(`computers.local.servers.${one.server as "ollama" | "lmstudio" | "vllm" | "llamacpp"}`)}
+                                        {t(`computers.local.servers.${one.server as LocalModelServer}`)}
                                         {one.host === "loopback" ? "" : ` (${one.host})`}
                                     </span>
                                     <span className="text-muted-foreground shrink-0">{t("computers.local.models", { count: one.models })}</span>

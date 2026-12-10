@@ -1,7 +1,8 @@
 /**
  * Model servers on this computer (`local-models` in `docs/runner-protocol.md`):
- * Ollama, LM Studio, vLLM and llama.cpp, found on their standard ports and
- * offered to Polar while this computer is online.
+ * Ollama, LM Studio, vLLM, llama.cpp, Jan, GPT4All, KoboldCpp, LocalAI,
+ * text-generation-webui, TabbyAPI, Aphrodite and SGLang, found on their
+ * standard ports and offered to Polar while this computer is online.
  *
  * The server never names an address to dial. The runner looks on loopback,
  * and on the LAN only at the private IP addresses the person added
@@ -20,13 +21,59 @@ export type LocalServer = NonNullable<protocol.RunnerCapabilities["localModels"]
 /** The host value that means this computer. */
 export const LOOPBACK = "loopback";
 
-/** Each server's standard port and the path that lists its models. */
-export const LOCAL_SERVER_PORTS: Record<protocol.LocalModelServer, { port: number; list: "ollama" | "openai"; }> = {
+/**
+ * Each server's standard port and the path that lists its models. Where two
+ * share a port, `ownedBy` tells them apart by the `owned_by` of the models
+ * `/v1/models` lists (null: the entries carry none); a listing that matches
+ * neither is the first of them in `LOCAL_MODEL_SERVERS`.
+ */
+export const LOCAL_SERVER_PORTS: Record<protocol.LocalModelServer, { port: number; list: "ollama" | "openai"; ownedBy?: string | null; }> = {
     ollama: { port: 11434, list: "ollama" },
     lmstudio: { port: 1234, list: "openai" },
     vllm: { port: 8000, list: "openai" },
-    llamacpp: { port: 8080, list: "openai" }
+    // `owned_by: "llamacpp"`: llama.cpp's tools/server/server-context.cpp.
+    llamacpp: { port: 8080, list: "openai", ownedBy: "llamacpp" },
+    // https://docs.jan.ai/desktop/api-server - `http://127.0.0.1:1337/v1`.
+    jan: { port: 1337, list: "openai" },
+    // https://docs.gpt4all.io/gpt4all_api_server/home.html - `http://localhost:4891/v1`.
+    gpt4all: { port: 4891, list: "openai" },
+    // https://github.com/LostRuins/koboldcpp/wiki - "By default KoboldCpp uses port 5001".
+    koboldcpp: { port: 5001, list: "openai" },
+    // https://github.com/mudler/LocalAI/blob/master/core/cli/run.go - `Address` default `:8080`;
+    // its `/v1/models` entries are `{id, object}` only (core/schema/openai.go `OpenAIModel`).
+    localai: { port: 8080, list: "openai", ownedBy: null },
+    // https://github.com/oobabooga/text-generation-webui/wiki/12-%E2%80%90-OpenAI-API - `--api-port`,
+    // 5000 by default; `owned_by: "user"` (modules/api/models.py).
+    textgen: { port: 5000, list: "openai", ownedBy: "user" },
+    // https://github.com/theroyallab/tabbyAPI/blob/main/config_sample.yml - `port: 5000`;
+    // `owned_by: "tabbyAPI"` (endpoints/core/types/model.py). Its API keys are on by
+    // default, so it answers the listing only where the person turned them off.
+    tabbyapi: { port: 5000, list: "openai", ownedBy: "tabbyAPI" },
+    // https://github.com/aphrodite-engine/aphrodite-engine - "listens on `http://127.0.0.1:2242` by default".
+    aphrodite: { port: 2242, list: "openai" },
+    // https://docs.sglang.io/advanced_features/server_arguments.html - `--port` default 30000.
+    sglang: { port: 30000, list: "openai" }
 };
+
+/** The kinds a server reads, from its `welcome`: those this runner knows, or the base set when it named none. Pure. */
+export function readableServers(named: readonly string[] | undefined): protocol.LocalModelServer[] {
+    if (!named) return [...protocol.LOCAL_MODEL_SERVERS_BASE];
+    return protocol.LOCAL_MODEL_SERVERS.filter((kind) => named.includes(kind));
+}
+
+/** Which of the kinds sharing a port a listing is, by its models' `owned_by`. Pure. */
+export function serverOfListing(kinds: readonly protocol.LocalModelServer[], body: unknown): protocol.LocalModelServer {
+    const raw = (body as { data?: unknown; })?.data;
+    const entries = Array.isArray(raw) ? raw.slice(0, protocol.LOCAL_MODEL_LIMITS.models) : [];
+    const owners = entries.map((entry) => (entry as { owned_by?: unknown; })?.owned_by);
+    const match = kinds.find((kind) => {
+        const owned = LOCAL_SERVER_PORTS[kind].ownedBy;
+        if (owned === undefined) return false;
+        if (owned === null) return owners.length > 0 && owners.every((owner) => owner === undefined);
+        return owners.includes(owned);
+    });
+    return match ?? kinds[0]!;
+}
 
 const PROBE_MS = 1500;
 const TEXT_MAX = 64_000;
@@ -75,19 +122,34 @@ export function readModelList(kind: "ollama" | "openai", body: unknown): { id: s
 }
 
 /** Every server answering on loopback and the person's LAN addresses. A
- *  server that does not answer within a moment is simply not there. */
-export async function detectLocalServers(lanHosts: readonly string[], fetcher: typeof fetch = fetch): Promise<LocalServer[]> {
+ *  server that does not answer within a moment is simply not there. Only the
+ *  `kinds` the Polaris server reads are looked for (`readableServers`), and
+ *  each port once: what answers on a shared one is told apart by its listing. */
+export async function detectLocalServers(
+    lanHosts: readonly string[],
+    fetcher: typeof fetch = fetch,
+    kinds: readonly protocol.LocalModelServer[] = protocol.LOCAL_MODEL_SERVERS_BASE
+): Promise<LocalServer[]> {
     const hosts = [LOOPBACK, ...cleanLanHosts(lanHosts)];
+    const byPort = new Map<number, protocol.LocalModelServer[]>();
+    for (const kind of protocol.LOCAL_MODEL_SERVERS) {
+        if (!kinds.includes(kind)) continue;
+        const port = LOCAL_SERVER_PORTS[kind].port;
+        byPort.set(port, [...(byPort.get(port) ?? []), kind]);
+    }
     const probes = hosts.flatMap((host) =>
-        protocol.LOCAL_MODEL_SERVERS.map(async (server): Promise<LocalServer | null> => {
-            const { list } = LOCAL_SERVER_PORTS[server];
+        [...byPort.values()].map(async (sharing): Promise<LocalServer | null> => {
+            const first = sharing[0]!;
+            const { list } = LOCAL_SERVER_PORTS[first];
             try {
-                const answer = await fetcher(`${serverUrl(server, host)}${list === "ollama" ? "/api/tags" : "/v1/models"}`, {
+                const answer = await fetcher(`${serverUrl(first, host)}${list === "ollama" ? "/api/tags" : "/v1/models"}`, {
                     signal: AbortSignal.timeout(PROBE_MS),
                     redirect: "error"
                 });
                 if (!answer.ok) return null;
-                const models = readModelList(list, await answer.json());
+                const body: unknown = await answer.json();
+                const models = readModelList(list, body);
+                const server = sharing.length > 1 ? serverOfListing(sharing, body) : first;
                 return models ? { server, host, models } : null;
             } catch {
                 return null;

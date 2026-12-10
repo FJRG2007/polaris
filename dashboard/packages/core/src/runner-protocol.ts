@@ -109,8 +109,12 @@ export const runnerHelloSchema = frame("hello", {
 export const RUNNER_PLATFORMS = ["win32", "darwin", "linux", "freebsd", "openbsd"] as const;
 export const RUNNER_SIGNED_IN = ["yes", "no", "unknown"] as const;
 
-/** The local model servers a runner looks for, and how much it reports. */
-export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp"] as const;
+/** The local model servers a runner looks for, and how much it reports. New
+ *  kinds go at the end: a runner only reports one the server named in its
+ *  `welcome` (`localServers`), so a server that predates it never sees it. */
+export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp", "jan", "gpt4all", "koboldcpp", "localai", "textgen", "tabbyapi", "aphrodite", "sglang"] as const;
+/** The kinds every server reads, including one whose `welcome` names none. */
+export const LOCAL_MODEL_SERVERS_BASE = ["ollama", "lmstudio", "vllm", "llamacpp"] as const satisfies readonly (typeof LOCAL_MODEL_SERVERS)[number][];
 export type LocalModelServer = (typeof LOCAL_MODEL_SERVERS)[number];
 export const LOCAL_MODEL_LIMITS = { servers: 24, models: 100, lanHosts: 8, tools: 128 } as const;
 
@@ -177,7 +181,7 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
     localModels: z
         .array(
             z.object({
-                server: z.enum(["ollama", "lmstudio", "vllm", "llamacpp"]),
+                server: z.enum(LOCAL_MODEL_SERVERS),
                 /** `loopback` or one of the private addresses the person added. */
                 host: shortText(80),
                 models: z.array(z.object({ id: shortText(200), name: shortText(200).optional() })).max(LOCAL_MODEL_LIMITS.models)
@@ -521,6 +525,9 @@ export type RunnerCapabilities = z.infer<typeof runnerCapabilitiesSchema>;
 export const serverWelcomeSchema = frame("welcome", {
     runnerId: id,
     protocol: z.number().int().min(1),
+    /** The local model server kinds this server reads in `capabilities.localModels`.
+     *  Absent from a server that predates it: `LOCAL_MODEL_SERVERS_BASE` then. */
+    localServers: z.array(shortText(40)).max(64).optional(),
     limits: z.object({
         frameBytes: z.number().int(),
         promptChars: z.number().int(),

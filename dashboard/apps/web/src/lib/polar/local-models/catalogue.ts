@@ -22,7 +22,15 @@ const SERVER_NAMES: Record<core.LocalModelServer, string> = {
     ollama: "Ollama",
     lmstudio: "LM Studio",
     vllm: "vLLM",
-    llamacpp: "llama.cpp"
+    llamacpp: "llama.cpp",
+    jan: "Jan",
+    gpt4all: "GPT4All",
+    koboldcpp: "KoboldCpp",
+    localai: "LocalAI",
+    textgen: "text-generation-webui",
+    tabbyapi: "TabbyAPI",
+    aphrodite: "Aphrodite",
+    sglang: "SGLang"
 };
 
 export interface LocalModelRef {
