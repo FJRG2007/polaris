@@ -216,3 +216,5 @@ export function recommendModels(catalogue: ModelCatalogue, hardware: LocalHardwa
         .map((model) => ({ model, ...bestVariant(model, hardware, context) }))
         .sort((a, b) => RANK[a.estimate.fit] - RANK[b.estimate.fit] || b.model.params - a.model.params || a.model.name.localeCompare(b.model.name));
 }
+
+export * from "./params.js";

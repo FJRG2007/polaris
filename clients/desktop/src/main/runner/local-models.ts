@@ -7,11 +7,19 @@
  * and on the LAN only at the private IP addresses the person added
  * (`local.config`), each checked here again; a turn naming any other host is
  * refused. Names are not accepted, because a name can resolve anywhere.
+ *
+ * A turn on Ollama goes to its own `/api/chat`, the one route that takes the
+ * context (`num_ctx`) per request; the others take OpenAI's
+ * `/v1/chat/completions` with the samplers each one documents
+ * (`local-models/params.ts`). A model or server that takes no `tools` is
+ * offered them in its prompt instead (`tool-fallback.ts`).
  */
 
 import { isIP } from "node:net";
 import type { RunnerFrame, ServerFrame } from "./connection";
 import * as protocol from "../../../../../dashboard/packages/core/src/runner-protocol";
+import * as params from "../../../../../dashboard/packages/core/src/local-models/params";
+import { ToolTextFilter, toolCallText, toolPrompt, toolResponseText } from "./tool-fallback";
 
 type ChatEvent = protocol.RunnerChatEvent;
 type ChatTurn = ServerFrame & { type: "chat.turn"; };
@@ -30,6 +38,8 @@ export const LOCAL_SERVER_PORTS: Record<protocol.LocalModelServer, { port: numbe
 
 const PROBE_MS = 1500;
 const TEXT_MAX = 64_000;
+/** The models whose answers about tools and context are remembered. */
+const REMEMBERED_MAX = 200;
 
 /** Whether `host` is an IP literal in a private, link-local or unique-local
  *  range. Loopback is not a LAN address and is answered false. Pure. */
@@ -61,14 +71,16 @@ export function serverUrl(server: protocol.LocalModelServer, host: string): stri
 }
 
 /** The models a listing answered, or null when it is not that server's shape. Pure. */
-export function readModelList(kind: "ollama" | "openai", body: unknown): { id: string; name?: string; }[] | null {
+export function readModelList(kind: "ollama" | "openai", body: unknown): { id: string; name?: string; size?: number; }[] | null {
     const raw = kind === "ollama" ? (body as { models?: unknown; })?.models : (body as { data?: unknown; })?.data;
     if (!Array.isArray(raw)) return null;
-    const models: { id: string; name?: string; }[] = [];
+    const models: { id: string; name?: string; size?: number; }[] = [];
     for (const entry of raw) {
         const id = kind === "ollama" ? (entry as { model?: unknown; name?: unknown; })?.model ?? (entry as { name?: unknown; })?.name : (entry as { id?: unknown; })?.id;
         if (typeof id !== "string" || !id.trim() || id.length > 200) continue;
-        models.push({ id });
+        // Ollama lists the weights' size, which the fit of a longer context is worked out from.
+        const size = kind === "ollama" ? (entry as { size?: unknown; })?.size : undefined;
+        models.push({ id, ...(typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? { size } : {}) });
         if (models.length >= protocol.LOCAL_MODEL_LIMITS.models) break;
     }
     return models;
@@ -187,17 +199,48 @@ export function collectToolCalls(deltas: readonly ToolCallDelta[], turnId: strin
     return events;
 }
 
+/** How a turn's conversation is written: Ollama's own `/api/chat` shape, and
+ *  with `fallback` the tools in the system prompt and every earlier call and
+ *  result as the text the model writes and reads them in. */
+export interface MessageShape {
+    readonly native?: "ollama";
+    readonly fallback?: boolean;
+}
+
+/** A call's input as an object, for Ollama, which takes arguments as one. Pure. */
+function inputObject(input: string): Record<string, unknown> {
+    try {
+        const parsed: unknown = JSON.parse(input);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        return {};
+    }
+}
+
 /** A turn's conversation in the OpenAI-compatible shape: `local.conversation`
  *  with its tool calls when the server sent one, else the plain messages. Pure. */
-export function chatMessages(turn: Pick<ChatTurn, "system" | "messages" | "local">): Record<string, unknown>[] {
-    const system = turn.system ? [{ role: "system", content: turn.system }] : [];
+export function chatMessages(turn: Pick<ChatTurn, "system" | "messages" | "local">, shape: MessageShape = {}): Record<string, unknown>[] {
+    const tools = turn.local?.tools ?? [];
+    const fallback = shape.fallback === true && tools.length > 0;
+    const systemText = [turn.system ?? "", fallback ? toolPrompt(tools) : ""].filter(Boolean).join("\n\n");
+    const system = systemText ? [{ role: "system", content: systemText }] : [];
     const conversation = turn.local?.conversation;
     if (!conversation) return [...system, ...turn.messages.map((message) => ({ role: message.role, content: message.text }))];
+    const names = new Map<string, string>();
+    for (const message of conversation) if (message.role === "assistant") for (const call of message.calls ?? []) names.set(call.callId, call.name);
     return [
         ...system,
         ...conversation.map((message) => {
-            if (message.role === "tool") return { role: "tool", tool_call_id: message.callId, content: message.text };
+            if (message.role === "tool") {
+                if (fallback) return { role: "user", content: toolResponseText(names.get(message.callId), message.text) };
+                if (shape.native === "ollama") return { role: "tool", content: message.text };
+                return { role: "tool", tool_call_id: message.callId, content: message.text };
+            }
             if (message.role === "user" || !message.calls?.length) return { role: message.role, content: message.text };
+            if (fallback) return { role: "assistant", content: [message.text, ...message.calls.map((call) => toolCallText(call.name, call.input))].filter(Boolean).join("\n") };
+            if (shape.native === "ollama") {
+                return { role: "assistant", content: message.text, tool_calls: message.calls.map((call) => ({ function: { name: call.name, arguments: inputObject(call.input) } })) };
+            }
             return {
                 role: "assistant",
                 content: message.text || null,
@@ -205,6 +248,84 @@ export function chatMessages(turn: Pick<ChatTurn, "system" | "messages" | "local
             };
         })
     ];
+}
+
+/** What one line of Ollama's `/api/chat` stream (one JSON object a line) adds. Pure. */
+export function readOllamaLine(line: string): {
+    text?: string;
+    reasoning?: string;
+    calls?: { name: string; arguments: string; }[];
+    finish?: "stop" | "length";
+    usage?: { input: number; output: number; };
+} | null {
+    if (!line) return null;
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(line);
+    } catch {
+        return null;
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+    const answer = parsed as { message?: { content?: unknown; thinking?: unknown; tool_calls?: unknown; }; done?: unknown; done_reason?: unknown; prompt_eval_count?: unknown; eval_count?: unknown; };
+    const message = answer.message ?? {};
+    const calls = (Array.isArray(message.tool_calls) ? message.tool_calls.slice(0, protocol.LOCAL_MODEL_LIMITS.tools) : []).flatMap((entry: unknown) => {
+        const fn = (entry as { function?: { name?: unknown; arguments?: unknown; }; })?.function;
+        if (typeof fn?.name !== "string" || !fn.name) return [];
+        return [{ name: fn.name, arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments ?? {}) }];
+    });
+    const done = answer.done === true;
+    return {
+        ...(typeof message.content === "string" && message.content ? { text: message.content } : {}),
+        ...(typeof message.thinking === "string" && message.thinking ? { reasoning: message.thinking } : {}),
+        ...(calls.length > 0 ? { calls } : {}),
+        ...(done ? { finish: answer.done_reason === "length" ? ("length" as const) : ("stop" as const) } : {}),
+        ...(done && typeof answer.prompt_eval_count === "number" && typeof answer.eval_count === "number"
+            ? { usage: { input: Math.max(0, Math.round(answer.prompt_eval_count)), output: Math.max(0, Math.round(answer.eval_count)) } }
+            : {})
+    };
+}
+
+/** The context a model was trained for, from Ollama's `/api/show`, or null. Pure. */
+export function trainedContextOf(body: unknown): number | null {
+    const info = (body as { model_info?: unknown; })?.model_info;
+    if (!info || typeof info !== "object") return null;
+    for (const [key, value] of Object.entries(info)) {
+        if (key.endsWith(".context_length") && typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+    }
+    return null;
+}
+
+/** The path and body of one turn's request. `trained` caps the context Ollama
+ *  is sent at what the model was trained for. Pure. */
+export function turnRequest(
+    local: NonNullable<ChatTurn["local"]>,
+    messages: Record<string, unknown>[],
+    withTools: boolean,
+    trained: number | null = null
+): { path: string; body: Record<string, unknown>; } {
+    const { contextLength, ...sampling } = params.readLocalTurnOptions(local.options);
+    const tools = withTools && local.tools?.length
+        ? local.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }))
+        : null;
+    if (local.server === "ollama") {
+        const context = contextLength !== undefined && trained !== null ? Math.max(params.MIN_CONTEXT, Math.min(contextLength, trained)) : contextLength;
+        const options = params.ollamaParameters(context !== undefined ? { contextLength: context } : {}, sampling);
+        return {
+            path: "/api/chat",
+            body: { model: local.model, messages, stream: true, ...(tools ? { tools } : {}), ...(Object.keys(options).length > 0 ? { options } : {}) }
+        };
+    }
+    return {
+        path: "/v1/chat/completions",
+        body: {
+            model: local.model,
+            messages,
+            stream: true,
+            stream_options: { include_usage: true },
+            ...params.openAiSamplingFields(local.server, sampling),
+            ...(tools ? { tools } : {})
+        }
+    };
 }
 
 /** Why a server refused a turn, from its status and body. A 400 that names
@@ -227,6 +348,10 @@ export interface LocalChatDeps {
  *  tools; it never runs one, Polaris does and sends the next turn. */
 export class LocalChat {
     readonly #turns = new Map<string, AbortController>();
+    /** The models that refused `tools`, by server, host and model. */
+    readonly #noTools = new Set<string>();
+    /** The context each Ollama model was trained for, as `/api/show` said it. */
+    readonly #trained = new Map<string, number | null>();
 
     constructor(private readonly deps: LocalChatDeps) {}
 
@@ -255,29 +380,33 @@ export class LocalChat {
         const emit = (event: ChatEvent) => this.deps.send({ type: "chat.event", turnId: turn.turnId, seq: seq++, event });
         try {
             if (!hostAllowed(local.host, this.deps.lanHosts())) return void emit({ kind: "error", code: "not-installed" });
-            const messages = chatMessages(turn);
-            const tools = local.tools?.length
-                ? local.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } }))
-                : null;
-            const ask = (withTools: boolean) =>
-                (this.deps.fetch ?? fetch)(`${serverUrl(local.server, local.host)}/v1/chat/completions`, {
+            const fetcher = this.deps.fetch ?? fetch;
+            const key = `${local.server}\n${local.host}\n${local.model}`;
+            const offered = local.tools ?? [];
+            const native = local.server === "ollama" ? ("ollama" as const) : undefined;
+            const wantsContext = native !== undefined && params.readLocalTurnOptions(local.options).contextLength !== undefined;
+            const trained = wantsContext ? await this.#trainedContext(key, local, fetcher) : null;
+            const ask = (fallback: boolean) => {
+                const messages = chatMessages(turn, { ...(native ? { native } : {}), fallback });
+                const request = turnRequest(local, messages, !fallback, trained);
+                return fetcher(`${serverUrl(local.server, local.host)}${request.path}`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        model: local.model,
-                        messages,
-                        stream: true,
-                        stream_options: { include_usage: true },
-                        ...(withTools && tools ? { tools } : {})
-                    }),
+                    body: JSON.stringify(request.body),
                     signal: abort.signal,
                     redirect: "error"
                 });
+            };
+            // A model that refused tools once is offered them in its prompt from then on.
+            let fallback = offered.length > 0 && this.#noTools.has(key);
             let answer: Response;
             try {
-                answer = await ask(true);
-                // A server or model without tool calls is asked again for text.
-                if (tools && !answer.ok && readRefusal(answer.status, await answer.clone().text().catch(() => "")) === "tools") answer = await ask(false);
+                answer = await ask(fallback);
+                if (offered.length > 0 && !fallback && !answer.ok && readRefusal(answer.status, await answer.clone().text().catch(() => "")) === "tools") {
+                    remember(this.#noTools, key);
+                    fallback = true;
+                    answer = await ask(true);
+                }
             } catch {
                 return void emit(abort.signal.aborted ? { kind: "finish", reason: "cancelled" } : { kind: "error", code: "unreachable" });
             }
@@ -285,9 +414,40 @@ export class LocalChat {
                 const refusal = readRefusal(answer.status, await answer.text().catch(() => ""));
                 return void emit({ kind: "error", code: refusal === "tools" ? "failed" : refusal });
             }
-            let finish: "stop" | "length" | "tool-calls" = "stop";
+            // Assigned inside `take`, which the narrowing below cannot see.
+            let finish = "stop" as "stop" | "length" | "tool-calls";
             let usage: { input: number; output: number; } | undefined;
+            let said = false;
             const calls: ToolCallDelta[] = [];
+            const filter = fallback ? new ToolTextFilter() : null;
+            const say = (text: string) => {
+                const shown = filter ? filter.push(text) : text;
+                if (!shown) return;
+                said = true;
+                emit({ kind: "text", text: shown.slice(0, TEXT_MAX) });
+            };
+            const take = (line: string) => {
+                if (native) {
+                    const part = readOllamaLine(line);
+                    if (!part) return;
+                    if (part.text) say(part.text);
+                    if (part.reasoning) emit({ kind: "reasoning", text: part.reasoning.slice(0, TEXT_MAX) });
+                    if (part.calls) {
+                        const base = calls.length;
+                        calls.push(...part.calls.map((call, at) => ({ index: base + at, name: call.name, arguments: call.arguments })));
+                    }
+                    if (part.finish) finish = part.finish;
+                    if (part.usage) usage = part.usage;
+                    return;
+                }
+                const part = readStreamLine(line);
+                if (!part || part === "done") return;
+                if (part.text) say(part.text);
+                if (part.reasoning) emit({ kind: "reasoning", text: part.reasoning.slice(0, TEXT_MAX) });
+                if (part.calls) calls.push(...part.calls);
+                if (part.finish) finish = part.finish;
+                if (part.usage) usage = part.usage;
+            };
             const decoder = new TextDecoder();
             let buffered = "";
             const reader = answer.body.getReader();
@@ -295,17 +455,20 @@ export class LocalChat {
                 buffered += decoder.decode(read.value, { stream: true });
                 const lines = buffered.split("\n");
                 buffered = lines.pop() ?? "";
-                for (const line of lines) {
-                    const part = readStreamLine(line.trim());
-                    if (!part || part === "done") continue;
-                    if (part.text) emit({ kind: "text", text: part.text.slice(0, TEXT_MAX) });
-                    if (part.reasoning) emit({ kind: "reasoning", text: part.reasoning.slice(0, TEXT_MAX) });
-                    if (part.calls) calls.push(...part.calls);
-                    if (part.finish) finish = part.finish;
-                    if (part.usage) usage = part.usage;
-                }
+                for (const line of lines) take(line.trim());
             }
-            const asked = collectToolCalls(calls, turn.turnId);
+            if (buffered.trim()) take(buffered.trim());
+            let asked: ChatEvent[] = collectToolCalls(calls, turn.turnId);
+            if (filter) {
+                const held = filter.finish(offered, turn.turnId);
+                if (held.text) {
+                    said = true;
+                    emit({ kind: "text", text: held.text.slice(0, TEXT_MAX) });
+                }
+                asked = held.calls;
+                // Only calls that did not read and no words: nothing to show or run.
+                if (!said && asked.length === 0 && held.refused > 0) return void emit({ kind: "error", code: "failed" });
+            }
             for (const event of asked) emit(event);
             if (asked.length > 0) finish = "tool-calls";
             else if (finish === "tool-calls") finish = "stop";
@@ -315,5 +478,37 @@ export class LocalChat {
         } finally {
             this.#turns.delete(turn.turnId);
         }
+    }
+
+    /** The context a model on Ollama was trained for, asked once per model. */
+    async #trainedContext(key: string, local: NonNullable<ChatTurn["local"]>, fetcher: typeof fetch): Promise<number | null> {
+        if (this.#trained.has(key)) return this.#trained.get(key) ?? null;
+        let trained: number | null = null;
+        try {
+            const answer = await fetcher(`${serverUrl(local.server, local.host)}/api/show`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ model: local.model }),
+                signal: AbortSignal.timeout(PROBE_MS * 2),
+                redirect: "error"
+            });
+            if (answer.ok) trained = trainedContextOf(await answer.json());
+        } catch {
+            // Not asked again until it answers: the turn goes on without a cap.
+            return null;
+        }
+        remember(this.#trained, key, trained);
+        return trained;
+    }
+}
+
+/** Adds to a bounded memory, the oldest entry leaving first. */
+function remember<V>(memory: Set<string> | Map<string, V>, key: string, value?: V): void {
+    memory.delete(key);
+    if (memory instanceof Map) memory.set(key, value as V);
+    else memory.add(key);
+    if (memory.size > REMEMBERED_MAX) {
+        const oldest = memory.keys().next().value;
+        if (oldest !== undefined) memory.delete(oldest);
     }
 }
