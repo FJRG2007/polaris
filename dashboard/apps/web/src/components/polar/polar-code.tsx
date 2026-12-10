@@ -23,6 +23,10 @@
 
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
+import { splitHunks, type Hunk } from "@/lib/polar/hunks";
+import { rewindCommand } from "@/lib/polar/code-rewind";
+import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
+import { useConfirm } from "@/components/confirm-dialog";
 import { fromWire } from "@/lib/app-bundles/wire";
 import { readPoll, sendAction, useUnmountSignal } from "@/lib/poll-fetch";
 import { mergeCodeRows } from "@/lib/polar/code-history";
@@ -180,6 +184,7 @@ import type { WorkspacePane } from "@/components/polar/polar-code-workspace";
 import type { PlusMenuView } from "@/components/polar/composer-plus-menu";
 import {
     BookmarkPlus,
+    History,
     Code2,
     FolderTree,
     GitCompare,
@@ -1631,6 +1636,7 @@ function CodeThread({
     // `/memory`: what the agent remembers of this session's repository.
     const [memoryOpen, setMemoryOpen] = useState(false);
     const [busy, startTransition] = useTransition();
+    const [confirmRewind, rewindDialog] = useConfirm();
     // Elements picked in the preview, carried ahead of the next message.
     const [picks, setPicks] = useState<readonly PickedElement[]>([]);
     // A call talks to sessions the person may steer, through one that is up.
@@ -2078,8 +2084,26 @@ function CodeThread({
     const askAgain = () => retry.ask && sendText(parseVoiceDelegation(retry.ask.text) ?? retry.ask.text);
     useEffect(() => () => answerActions.stopReading(), []);
     const answerMarks = answerActions.useAnswerMarks({ session: sessionId });
+    // Polaris's own agent keeps the files of each turn (`/rewind`): a message
+    // of the person's can put them back to before its turn.
+    const rewinds = cli === NATIVE_ENGINE && live && !!thread?.canManage && canPrompt;
+    const rewindTo = async (entry: PolarCodeEntry) => {
+        const ok = await confirmRewind({
+            title: t("code.rewind.title"),
+            description: t("code.rewind.description"),
+            confirmLabel: t("code.rewind.confirm")
+        });
+        if (!ok) return;
+        const users = (thread?.entries ?? []).filter(
+            (other) => other.type === "message" && other.role === "user" && other.text.trim() === entry.text.trim()
+        );
+        // The same prompt sent again later: which one, counted from the newest.
+        const nth = users.length - users.indexOf(entry);
+        sendText(rewindCommand(entry.text, Math.max(1, nth)));
+    };
     const messageActions = (entry: PolarCodeEntry): CodeMessageActions => ({
         onCompose: setReply,
+        ...(rewinds && entry.role === "user" && !entry.text.trim().startsWith("/") ? { onRewind: () => void rewindTo(entry) } : {}),
         onResend: canRetry && entry === retry.ask ? askAgain : undefined,
         onRegenerate: canRetry && entry === retry.answer ? askAgain : undefined,
         onSaveCommand: () =>
@@ -2582,6 +2606,19 @@ function CodeThread({
                         {thread.refusedSignIn ? (
                             <SignInRefusedNotice account={thread.refusedSignIn.account} />
                         ) : null}
+                        {thread.stopped && live && thread.canManage && canPrompt && !turning && !pending ? (
+                            <div
+                                role="status"
+                                className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm"
+                            >
+                                <span className="min-w-0 flex-1 break-words">
+                                    {t(thread.stopped === "loop" ? "code.stopped.loop" : "code.stopped.steps")}
+                                </span>
+                                <Button type="button" size="sm" disabled={busy} onClick={() => sendText(CONTINUE_PROMPT)}>
+                                    {t("code.stopped.continue")}
+                                </Button>
+                            </div>
+                        ) : null}
                     </>
                 )}
             </PolarThreadFrame>
@@ -2612,6 +2649,7 @@ function CodeThread({
                     onSaved={commandSaved}
                 />
             ) : null}
+            {rewindDialog}
         </>
     );
 }
@@ -2627,14 +2665,17 @@ function CodePermission({
     const t = useTranslations("polar");
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
-    const answer = (choice: "allow" | "always" | "deny") => {
+    // An edit offered hunk by hunk: every hunk kept until rejected.
+    const hunks = useMemo(() => (asked.hunks ? splitHunks(asked.hunks.before ?? "", asked.hunks.after) : []), [asked.hunks]);
+    const [rejected, setRejected] = useState<ReadonlySet<number>>(() => new Set());
+    const answer = (choice: "allow" | "always" | "deny", kept?: number[]) => {
         setError(null);
         startTransition(() => {
             void runAction(
                 () =>
                     sendAction<{ status?: string; error?: string }>(
                         "/api/agents/sessions/permission",
-                        { requestId: asked.id, choice }
+                        { requestId: asked.id, choice, ...(kept ? { hunks: kept } : {}) }
                     ),
                 setError
             ).then((result) => {
@@ -2654,7 +2695,15 @@ function CodePermission({
                     {t("code.permission.asks", { tool: asked.tool })}
                 </span>
             </p>
-            {asked.detail ? (
+            {hunks.length > 1 ? (
+                <HunkReview
+                    path={asked.hunks?.path ?? ""}
+                    hunks={hunks}
+                    rejected={rejected}
+                    onChange={setRejected}
+                    disabled={busy}
+                />
+            ) : asked.detail ? (
                 <CodeView
                     value={asked.detail}
                     language={asked.tool === "Bash" ? "bash" : "plaintext"}
@@ -2663,6 +2712,17 @@ function CodePermission({
                 />
             ) : null}
             <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {hunks.length > 1 && rejected.size > 0 && rejected.size < hunks.length ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="[@media(pointer:coarse)]:h-11"
+                        onClick={() => answer("allow", hunks.map((hunk) => hunk.index).filter((index) => !rejected.has(index)))}
+                        disabled={busy}
+                    >
+                        {t("code.permission.apply")}
+                    </Button>
+                ) : null}
                 <Button type="button" size="sm"
                     className="[@media(pointer:coarse)]:h-11" onClick={() => answer("allow")} disabled={busy}>
                     {t("code.permission.allow")}
@@ -2693,6 +2753,105 @@ function CodePermission({
     );
 }
 
+/** An edit waiting on an OK, change by change: each hunk kept or rejected,
+ *  all of them at once, and how many are kept. */
+function HunkReview({
+    path,
+    hunks,
+    rejected,
+    onChange,
+    disabled
+}: {
+    path: string;
+    hunks: readonly Hunk[];
+    rejected: ReadonlySet<number>;
+    onChange: (next: ReadonlySet<number>) => void;
+    disabled: boolean;
+}) {
+    const t = useTranslations("polar");
+    const toggle = (index: number, keep: boolean) => {
+        const next = new Set(rejected);
+        if (keep) next.delete(index);
+        else next.add(index);
+        onChange(next);
+    };
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate font-mono" title={path}>
+                    {path}
+                </span>
+                <span className="shrink-0" role="status">
+                    {t("code.permission.kept", { kept: hunks.length - rejected.size, total: hunks.length })}
+                </span>
+                <Button type="button" size="sm" variant="ghost" disabled={disabled || rejected.size === 0} onClick={() => onChange(new Set())}>
+                    {t("code.permission.keepAll")}
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={disabled || rejected.size === hunks.length}
+                    onClick={() => onChange(new Set(hunks.map((hunk) => hunk.index)))}
+                >
+                    {t("code.permission.rejectAll")}
+                </Button>
+            </div>
+            <ol className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto">
+                {hunks.map((hunk) => {
+                    const kept = !rejected.has(hunk.index);
+                    return (
+                        <li
+                            key={hunk.index}
+                            className={cn("min-w-0 rounded-md border border-border", !kept && "opacity-60")}
+                        >
+                            <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1 text-xs">
+                                <span className="min-w-0 flex-1 truncate font-medium">
+                                    {t("code.permission.hunk", { n: hunk.index + 1 })}
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={kept ? "secondary" : "ghost"}
+                                    aria-pressed={kept}
+                                    disabled={disabled}
+                                    onClick={() => toggle(hunk.index, true)}
+                                >
+                                    {t("code.permission.keep")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={kept ? "ghost" : "secondary"}
+                                    aria-pressed={!kept}
+                                    disabled={disabled}
+                                    onClick={() => toggle(hunk.index, false)}
+                                >
+                                    {t("code.permission.reject")}
+                                </Button>
+                            </div>
+                            <pre className="min-w-0 overflow-x-auto px-2 py-1 font-mono text-xs leading-5">
+                                {hunk.before.map((line, index) => (
+                                    <div key={`b${index}`} className="text-muted-foreground"> {line}</div>
+                                ))}
+                                {hunk.removed.map((line, index) => (
+                                    <div key={`r${index}`} className="bg-destructive/10 text-destructive">-{line}</div>
+                                ))}
+                                {hunk.added.map((line, index) => (
+                                    <div key={`a${index}`} className="bg-success/10 text-success">+{line}</div>
+                                ))}
+                                {hunk.after.map((line, index) => (
+                                    <div key={`t${index}`} className="text-muted-foreground"> {line}</div>
+                                ))}
+                            </pre>
+                        </li>
+                    );
+                })}
+            </ol>
+        </div>
+    );
+}
+
 /** A time as Polaris writes it into a session notice. */
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 
@@ -2711,6 +2870,8 @@ export interface CodeMessageActions {
     readonly onRegenerate?: () => void;
     /** Opens the command form with the person's message as its prompt. */
     readonly onSaveCommand?: () => void;
+    /** Puts the files back to before this message's turn, once confirmed. */
+    readonly onRewind?: () => void;
     /** Whether a voice can read an answer aloud, and who pays for it. */
     readonly speech: boolean;
     readonly payer: string | null;
@@ -2770,6 +2931,11 @@ export function CodeMessage({ entry, actions }: { entry: PolarCodeEntry; actions
                 {from === "user" && actions.onSaveCommand ? (
                     <MessageAction label={t("commands.saveAs")} onClick={actions.onSaveCommand}>
                         <BookmarkPlus />
+                    </MessageAction>
+                ) : null}
+                {from === "user" && actions.onRewind ? (
+                    <MessageAction label={t("code.rewind.action")} onClick={actions.onRewind}>
+                        <History />
                     </MessageAction>
                 ) : null}
                 <MessageAction label={t("actions.reply")} onClick={() => onCompose(quoteOf(entry.text))}>

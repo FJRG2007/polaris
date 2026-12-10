@@ -136,6 +136,9 @@ export interface LaunchParts {
     readonly hooks?: HookSink;
     readonly fetchImpl?: typeof fetch;
     readonly writeTranscript: (line: string) => void;
+    /** Messages handed into the running turn from outside (`NativeSessionOptions.steerInbox`). */
+    readonly steerInbox?: () => string | null;
+    readonly checkpointStore?: NativeSessionOptions["checkpointStore"];
     readonly memory?: NativeSessionOptions["environment"]["memory"];
     readonly task?: string | null;
     /** The conversation's own id, as hooks report it; the session's when absent. */
@@ -185,6 +188,8 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
         ...(parts.pathRules ? { pathRules: parts.pathRules } : {}),
         ...(parts.readRoots ? { readRoots: parts.readRoots } : {}),
         ...(parts.unattended ? { unattended: true } : {}),
+        ...(parts.steerInbox ? { steerInbox: parts.steerInbox } : {}),
+        ...(parts.checkpointStore ? { checkpointStore: parts.checkpointStore } : {}),
         ...(parts.outputStyle ? { outputStyle: parts.outputStyle } : {}),
         hooks: parts.afterTurn ? withTurnEndSync(sink, parts.afterTurn) : sink,
         writeTranscript: parts.writeTranscript,

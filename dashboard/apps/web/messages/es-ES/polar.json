@@ -1957,7 +1957,25 @@
             "asks": "El agente quiere usar {tool}",
             "allow": "Permitir",
             "always": "Siempre",
-            "deny": "Denegar"
+            "deny": "Denegar",
+            "kept": "{kept} de {total} cambios aceptados",
+            "hunk": "Cambio {n}",
+            "keep": "Aceptar",
+            "reject": "Rechazar",
+            "keepAll": "Todos",
+            "rejectAll": "Ninguno",
+            "apply": "Aplicar aceptados"
+        },
+        "stopped": {
+            "steps": "Polar se detuvo en su límite de pasos por turno.",
+            "loop": "Polar se detuvo porque repetía el mismo paso.",
+            "continue": "Continuar"
+        },
+        "rewind": {
+            "action": "Revertir",
+            "title": "¿Revertir los archivos a antes de este mensaje?",
+            "description": "Los archivos que Polar editó desde este mensaje vuelven a como estaban. Los cambios hechos por comandos se mantienen.",
+            "confirm": "Revertir"
         },
         "signIn": "{agent} aún no tiene sesión iniciada en esta cuenta.",
         "openSettings": "Conectarlo",
