@@ -13,12 +13,12 @@ import { pressPaste } from "../launcher-paste";
 export const RESTORE_AFTER_MS = 400;
 
 export async function typeText(text: string): Promise<boolean> {
-    const before = clipboard.readText();
+    const before = await clipboard.readText();
     clipboard.writeText(text);
     const pasted = await pressPaste().catch(() => false);
     setTimeout(() => {
         // Only when nothing else replaced it meanwhile.
-        if (clipboard.readText() === text) clipboard.writeText(before);
+        void clipboard.readText().then((now) => { if (now === text) clipboard.writeText(before); }, () => undefined);
     }, RESTORE_AFTER_MS);
     return pasted;
 }
