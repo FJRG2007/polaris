@@ -322,6 +322,14 @@ impl Controller {
         }
     }
 
+    /// Whether the computer is locked: the look's lock page shows while it is.
+    #[napi(catch_unwind)]
+    pub fn set_locked(&mut self, locked: bool) {
+        if self.engine.set_locked(locked) {
+            self.repaint();
+        }
+    }
+
     /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
     /// (`actions` in the app's `polaris.state` answer), for the action zone.
     /// Anything not of that shape names nothing.

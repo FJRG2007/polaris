@@ -25,6 +25,7 @@ import { createPluginManager, type PluginManager } from "./manager";
 import { createRequirements, type EnsureReason, type Requirements } from "./requirements";
 import { runningPrograms, sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
+import { watchScreenLock } from "./screen-lock";
 import { closeVendorAction, createCollisionWatch, takeOverAction, CLOSE_VENDOR_ACTION, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
 import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
 import { showNotice } from "../notices";
@@ -36,7 +37,7 @@ import { callPageAction, voiceStateNow, voiceWidgetAction } from "../voice-widge
 import { discordNow } from "../discord/electron";
 import { discordActionSchema, type DiscordAction } from "@/shared/discord";
 import { deviceActionRequestSchema, readActionRef, PLUGIN_PERMISSIONS, pluginPlatform, pluginRequirements, pluginText, type PluginManifest, type UsbDevice } from "@polaris/core/device-plugins";
-import { app, dialog, ipcMain, net, Notification, protocol, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, dialog, ipcMain, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 let manager: PluginManager | null = null;
 /** The program keys of the games this app sees running, sent as `games` in a `polaris.state` answer. */
@@ -282,6 +283,10 @@ async function runActionRef(value: string): Promise<boolean> {
     const ref = readActionRef(value);
     if (!ref) return false;
     if (ref.kind === "call") return runPluginAction(ref.action);
+    // Locked, the device is within reach of whoever is at the desk: a call
+    // action still works, a custom action or launcher entry (a program, a
+    // command, typed text) waits for the person to sign back in.
+    if (manager?.isLocked()) return false;
     if (ref.kind === "launcher") return runLauncherEntry(ref.entry);
     const { outcome, message } = await actionsNow().runWithReport(ref.id);
     if (outcome === "failed") showNotice({ title: "A custom action did not finish", body: message ?? "One of its steps did not go through. Open the device's page to check it.", tag: "device-action", silent: true });
@@ -473,6 +478,13 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
         }
     });
     manager = created;
+    watchScreenLock(
+        {
+            on: (event, listener) => void (event === "lock-screen" ? powerMonitor.on("lock-screen", listener) : powerMonitor.on("unlock-screen", listener)),
+            getSystemIdleState: (threshold) => powerMonitor.getSystemIdleState(threshold)
+        },
+        (locked) => created.setLocked(locked)
+    );
     watchProfileSignals(
         {
             inCall: () => voiceStateNow() !== null,

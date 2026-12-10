@@ -332,6 +332,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let touchedAt = now();
     let idle = false;
     let figures = stats;
+    /** Whether the computer is locked, as the app last said; the look decides what the screen shows then. */
+    let locked = false;
 
     /** Show the idle page, or go back to the chosen one. */
     function showIdle(next) {
@@ -392,6 +394,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (!controller) {
             controller = new native.Controller(settingsJson());
             controller.setLocale(locale);
+            if (typeof controller.setLocked === "function") controller.setLocked(locked);
             if (levelsFile && typeof controller.remember === "function") controller.remember(levelsFile);
         }
         return controller;
@@ -621,6 +624,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             values = message.settings ?? {};
             if (running) return;
             running = true;
+            locked = message.locked === true;
             locale = typeof message.locale === "string" && message.locale ? message.locale : systemLocale();
             ensureController();
             reader = new native.Reader();
@@ -720,6 +724,9 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         } else if (message.type === "reply") {
             pending.get(message.id)?.(message);
             pending.delete(message.id);
+        } else if (message.type === "locked") {
+            locked = message.on === true;
+            if (typeof controller?.setLocked === "function") controller.setLocked(locked);
         } else if (message.type === "stop") stop();
     });
 }

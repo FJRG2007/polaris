@@ -90,6 +90,7 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    locked: bool,
     /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
     action_names: HashMap<String, String>,
     /// The look decoded once (pictures scaled, palette built), not per page.
@@ -123,6 +124,7 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            locked: false,
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
@@ -309,6 +311,16 @@ impl Engine {
             return false;
         }
         self.idle = idle;
+        true
+    }
+
+    /// Whether the computer is locked, for the look's lock page. Answers
+    /// whether it changed.
+    pub fn set_locked(&mut self, locked: bool) -> bool {
+        if self.locked == locked {
+            return false;
+        }
+        self.locked = locked;
         true
     }
 
@@ -769,6 +781,7 @@ impl Engine {
             call: self.call.clone(),
             playing: self.playing.clone(),
             idle: self.idle.clone(),
+            locked: self.locked,
             theme: self.theme.clone(),
             page: crate::screen::PageMark {
                 index: self.page as u8,

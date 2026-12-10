@@ -110,12 +110,14 @@ export const PLUGIN_PARAMS = {
 } as const satisfies Record<PluginMethod, z.ZodType>;
 
 export type AppMessage =
-    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; readonly live?: boolean; }
+    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; readonly live?: boolean; readonly locked?: boolean; }
     | { readonly type: "devices"; readonly devices: readonly UsbDevice[]; }
     | { readonly type: "settings"; readonly settings: Record<string, PluginSettingValue>; }
     | { readonly type: "reply"; readonly id: number; readonly ok: true; readonly value: unknown; }
     | { readonly type: "reply"; readonly id: number; readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params" | "failed"; }
     | { readonly type: "watch"; readonly on: boolean; readonly frames?: boolean; }
+    /** The computer was locked (`on`) or unlocked; an older plugin ignores it. */
+    | { readonly type: "locked"; readonly on: boolean; }
     | { readonly type: "stop"; };
 
 export type CallVerdict =

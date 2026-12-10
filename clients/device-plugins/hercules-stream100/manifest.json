@@ -1127,6 +1127,59 @@
             "step": 1
         },
         {
+            "default": "polaris",
+            "group": "screen",
+            "hint": {
+                "en-US": "What the screen shows while this computer is locked, so nothing on it is read from the desk.",
+                "es-ES": "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."
+            },
+            "key": "lockScreen",
+            "kind": "choice",
+            "label": {
+                "en-US": "When the computer is locked",
+                "es-ES": "Con el equipo bloqueado"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "The Polaris logo",
+                        "es-ES": "El logo de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
+                        "en-US": "My picture",
+                        "es-ES": "Mi imagen"
+                    },
+                    "value": "image"
+                },
+                {
+                    "label": {
+                        "en-US": "Keep showing the page",
+                        "es-ES": "Seguir mostrando la página"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "screen",
+            "height": 272,
+            "hint": {
+                "en-US": "Shown at 480 x 272 when \"My picture\" is chosen.",
+                "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
+            },
+            "key": "lockImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Lock screen picture",
+                "es-ES": "Imagen de bloqueo"
+            },
+            "width": 480
+        },
+        {
             "default": "mixer",
             "group": "screen",
             "hint": {

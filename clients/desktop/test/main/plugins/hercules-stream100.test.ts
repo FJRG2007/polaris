@@ -27,6 +27,7 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
     const setNowPlaying = vi.fn();
     const setGames = vi.fn();
     const setActionNames = vi.fn();
+    const setLocked = vi.fn();
     const nowPlaying = vi.fn(playing);
     const setSettings = vi.fn();
     const reset = vi.fn();
@@ -49,12 +50,13 @@ function fakeNative(reads: Read[], actions: string[][] = [], playing: () => Prom
             setNowPlaying = setNowPlaying;
             setGames = setGames;
             setActionNames = setActionNames;
+            setLocked = setLocked;
         },
         nowPlaying,
         settingsFromPlugin: (values: string) => `full:${values}`,
         ownershipJson: () => JSON.stringify({ observed: {}, ownership: { state: "herculesSdk" } })
     };
-    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, setActionNames, nowPlaying };
+    return { native, feed, setSettings, reset, close, setLocale, setCall, setNowPlaying, setGames, setActionNames, setLocked, nowPlaying };
 }
 
 function fakePort() {
@@ -437,6 +439,20 @@ describe("the header while per-app volume cannot be used", () => {
         expect(entry.connectedStatus("notAllowed")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         expect(entry.connectedStatus("notAsked")).toMatchObject({ state: "connected", code: "perAppNotAllowed" });
         for (const access of ["needsNewerMacos", "notAllowed"]) expect(pluginMessageSchema.safeParse({ type: "status", ...entry.connectedStatus(access) }).success).toBe(true);
+    });
+});
+
+describe("the lock screen", () => {
+    it("follows the computer's lock from the start and on every change", () => {
+        const fake = fakeNative([]);
+        const { port, deliver } = fakePort();
+        entry.run({ port, native: fake.native, every: () => null, exit: vi.fn() });
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: [], devices: [], settings: {}, locked: true });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(true);
+        deliver({ type: "locked", on: false });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(false);
+        deliver({ type: "locked", on: true });
+        expect(fake.setLocked).toHaveBeenLastCalledWith(true);
     });
 });
 
