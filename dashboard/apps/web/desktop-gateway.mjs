@@ -45,7 +45,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openTunnel, TunnelError } from "@polaris/ssh";
-import { CONNECT_TIMEOUT_MS, MAX_REQUEST_BYTES, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength, handshakeAlert, handshakeStatus, rdpHandshakeRetrying, wsaCode } from "./rdcleanpath.mjs";
+import * as rdcp from "./rdcleanpath.mjs";
 
 // The codec moved to rdcleanpath.mjs; these stay importable from here.
 export { RDCLEANPATH_VERSION, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength } from "./rdcleanpath.mjs";
@@ -281,7 +281,7 @@ function dial(ip, port) {
         const timer = setTimeout(() => {
             socket.destroy();
             reject(Object.assign(new Error("connect timed out"), { code: "ETIMEDOUT" }));
-        }, CONNECT_TIMEOUT_MS);
+        }, rdcp.CONNECT_TIMEOUT_MS);
         socket.once("connect", () => {
             clearTimeout(timer);
             socket.setNoDelay(true);
@@ -319,7 +319,7 @@ async function tunnelTarget(via, host, port, resolve, tunnel, capture) {
             // Pinned when the path was saved; an empty list refuses (fail-closed).
             pinnedHostKey: capture ? undefined : (via.hostKeys ?? []),
             onHostKey: capture,
-            readyTimeoutMs: CONNECT_TIMEOUT_MS
+            readyTimeoutMs: rdcp.CONNECT_TIMEOUT_MS
         },
         bare,
         port
@@ -372,7 +372,7 @@ function socksHandshake(socket, request) {
     return new Promise((resolve, reject) => {
         let buffered = Buffer.alloc(0);
         let step = "method";
-        const timer = setTimeout(() => fail(new SocksError("forward", "ETIMEDOUT", "the connector did not answer in time")), CONNECT_TIMEOUT_MS);
+        const timer = setTimeout(() => fail(new SocksError("forward", "ETIMEDOUT", "the connector did not answer in time")), rdcp.CONNECT_TIMEOUT_MS);
         const cleanup = () => {
             clearTimeout(timer);
             socket.off("data", onData);
@@ -449,7 +449,7 @@ function throughPath(via, host, port, resolve, tunnel, connect, capture) {
 /** The Windows Sockets code for a failed dial, a jump host's own failure included. */
 function dialCode(error) {
     if (error instanceof TunnelError) return error.failure.stage === "jump" ? 10060 : 10061;
-    return wsaCode(error);
+    return rdcp.wsaCode(error);
 }
 
 // ---------------------------------------------------------------------------
@@ -699,10 +699,10 @@ export function createDesktopGateway({
             // the sidecar queueing frames it will draw late. The bound is a
             // fraction of a second of video, not seconds of it, so input stays
             // answered by the screen it was typed against.
-            if (!draining && ws.bufferedAmount > RELAY_HIGH_WATER) {
+            if (!draining && ws.bufferedAmount > rdcp.RELAY_HIGH_WATER) {
                 remote.pause();
                 draining = setInterval(() => {
-                    if (ws.bufferedAmount < RELAY_LOW_WATER || ws.readyState !== ws.OPEN) {
+                    if (ws.bufferedAmount < rdcp.RELAY_LOW_WATER || ws.readyState !== ws.OPEN) {
                         clearInterval(draining);
                         draining = null;
                         remote.resume();
@@ -747,8 +747,8 @@ export function createDesktopGateway({
         let started = false;
         const onFirst = async (data) => {
             held = Buffer.concat([held, Buffer.isBuffer(data) ? data : Buffer.from(data)]);
-            if (held.length > MAX_REQUEST_BYTES) return ws.close(DESKTOP_CLOSE.protocol, "request too large");
-            const length = pduLength(held);
+            if (held.length > rdcp.MAX_REQUEST_BYTES) return ws.close(DESKTOP_CLOSE.protocol, "request too large");
+            const length = rdcp.pduLength(held);
             if (length === null || held.length < length || started) return;
             started = true;
             ws.off("message", onFirst);
@@ -762,17 +762,17 @@ export function createDesktopGateway({
     async function openRdp(ws, request, leftover) {
         let fields;
         try {
-            fields = decodeRequest(request);
+            fields = rdcp.decodeRequest(request);
         } catch {
             return ws.close(DESKTOP_CLOSE.protocol, "not an RDCleanPath request");
         }
         const claims = claim(fields.proxyAuth, "rdp");
         if (!claims) {
-            ws.send(encodeError({ httpStatus: 403 }), { binary: true });
+            ws.send(rdcp.encodeError({ httpStatus: 403 }), { binary: true });
             return ws.close(DESKTOP_CLOSE.ticket, "invalid ticket");
         }
         if (!fields.x224) {
-            ws.send(encodeError({ httpStatus: 400 }), { binary: true });
+            ws.send(rdcp.encodeError({ httpStatus: 400 }), { binary: true });
             return ws.close(DESKTOP_CLOSE.protocol, "no X.224 request");
         }
         let socket;
@@ -782,24 +782,24 @@ export function createDesktopGateway({
         } catch (error) {
             console.error(`polaris desktop: RDP computer unreachable - ${error.reason}`);
             await tellNow({ sid: claims.sid, event: "unreachable", reason: error.reason });
-            ws.send(encodeError({ wsa: dialCode(error) }), { binary: true });
+            ws.send(rdcp.encodeError({ wsa: dialCode(error) }), { binary: true });
             return ws.close(DESKTOP_CLOSE.unreachable, "computer unreachable");
         }
         let secure;
         let x224;
         let certChain;
         try {
-            ({ socket, x224, secure, certChain } = await rdpHandshakeRetrying(socket, fields.x224, async () => (await open(claims)).stream));
+            ({ socket, x224, secure, certChain } = await rdcp.rdpHandshakeRetrying(socket, fields.x224, async () => (await open(claims)).stream));
         } catch (error) {
             socket.destroy();
             console.error(`polaris desktop: RDP handshake failed - ${error?.code ?? error?.message}`);
             await tellNow({ sid: claims.sid, event: "failed", reason: "tls" });
-            ws.send(encodeError({ tlsAlert: handshakeAlert(error), httpStatus: handshakeStatus(error) }), { binary: true });
+            ws.send(rdcp.encodeError({ tlsAlert: rdcp.handshakeAlert(error), httpStatus: rdcp.handshakeStatus(error) }), { binary: true });
             return ws.close(DESKTOP_CLOSE.tls, "handshake failed");
         }
         if (ws.readyState !== ws.OPEN) return secure.destroy();
         const serverAddr = net.isIPv6(ip) ? `[${ip}]:${claims.port}` : `${ip}:${claims.port}`;
-        ws.send(encodeResponse({ x224, certChain, serverAddr }), { binary: true });
+        ws.send(rdcp.encodeResponse({ x224, certChain, serverAddr }), { binary: true });
         relay(ws, secure, claims, leftover);
     }
 
