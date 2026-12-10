@@ -252,6 +252,18 @@ pub fn plugin_settings() -> Value {
             "formerly": { "2": format!("page2Button{}", index + 1) },
         }));
     }
+    for index in 0..4 {
+        list.push(json!({
+            "kind": "action",
+            "key": format!("hold{}", index + 1),
+            "group": "buttons",
+            "label": label(&format!("Hold button {}", index + 1), &format!("Mantener el botón {}", index + 1)),
+            "hint": label("Runs when the button is held half a second. Nothing: holding it runs the button's own action.", "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."),
+            "default": Value::Null,
+            "paged": true,
+            "pageDefault": Value::Null,
+        }));
+    }
     list.push(range(
         "percentPerDetent",
         ("Volume per click", "Volumen por paso"),
@@ -276,6 +288,12 @@ pub fn plugin_settings() -> Value {
         defaults.tuning.dead_band.into(),
         None,
     ));
+    list.push(json!({ "kind": "choice", "key": "lockScreen", "group": "screen", "label": label("When the computer is locked", "Con el equipo bloqueado"), "hint": label("What the screen shows while this computer is locked, so nothing on it is read from the desk.", "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."), "options": [
+        { "value": "polaris", "label": label("The Polaris logo", "El logo de Polaris") },
+        { "value": "image", "label": label("My picture", "Mi imagen") },
+        { "value": "off", "label": label("Keep showing the page", "Seguir mostrando la página") }
+    ], "default": "polaris" }));
+    list.push(json!({ "kind": "image", "key": "lockImage", "group": "screen", "label": label("Lock screen picture", "Imagen de bloqueo"), "hint": label("Shown at 480 x 272 when \"My picture\" is chosen.", "Se muestra a 480 x 272 con \"Mi imagen\" elegida."), "width": crate::display::WIDTH, "height": crate::display::HEIGHT, "default": "" }));
     list.push(json!({ "kind": "choice", "key": "display", "group": "screen", "label": label("Screen shows", "La pantalla muestra"), "hint": label("With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.", "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."), "options": options(DISPLAY_CHOICES), "default": "mixer" }));
     list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0, "unit": "seconds" }));
     list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness, "unit": "percent" }));
@@ -487,6 +505,14 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
             _ => {}
         }
     }
+    let mut button_hold: [String; 4] = Default::default();
+    for (index, hold) in button_hold.iter_mut().enumerate() {
+        if let Some(Value::String(id)) = values.get(&format!("hold{}", index + 1)) {
+            if id.len() <= 64 {
+                *hold = id.clone();
+            }
+        }
+    }
     let mut knob_press: [String; 4] = Default::default();
     for (index, press) in knob_press.iter_mut().enumerate() {
         if let Some(Value::String(id)) = values.get(&format!("press{}", index + 1)) {
@@ -523,6 +549,7 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
             .unwrap_or(defaults.enabled),
         knobs,
         buttons,
+        button_hold,
         knob_press,
         tuning,
         display,
@@ -582,6 +609,9 @@ fn later_page(values: &Map<String, Value>, page: u8) -> PageControls {
         buttons: std::array::from_fn(|index| {
             page_action(values, &format!("button{}@{page}", index + 1))
         }),
+        button_hold: std::array::from_fn(|index| {
+            page_action(values, &format!("hold{}@{page}", index + 1))
+        }),
         knob_press: std::array::from_fn(|index| {
             page_action(values, &format!("press{}@{page}", index + 1))
         }),
@@ -623,6 +653,9 @@ pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
             .unwrap_or(defaults.action_zone),
         meter_style: MeterStyle::from_value(&text("meterStyle")).unwrap_or(defaults.meter_style),
         font: crate::theme::ScreenFont::from_value(&text("screenFont")).unwrap_or(defaults.font),
+        lock_screen: crate::theme::LockScreen::from_value(&text("lockScreen"))
+            .unwrap_or(defaults.lock_screen),
+        lock_image: text("lockImage"),
     }
     .clamped()
 }

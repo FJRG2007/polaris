@@ -90,6 +90,7 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    locked: bool,
     /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
     action_names: HashMap<String, String>,
     /// The look decoded once (pictures scaled, palette built), not per page.
@@ -100,6 +101,9 @@ pub struct Engine {
     holding: [Option<usize>; 8],
     /// Controls holding Discord's push to talk, let go on release.
     talking: [bool; 8],
+    /// When each button with a hold action went down (ms, the host's clock),
+    /// and whether its hold already ran; `None` while it is up.
+    pressed_at: [Option<(u64, bool)>; 4],
     /// What each knob's channel played at the last meter read, for the look's meter.
     meter: [Option<u8>; 4],
     /// Each channel's held peak and when it was reached (ms, the host's clock).
@@ -107,6 +111,9 @@ pub struct Engine {
     /// The level each knob was last set to, for apps that start later.
     remembered: Remembered,
 }
+
+/// How long a button is held before its hold action runs instead of its press.
+pub const HOLD_MS: u64 = 500;
 
 /// How long a meter's peak line stays before it falls to the level.
 pub const PEAK_HOLD_MS: u64 = 1_000;
@@ -123,9 +130,11 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            locked: false,
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
+            pressed_at: [None; 4],
             talking: [false; 8],
             meter: [None; 4],
             peaks: [(0, 0); 4],
@@ -191,6 +200,58 @@ impl Engine {
             .later_page(self.page)
             .and_then(|page| page.buttons[button % 4].as_deref())
             .map_or("", str::trim)
+    }
+
+    /// What holding `button` (0-3) runs on the page shown; empty when it only presses.
+    fn hold_action(&self, button: usize) -> &str {
+        if self.page == 0 {
+            return self.settings.button_hold[button % 4].trim();
+        }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.button_hold[button % 4].as_deref())
+            .map_or("", str::trim)
+    }
+
+    /// Whether a button is down whose hold has not run yet: [`Engine::tick`] has work.
+    pub fn holds_pending(&self) -> bool {
+        self.pressed_at
+            .iter()
+            .any(|pressed| matches!(pressed, Some((_, false))))
+    }
+
+    /// Time passing with no report: a held button's hold runs once it is due.
+    pub fn tick(&mut self, now_ms: u64, sessions: &[Session], output: Output) -> Vec<Command> {
+        let mut commands = Vec::new();
+        if self.settings.enabled {
+            self.holds_due(now_ms, sessions, output, &mut commands);
+        }
+        self.remember(sessions, &commands);
+        commands
+    }
+
+    /// Runs the hold action of every button held past [`HOLD_MS`] that has
+    /// not run it yet: while it is still down, as Stream Deck's long press.
+    fn holds_due(
+        &mut self,
+        now_ms: u64,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        for button in 0..4 {
+            let Some((at, false)) = self.pressed_at[button] else {
+                continue;
+            };
+            if now_ms.saturating_sub(at) < HOLD_MS {
+                continue;
+            }
+            self.pressed_at[button] = Some((at, true));
+            let id = self.hold_action(button).to_owned();
+            if !id.is_empty() {
+                self.run(&id, button, sessions, output, commands);
+            }
+        }
     }
 
     /// What pressing `knob` runs on the page shown; empty mutes what it follows.
@@ -309,6 +370,16 @@ impl Engine {
             return false;
         }
         self.idle = idle;
+        true
+    }
+
+    /// Whether the computer is locked, for the look's lock page. Answers
+    /// whether it changed.
+    pub fn set_locked(&mut self, locked: bool) -> bool {
+        if self.locked == locked {
+            return false;
+        }
+        self.locked = locked;
         true
     }
 
@@ -569,10 +640,15 @@ impl Engine {
                     button,
                     pressed: true,
                 } => {
-                    let id = self.button_action(usize::from(button)).to_owned();
-                    if !id.is_empty() {
-                        let control = usize::from(button) % 4;
-                        self.run(&id, control, sessions, output, &mut commands);
+                    let control = usize::from(button) % 4;
+                    if self.hold_action(control).is_empty() {
+                        let id = self.button_action(control).to_owned();
+                        if !id.is_empty() {
+                            self.run(&id, control, sessions, output, &mut commands);
+                        }
+                    } else {
+                        // Pressed or held: which one is known when it is let go, or once held long enough.
+                        self.pressed_at[control] = Some((now_ms, false));
                     }
                 }
                 Event::KnobPress {
@@ -585,10 +661,26 @@ impl Engine {
                 Event::Button {
                     button,
                     pressed: false,
-                } => self.release(usize::from(button) % 4, sessions, output, &mut commands),
+                } => {
+                    let control = usize::from(button) % 4;
+                    if let Some((at, held)) = self.pressed_at[control].take() {
+                        let id = if held {
+                            String::new()
+                        } else if now_ms.saturating_sub(at) >= HOLD_MS {
+                            self.hold_action(control).to_owned()
+                        } else {
+                            self.button_action(control).to_owned()
+                        };
+                        if !id.is_empty() {
+                            self.run(&id, control, sessions, output, &mut commands);
+                        }
+                    }
+                    self.release(control, sessions, output, &mut commands)
+                }
                 _ => {}
             }
         }
+        self.holds_due(now_ms, sessions, output, &mut commands);
         self.remember(sessions, &commands);
         commands
     }
@@ -769,6 +861,7 @@ impl Engine {
             call: self.call.clone(),
             playing: self.playing.clone(),
             idle: self.idle.clone(),
+            locked: self.locked,
             theme: self.theme.clone(),
             page: crate::screen::PageMark {
                 index: self.page as u8,
@@ -1670,5 +1763,84 @@ mod tests {
             two.as_object().unwrap(),
         ));
         assert_eq!(engine.page(), 0);
+    }
+
+    #[test]
+    fn a_button_with_a_hold_action_presses_when_tapped_and_holds_when_held() {
+        let settings = Settings {
+            knobs: [
+                Target::Program {
+                    program: "a.exe".into(),
+                },
+                Target::Output,
+                Target::Output,
+                Target::Output,
+            ],
+            buttons: ["device:muteAll", "", "", ""].map(String::from),
+            button_hold: ["device:media.next", "", "", ""].map(String::from),
+            ..Settings::default()
+        };
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let sessions = vec![session("1", "a.exe", 50, false)];
+        let output = Output {
+            volume: 40,
+            muted: false,
+        };
+        let base = report(0, [0; 4]);
+        let down = report(BUTTON_BITS[0], [0; 4]);
+        engine.feed(&base, 0, &sessions, output);
+
+        // Tapped: nothing on the way down, the press on the way up.
+        assert!(engine.feed(&down, 100, &sessions, output).is_empty());
+        assert!(engine.holds_pending());
+        let tapped = engine.feed(&base, 200, &sessions, output);
+        assert!(
+            tapped.contains(&Command::SetOutputMuted { muted: true }),
+            "{tapped:?}"
+        );
+        assert!(!engine.holds_pending());
+
+        // Held: the hold runs once it is due, while still down, and the release adds nothing.
+        assert!(engine.feed(&down, 1_000, &sessions, output).is_empty());
+        assert!(engine
+            .tick(1_000 + HOLD_MS - 1, &sessions, output)
+            .is_empty());
+        let held = engine.tick(1_000 + HOLD_MS, &sessions, output);
+        assert!(!held.is_empty(), "the hold ran while held");
+        assert!(
+            !held.contains(&Command::SetOutputMuted { muted: true }),
+            "{held:?}"
+        );
+        assert!(
+            engine
+                .tick(1_000 + HOLD_MS + 100, &sessions, output)
+                .is_empty(),
+            "once only"
+        );
+        assert!(engine.feed(&base, 2_000, &sessions, output).is_empty());
+
+        // Held with no tick in between (no timer): decided on release.
+        assert!(engine.feed(&down, 3_000, &sessions, output).is_empty());
+        let late = engine.feed(&base, 3_000 + HOLD_MS + 10, &sessions, output);
+        assert_eq!(late, held);
+    }
+
+    #[test]
+    fn a_button_without_a_hold_action_still_acts_on_the_way_down() {
+        let mut engine = Engine::new(
+            Settings {
+                buttons: ["device:muteAll", "", "", ""].map(String::from),
+                ..Settings::default()
+            },
+            KnobMap::default(),
+        );
+        let output = Output {
+            volume: 40,
+            muted: false,
+        };
+        engine.feed(&report(0, [0; 4]), 0, &[], output);
+        let pressed = engine.feed(&report(BUTTON_BITS[0], [0; 4]), 10, &[], output);
+        assert!(pressed.contains(&Command::SetOutputMuted { muted: true }));
+        assert!(!engine.holds_pending());
     }
 }

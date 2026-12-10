@@ -635,6 +635,8 @@ export function createPluginManager(options: ManagerOptions) {
     return {
         /** A page started or stopped watching a plugin's live values: it meters its channels only meanwhile. */
         watchLive: (id: string, on: boolean) => supervisor.watch(id, on),
+        setLocked: (on: boolean) => supervisor.locked(on),
+        isLocked: () => supervisor.isLocked(),
         /** Start what should run. Reads `installed.json` only. */
         start: () => serial(reconcile),
 

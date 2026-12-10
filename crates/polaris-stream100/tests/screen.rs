@@ -182,6 +182,7 @@ fn page(volume: u8) -> Screen {
         call: None,
         playing: None,
         idle: None,
+        locked: false,
         theme: Default::default(),
         page: Default::default(),
         levels: [None; 4],
