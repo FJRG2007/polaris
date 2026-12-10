@@ -319,7 +319,7 @@ function amazonErrorType(found: CallErrorShape, reasons: readonly string[]): str
     if (typeof headers === "object" && headers !== null) {
         for (const [name, value] of Object.entries(headers as Record<string, unknown>)) {
             if (name.toLowerCase() === "x-amzn-errortype" && typeof value === "string") {
-                return value.split(":")[0].trim().toLowerCase();
+                return (value.split(":")[0] ?? "").trim().toLowerCase();
             }
         }
     }
