@@ -6,14 +6,23 @@
     "refreshFailed": "Could not read: {sources}. The previous list is kept.",
     "search": "Search models or makers",
     "filter": {
+        "title": "Filters",
         "kind": "Type",
         "host": "Runs on",
         "speed": "Speed",
-        "speedAll": "Any speed",
+        "price": "Price",
+        "context": "Context",
+        "license": "License",
         "openWeights": "Open weights",
-        "uncensored": "Uncensored (per the publisher's tags)",
-        "maxPrice": "Max input price per 1M",
-        "minContext": "Min context (tokens)"
+        "uncensored": "Uncensored",
+        "priceFree": "Free",
+        "priceUpTo": "Up to {price} per 1M",
+        "contextAtLeast": "{size}+ tokens",
+        "active": "Active filters",
+        "remove": "Remove filter {name}",
+        "clear": "Clear all",
+        "show": "Show results",
+        "sheetHint": "Narrow the list of models."
     },
     "kind": {
         "text": "Text",
@@ -55,14 +64,13 @@
         "noChat": "Not available in chat yet."
     },
     "empty": "No models match these filters.",
-    "loadMore": "Load more",
     "error": "The catalog could not be read. Try again.",
     "targets": {
         "title": "Where models run",
-        "bedrock": "Amazon Bedrock: connect the account in the AI provider keys above, then load its models here. Chat uses the inference profile when a model has no on-demand access.",
+        "bedrock": "Amazon Bedrock: connect the account under AI providers, then load its models here. Chat uses the inference profile when a model has no on-demand access.",
         "bedrockLoad": "Load Bedrock models",
         "bedrockLoaded": "Bedrock lists {count} models for this account.",
-        "no-key": "Connect Amazon Bedrock in the AI provider keys above first.",
+        "no-key": "Connect Amazon Bedrock under AI providers first.",
         "unreadable": "The stored Bedrock credential could not be read. Add it again.",
         "refused": "Bedrock refused the request. Check the region and that the key may list models.",
         "huggingface": "Hugging Face: models are listed, and the ones Inference Providers serves can be used with a Hugging Face token. Dedicated Inference Endpoints are not connected.",
@@ -76,7 +84,9 @@
             "account": "Shown in your own model picker, on your own provider keys.",
             "org": "Shown in the model picker of everyone in this organization, on their keys.",
             "instance": "Shown in everyone's model picker here, on their own keys or the shared ones."
-        }
+        },
+        "search": "Search organizations",
+        "empty": "No organizations match."
     },
     "picked": {
         "title": "Added",
@@ -94,5 +104,6 @@
         "connect": "Connect",
         "tokenInvalid": "Paste the token without spaces.",
         "failed": "The token could not be saved. Try again."
-    }
+    },
+    "retry": "Try again"
 }

@@ -1772,7 +1772,8 @@
     "aiKeys": {
         "page": {
             "title": "Proveedores IA",
-            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue."
+            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue.",
+            "marketLink": "Hay más modelos, de catálogos públicos, en el <link>mercado de modelos</link>."
         },
         "keys": {
             "title": "Tus claves de proveedor",

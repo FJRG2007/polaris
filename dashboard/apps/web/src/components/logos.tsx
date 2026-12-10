@@ -42,6 +42,15 @@ const MODEL_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     zhipu: models.ZaiMark,
     "cloudflare-workers-ai": brand.CloudflareMark,
     minimax: models.MiniMaxMark,
+    // The index files each of these under its host's slug; the mark is the
+    // maker's (Moonshot, Qwen) or the cloud's (Azure is Microsoft's, Vertex's
+    // Claude is Anthropic's, the AI Gateway is Cloudflare's).
+    moonshotai: models.MoonshotMark,
+    qwen: models.QwenMark,
+    "google-vertex-anthropic": models.AnthropicMark,
+    "azure-cognitive-services": brand.MicrosoftMark,
+    "cloudflare-ai-gateway": brand.CloudflareMark,
+    amazon: brand.AwsMark,
     llama: models.MetaMark,
     alibaba: models.AlibabaCloudMark,
     upstage: models.UpstageMark,

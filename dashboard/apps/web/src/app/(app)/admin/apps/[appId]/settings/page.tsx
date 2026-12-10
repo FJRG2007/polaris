@@ -145,6 +145,15 @@ async function PolarSettings() {
                             )
                         })}
                     </p>
+                    <p>
+                        {polar.rich("admin.links.marketplace", {
+                            link: (chunks) => (
+                                <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
+                                    {chunks}
+                                </Link>
+                            )
+                        })}
+                    </p>
                 </div>
                 <Suspense fallback={<Skeleton className="h-64 w-full max-w-2xl rounded-lg" />}>
                     <PolarChatSettings />

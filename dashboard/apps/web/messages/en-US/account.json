@@ -1772,7 +1772,8 @@
     "aiKeys": {
         "page": {
             "title": "AI providers",
-            "intro": "The provider accounts your AI work bills to. A key you add here is used before anything the deployment holds."
+            "intro": "The provider accounts your AI work bills to. A key you add here is used before anything the deployment holds.",
+            "marketLink": "More models, from public catalogs, are in the <link>model marketplace</link>."
         },
         "keys": {
             "title": "Your provider keys",

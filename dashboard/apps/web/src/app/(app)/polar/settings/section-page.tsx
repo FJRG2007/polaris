@@ -6,6 +6,7 @@
  * stream in behind skeletons shaped like them.
  */
 
+import Link from "next/link";
 import { Suspense } from "react";
 import * as core from "@polaris/core";
 import type { Metadata } from "next";
@@ -16,6 +17,7 @@ import { mcpTools } from "@/lib/mcp/catalog";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
 import { AccountMarket } from "./marketplace/account-market";
+import { MarketSkeleton } from "@/components/polar/model-market-skeleton";
 import { polarAccessFor } from "@/lib/polar/access";
 import { PolarConnectors } from "./polar-connectors";
 import { getTranslations } from "@/lib/i18n/request";
@@ -89,6 +91,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
     };
@@ -442,6 +445,12 @@ export async function SettingsSectionPage({
             );
         case "providers":
             return <ProvidersSection user={user} />;
+        case "marketplace":
+            return (
+                <Suspense fallback={<MarketSkeleton />}>
+                    <AccountMarket user={user} />
+                </Suspense>
+            );
         case "usage":
             return <PolarUsageSettings />;
         case "local-models": {
@@ -481,9 +490,15 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
             <Suspense fallback={<ListSkeleton />}>
                 <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>
-            <Suspense fallback={<ListSkeleton />}>
-                <AccountMarket user={user} />
-            </Suspense>
+            <p className={settingType.hint}>
+                {t.rich("aiKeys.page.marketLink", {
+                    link: (chunks) => (
+                        <Link href={settingsSection("marketplace")} className="text-foreground underline underline-offset-2">
+                            {chunks}
+                        </Link>
+                    )
+                })}
+            </p>
         </section>
     );
 }
