@@ -21,7 +21,7 @@ import { useOfflineQueue, type OfflineQueue } from "./offline";
 import type { OpenCheck } from "../lib/service-load";
 import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { PaidChecks } from "./paid-checks";
-import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
+import { cashSettlement, changeDue, evenShare, itemsDue, lineTotal, quickTenders, type OrderTotals } from "../model/pricing";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { offersBizum } from "../model/till-schemas";
@@ -480,7 +480,9 @@ export function PayDialog(props: {
     const open = live.filter((l) => !props.order.paidLineIds.includes(l.id));
     const [mode, setMode] = useState<PayMode>("whole");
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-    const [parts, setParts] = useState(2);
+    // As many parts as guests at the table, the usual case; 2 when nobody counted them.
+    const [parts, setParts] = useState(() => Math.min(50, Math.max(2, props.order.covers)));
+    const even = evenShare(props.order.totals.total, props.order.paid, parts);
     const [tipPercent, setTipPercent] = useState<number | null>(null);
     const [tipTyped, setTipTyped] = useState("");
     const [tendered, setTendered] = useState("");
@@ -502,7 +504,7 @@ export function PayDialog(props: {
     const paymentIds = useRef(new Map<string, string>());
     const due = Math.min(
         left,
-        props.presetDue !== undefined ? props.presetDue : mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? (splitEvenly(left, parts)[0] ?? 0) : left
+        props.presetDue !== undefined ? props.presetDue : mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? even.due : left
     );
     const tipPercents = props.tipPercents ?? [];
     const tipsOn = tipPercents.length > 0;
@@ -708,10 +710,13 @@ export function PayDialog(props: {
                     ) : null}
                     {mode === "even" ? (
                         <div className="flex items-center gap-2">
-                            <Button className={TOUCH} variant="outline" size="icon" aria-label={t("pay.fewer")} disabled={parts <= 2} onClick={() => setParts(parts - 1)}>
+                            <Button className={TOUCH} variant="outline" size="icon" aria-label={t("pay.fewer")} disabled={parts <= Math.max(2, even.paidShares + 1)} onClick={() => setParts(parts - 1)}>
                                 <Minus aria-hidden />
                             </Button>
-                            <span className="min-w-0 flex-1 truncate text-center">{t("pay.parts", { count: parts, amount: money(due) })}</span>
+                            <span className="flex min-w-0 flex-1 flex-col items-center text-center">
+                                <span className="max-w-full truncate">{t("pay.parts", { count: parts, amount: money(due) })}</span>
+                                {even.paidShares > 0 ? <span className="max-w-full truncate text-xs text-muted-foreground">{t("pay.partsPaid", { paid: even.paidShares, count: parts })}</span> : null}
+                            </span>
                             <Button className={TOUCH} variant="outline" size="icon" aria-label={t("pay.more")} disabled={parts >= 50} onClick={() => setParts(parts + 1)}>
                                 <Plus aria-hidden />
                             </Button>
