@@ -291,6 +291,33 @@ scroll to its last options.
   `available-height`, and fails on the first one it finds - a new menu with
   its own cap needs the `min(...)` form from the start.
 
+## A title shows Polaris's own tooltip, not the browser's
+
+A `title` attribute still carries the text, but nothing draws it on hover or
+focus by itself: `listenForTitles`/`TitleTooltips`
+(`packages/ui/src/lib/title-tooltips.ts`,
+`packages/ui/src/components/title-tooltips.tsx`) moves it to
+`data-polaris-title` the first time the pointer rests or the keyboard focuses
+the element, and draws Polaris's own box instead - the browser's grey one is
+unstyled in Electron and does not match the theme anywhere.
+
+- **Nothing shares this across apps**, because the apps that need it do not
+  share a root layout: the web app's `app/layout.tsx`, the public site's
+  `SiteShell`, each of the extension's four entrypoints (styled from
+  `popup/style.css`'s `.polaris-tooltip`, since those pages have no Tailwind)
+  and the desktop launcher (`clients/desktop/src/renderer/launcher.tsx`) each
+  mount it on their own. An installable app under `dashboard/apps/*` (Arcade,
+  Calendar, CRM, ...) inherits it for free through the web app's layout; a new
+  standalone surface - another desktop window
+  (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
+  does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
+  />` where Tailwind is loaded) before a `title` on it shows anything on
+  hover.
+- No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
+  does for the window-scroll rule: a surface that forgets this still works,
+  it just falls back to the browser's (or, in Electron, the system's) own
+  unstyled box.
+
 ## Minecraft events
 
 Before adding or changing a Game servers event

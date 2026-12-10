@@ -9,7 +9,7 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginLive } from "@/lib/device-plugins-client";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/components/i18n/i18n-provider", () => ({
     useLocale: () => "en-US",
@@ -18,11 +18,18 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
         return values ? `${name} ${Object.values(values).join(" ")}` : name;
     }
 }));
+const desktop = vi.hoisted(() => ({ bridge: null as unknown }));
+vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => desktop.bridge }));
 
 const engine = await import("@/app/(app)/account/plugins/device-programs");
 const { KnobPrograms } = await import("@/app/(app)/account/plugins/knob-programs");
+const { resetProgramIcons } = await import("@/lib/device-plugins-client");
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    desktop.bridge = null;
+    resetProgramIcons();
+});
 
 const running = [
     { name: "Spotify", playing: true, category: "music" as const },
@@ -151,5 +158,23 @@ describe("the list", () => {
         render(<KnobPrograms scope={{ kind: "knob", knob: 0 }} text="1: Spotify, Old Game" live={live(running)} onChange={() => {}} />);
         expect(screen.getByText("playing")).toBeTruthy();
         expect(screen.getByText("saved")).toBeTruthy();
+    });
+
+    it("shows a running program's own icon once the desktop app answers it, and the initial for the rest", async () => {
+        const icon = "data:image/png;base64,AAAA";
+        desktop.bridge = { plugins: { programIcons: vi.fn(async () => ({ Spotify: icon })) } };
+        render(<KnobPrograms scope={{ kind: "knob", knob: 1 }} text="" live={live(running)} onChange={() => {}} />);
+        const spotifyRow = screen.getByText("Spotify").closest("li")!;
+        await waitFor(() => expect(spotifyRow.querySelector("img")?.getAttribute("src")).toBe(icon));
+        const javawRow = screen.getByText("javaw").closest("li")!;
+        expect(javawRow.querySelector("img")).toBeNull();
+        expect(javawRow.textContent).toContain(engine.initial("javaw"));
+    });
+
+    it("shows every running program by its initial in a browser, with no desktop app to ask", () => {
+        render(<KnobPrograms scope={{ kind: "knob", knob: 1 }} text="" live={live(running)} onChange={() => {}} />);
+        const spotifyRow = screen.getByText("Spotify").closest("li")!;
+        expect(spotifyRow.querySelector("img")).toBeNull();
+        expect(spotifyRow.textContent).toContain(engine.initial("Spotify"));
     });
 });
