@@ -253,6 +253,13 @@ export function llamaArgs(launch: LlamaLaunch): string[] {
         // default there) sizes from each device's measured free memory - on
         // CUDA, ROCm and Vulkan alike - where `all` would ask for every layer
         // whether it fits or not (tools/server/README.md at LLAMA_BUILD).
+        //
+        // No `--n-cpu-moe` beside it: for a mixture of experts `--fit` already
+        // keeps the expert tensors of the layers that do not fit in system
+        // memory (`blk.N.ffn_(up|down|gate_up|gate)_(ch|)exps` overrides to the
+        // CPU, `common/fit.cpp` at LLAMA_BUILD), and it only adjusts what is
+        // unset: an explicit layer count or any tensor override, which is what
+        // `--n-cpu-moe` writes, makes it abort and leaves the load unfitted.
         args.push("--n-gpu-layers", load.gpuLayers < 0 ? "auto" : String(clampInt(load.gpuLayers, 0, 1024)));
     } else if (!launch.gpu) {
         args.push("--n-gpu-layers", "0");

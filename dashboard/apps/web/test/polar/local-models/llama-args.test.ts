@@ -240,6 +240,13 @@ describe("the flags", () => {
         expect(la.llamaArgs(launch({ embedding: true }))).toContain("--embedding");
         expect(flag(la.llamaArgs(launch({ projector: la.blobPath(PROJ_DIGEST) })), "--mmproj")).toBe(la.blobPath(PROJ_DIGEST));
     });
+
+    it("leaves a mixture of experts' expert tensors to --fit: no tensor override, which would make it abort", () => {
+        for (const load of [{ gpuLayers: -1 }, {}]) {
+            const args = la.llamaArgs(launch({ load }));
+            for (const name of ["--n-cpu-moe", "-ncmoe", "--cpu-moe", "-cmoe", "--override-tensor", "-ot", "--fit"]) expect(args).not.toContain(name);
+        }
+    });
 });
 
 describe("the container", () => {
