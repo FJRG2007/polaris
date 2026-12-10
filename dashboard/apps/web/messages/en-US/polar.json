@@ -168,6 +168,10 @@
         "failed": "Polar could not answer. Try again, or pick another model.",
         "unanswered": "Polar stopped without an answer.",
         "modelGone": "The model this conversation used is no longer offered, so Polar answered with your first available one.",
+        "streamless": {
+            "permission": "Arrived without streaming: the IAM user or role of this key cannot use bedrock:InvokeModelWithResponseStream.",
+            "no-streaming": "Arrived without streaming: this model does not stream."
+        },
         "stoodIn": "{busy} was not available, so {model} answered.",
         "passedOver": "Tried first: {list}.",
         "passedOverEntry": "{provider} ({reason})",
@@ -182,6 +186,11 @@
             "down": "{provider} is having trouble answering right now. Try again in a few minutes.",
             "model": "{provider} does not offer this model to this key, or no longer serves it. Pick another one.",
             "other": "{provider} could not answer. Try again, or pick another model.",
+            "details": {
+                "bedrock-stream-permission": "{provider} refused to stream: the IAM user or role of this key needs bedrock:InvokeModelWithResponseStream next to bedrock:InvokeModel.",
+                "bedrock-no-streaming": "{provider} says this model does not stream. Pick another model.",
+                "bedrock-model-access": "{provider} is not available to this AWS account. Request access to the model in the Amazon Bedrock console (model catalog), or pick another model."
+            },
             "said": "{provider} said: \"{said}\"",
             "askAdmin": "Ask your admin to check this Polaris's {provider} key.",
             "openKey": "Open the key",
