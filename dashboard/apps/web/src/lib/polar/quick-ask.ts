@@ -85,6 +85,7 @@ export const QUICK_ASK_ERRORS = [
     "provider_busy",
     "provider_down",
     "provider_model",
+    "provider_content",
     "subscription",
     "local"
 ] as const;
@@ -98,7 +99,7 @@ const PROVIDER_KINDS: Readonly<Record<FailureKind, QuickAskError>> = {
     busy: "provider_busy",
     down: "provider_down",
     model: "provider_model",
-    content: "failed",
+    content: "provider_content",
     other: "failed"
 };
 

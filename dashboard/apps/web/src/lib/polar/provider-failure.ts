@@ -681,7 +681,8 @@ export function messageFailure(message: UIMessage | undefined): StoredFailure | 
  *  including one stored before `content` existed, read from the provider's own words. */
 export function refusedForContent(failure: StoredFailure | null): boolean {
     if (!failure || failure.code !== "provider") return false;
-    return failure.kind === "content" || CONTENT.test(failure.said ?? "");
+    if (failure.kind === "content") return true;
+    return (failure.kind === "key" || failure.kind === "other") && CONTENT.test(failure.said ?? "");
 }
 
 /**

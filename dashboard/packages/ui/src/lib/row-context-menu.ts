@@ -5,7 +5,7 @@
  * dots, at the pointer: every list and table in Polaris that has a row menu
  * gets it, with nothing to wire per screen. A screen that draws its own
  * right-click menu keeps it (its handler runs first and claims the event), and
- * a field, a text selection or Shift held keep the browser's.
+ * a link, an image, a field, a text selection or Shift held keep the browser's.
  *
  * A row is a table row, an element marked `role="row"` or `data-row`, or -
  * for the lists drawn as plain boxes - an element holding exactly one menu
@@ -16,7 +16,7 @@
 export const MENU_TRIGGER_ATTR = "data-menu-trigger";
 
 const EXPLICIT_ROW = "tr, [role='row'], [data-row]";
-const KEEP_NATIVE = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [data-native-context-menu]";
+const KEEP_NATIVE = "a[href], img, input, textarea, select, [contenteditable=''], [contenteditable='true'], [data-native-context-menu]";
 
 function triggersIn(element: Element): HTMLElement[] {
     return [...element.querySelectorAll<HTMLElement>(`[${MENU_TRIGGER_ATTR}]`)].filter(

@@ -237,6 +237,9 @@ describe("a failure kept in the conversation", () => {
         // A key that is really refused leaves the conversation as it was.
         const keyed: UIMessage[] = [messages[0]!, { id: "a", role: "assistant", parts: [refusal("key", "Invalid API key.")] }, messages[6]!];
         expect(withoutFailures(keyed).map((message) => message.id)).toEqual(["u1", "u4"]);
+        // Another kind that merely mentions a policy is not a content refusal.
+        const limited: UIMessage[] = [messages[0]!, { id: "a", role: "assistant", parts: [refusal("rate", "Rate limited under our usage policy.")] }, messages[6]!];
+        expect(withoutFailures(limited).map((message) => message.id)).toEqual(["u1", "u4"]);
     });
 
     it("survives a later turn re-sending the answer without it", () => {

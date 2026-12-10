@@ -176,6 +176,20 @@ describe("POST /api/polar/quick", () => {
         expect(failure.provider).toBe("OpenCode Zen");
         expect(failure.code).not.toBe("failed");
     });
+
+    it("names a refusal for the question's content as one, not as a failure", async () => {
+        state.fail = new APICallError({
+            message: "Forbidden",
+            url: "https://opencode.ai/zen/v1/chat/completions",
+            requestBodyValues: {},
+            statusCode: 403,
+            responseBody: '{"error":{"message":"Your input was flagged by moderation"}}'
+        });
+        const response = await ask({ turns: [{ role: "user", text: "Hi" }], choice: CHOICE });
+        const line = (await response.text()).split("\n").find((entry) => entry.includes('"type":"error"'));
+        const part = JSON.parse(line!.replace(/^data: /, "")) as { errorText: string };
+        expect(quickAskErrorOf(part.errorText).code).toBe("provider_content");
+    });
 });
 
 describe("quickAskErrorOf", () => {

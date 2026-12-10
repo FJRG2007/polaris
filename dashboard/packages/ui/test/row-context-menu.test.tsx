@@ -16,6 +16,7 @@ function Row({ name }: { name: string }) {
     return (
         <div data-testid={`row-${name}`}>
             <span>{name}</span>
+            <a href={`/items/${name}`}>open {name}</a>
             <input aria-label={`rename ${name}`} />
             <DropdownMenu>
                 <DropdownMenuTrigger aria-label={`options ${name}`}>...</DropdownMenuTrigger>
@@ -51,8 +52,9 @@ describe("row context menus", () => {
         );
         expect(rowMenuTrigger(screen.getByText("Name"))).toBe(screen.getByLabelText("table options"));
         expect(rowMenuTrigger(screen.getByText("beta"))).toBe(screen.getByLabelText("options beta"));
-        // A field keeps the browser's menu.
+        // A field and a link keep the browser's menu.
         expect(rowMenuTrigger(screen.getByLabelText("rename beta"))).toBeNull();
+        expect(rowMenuTrigger(screen.getByText("open beta"))).toBeNull();
     });
 
     it("finds nothing for a lone menu on a page that is not a row", () => {

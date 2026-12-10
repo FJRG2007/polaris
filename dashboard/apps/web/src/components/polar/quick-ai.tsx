@@ -283,7 +283,7 @@ export function QuickAiView({ quick, onSettings }: { quick: QuickAi; onSettings:
                             <Button size="sm" variant="outline" onClick={() => quick.failure && onSettings(quickAiSettingsPath(quick.failure.code))}>
                                 {t("search.quickAi.openSettings")}
                             </Button>
-                        ) : quick.failure.code !== "not_allowed" ? (
+                        ) : quick.failure.code !== "not_allowed" && quick.failure.code !== "provider_content" ? (
                             <Button size="sm" variant="outline" onClick={quick.retry}>
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
                                 {t("search.quickAi.tryAgain")}

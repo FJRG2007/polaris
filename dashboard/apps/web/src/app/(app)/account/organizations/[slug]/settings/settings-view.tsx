@@ -24,6 +24,7 @@ import { runAction } from "@/lib/run-action";
 import type { OrgDeletionImpact, OrgDetail } from "@/lib/orgs/org-service";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StepUpFields } from "@/components/step-up-fields";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { OrgPicturesCard } from "@/app/(app)/account/avatar-card";
@@ -421,8 +422,10 @@ function TransferCard({
     onRun: Runner;
 }) {
     const t = useTranslations("accountOrgs");
+    const gate = useStepUpGate("ownership-transfer");
     return (
         <Card>
+            {gate.dialog}
             <CardHeader>
                 <CardTitle>{t("settings.transfer.title")}</CardTitle>
             </CardHeader>
@@ -453,7 +456,7 @@ function TransferCard({
                                     description: t("settings.transfer.confirmBody"),
                                     confirmLabel: t("settings.transfer.confirm")
                                 });
-                                if (ok) await onRun(() => transferOrgAction(org.id, userId));
+                                if (ok) await onRun(() => gate.run(() => transferOrgAction(org.id, userId)));
                             }}
                         />
                     </label>
