@@ -3,10 +3,11 @@
  * browser's grey box (which Electron draws as the system's, unstyled). One
  * listener on the document: the first time the pointer rests on, or the
  * keyboard focuses, an element with a `title`, the text moves to
- * `data-polaris-title` so the browser never shows its own, and the element
- * keeps it as its accessible name (when it has no other) or description, so
- * a screen reader hears what it heard before. A title React sets again later
- * is moved again on the next hover.
+ * `data-polaris-title` and the `title` is left empty, so the browser never
+ * shows its own, and the element keeps it as its accessible name (when it has
+ * no other) or description, so a screen reader hears what it heard before.
+ * A title React sets again later is moved again; a title React removes takes
+ * the moved text, and the name or description made from it, with it.
  *
  * One tooltip element exists at a time, drawn above everything, placed above
  * the element or below it when there is no room, kept inside the window and
@@ -17,6 +18,8 @@
 
 /** Where a moved title is kept. */
 export const TITLE_ATTRIBUTE = "data-polaris-title";
+/** Which accessible attribute (`aria-label` or `aria-description`) was made from a moved title. */
+const ARIA_ATTRIBUTE = "data-polaris-title-aria";
 /** How long the pointer rests before the first tooltip shows. */
 export const TITLE_DELAY_MS = 500;
 /** How long after one hides the next shows at once. */
@@ -35,29 +38,45 @@ function hasName(element: Element): boolean {
     return Boolean(element.textContent?.trim());
 }
 
+/** Takes away the moved text and the name or description made from it. */
+export function dropTitle(element: Element): void {
+    const made = element.getAttribute(ARIA_ATTRIBUTE);
+    if (made === "aria-label" || made === "aria-description") element.removeAttribute(made);
+    element.removeAttribute(ARIA_ATTRIBUTE);
+    element.removeAttribute(TITLE_ATTRIBUTE);
+}
+
+/** Whether an element's empty `title` is one this left in place of a moved one. */
+function adopted(element: Element): boolean {
+    return element.getAttribute("title") === "" && element.hasAttribute(TITLE_ATTRIBUTE);
+}
+
 /**
  * Moves an element's `title` aside (see the file's comment) and answers the
  * text to show, or null for an element with none.
  */
 export function adoptTitle(element: Element): string | null {
+    if (adopted(element)) return element.getAttribute(TITLE_ATTRIBUTE);
     const title = element.getAttribute("title");
-    if (title !== null) {
-        element.removeAttribute("title");
-        const text = title.trim();
-        // A name this put there from an older title follows the new one.
-        const before = element.getAttribute(TITLE_ATTRIBUTE);
-        if (before !== null && element.getAttribute("aria-label") === before) element.removeAttribute("aria-label");
-        if (before !== null && element.getAttribute("aria-description") === before) element.removeAttribute("aria-description");
-        if (!text) {
-            element.removeAttribute(TITLE_ATTRIBUTE);
-            return null;
-        }
-        element.setAttribute(TITLE_ATTRIBUTE, text);
-        if (!hasName(element)) element.setAttribute("aria-label", text);
-        else if (!element.hasAttribute("aria-describedby") && element.getAttribute("aria-label") !== text && element.textContent?.trim() !== text) element.setAttribute("aria-description", text);
-        return text;
+    if (title === null) {
+        dropTitle(element);
+        return null;
     }
-    return element.getAttribute(TITLE_ATTRIBUTE);
+    dropTitle(element);
+    const text = title.trim();
+    if (!text) return null;
+    element.setAttribute("title", "");
+    element.setAttribute(TITLE_ATTRIBUTE, text);
+    const made = !hasName(element)
+        ? "aria-label"
+        : !element.hasAttribute("aria-describedby") && element.getAttribute("aria-label") !== text && element.textContent?.trim() !== text
+          ? "aria-description"
+          : null;
+    if (made) {
+        element.setAttribute(made, text);
+        element.setAttribute(ARIA_ATTRIBUTE, made);
+    }
+    return text;
 }
 
 /** The nearest element from `start` up that has a title to show, or null. */
@@ -65,7 +84,7 @@ export function titledFrom(start: EventTarget | null): Element | null {
     let node = start instanceof Element ? start : null;
     while (node) {
         if (SKIPPED.has(node.tagName)) return null;
-        if (node.hasAttribute("title") || node.hasAttribute(TITLE_ATTRIBUTE)) return node;
+        if (node.hasAttribute("title")) return node;
         node = node.parentElement;
     }
     return null;
@@ -86,7 +105,7 @@ const TIP_CLASS =
 
 /**
  * Starts showing Polaris's tooltip for every `title` in `doc`. Answers the way
- * to stop, which also puts nothing back: a moved title stays a data attribute.
+ * to stop, which also puts nothing back: a moved title stays moved.
  * A page without the dashboard's Tailwind (the extension's) passes its own
  * `className` for the tooltip.
  */
@@ -135,7 +154,11 @@ export function listenForTitles(doc: Document = document, options: { readonly cl
         anchor = element;
         const warm = tip !== null && (!tip.hidden || Date.now() - hiddenAt < TITLE_WARM_MS);
         if (warm) show(element, text);
-        else timer = setTimeout(() => (anchor === element ? show(element, text) : undefined), TITLE_DELAY_MS);
+        else
+            timer = setTimeout(() => {
+                const now = adoptTitle(element);
+                if (anchor === element && now) show(element, now);
+            }, TITLE_DELAY_MS);
     };
 
     const over = (event: Event) => {
@@ -160,6 +183,19 @@ export function listenForTitles(doc: Document = document, options: { readonly cl
         if ((event as KeyboardEvent).key === "Escape") hide();
     };
 
+    // React only ever sets or removes a `title`; either one replaces the moved text.
+    const watcher = new view.MutationObserver((records) => {
+        for (const record of records) {
+            const element = record.target;
+            if (!(element instanceof view.Element) || record.oldValue !== "" || adopted(element) || !element.hasAttribute(TITLE_ATTRIBUTE)) continue;
+            const text = element.hasAttribute("title") ? adoptTitle(element) : (dropTitle(element), null);
+            if (element !== anchor) continue;
+            if (text && tip && !tip.hidden) show(element, text);
+            else if (!text) hide();
+        }
+    });
+    watcher.observe(doc, { subtree: true, attributes: true, attributeFilter: ["title"], attributeOldValue: true });
+
     doc.addEventListener("pointerover", over, true);
     doc.addEventListener("pointerout", out, true);
     doc.addEventListener("focusin", focusIn, true);
@@ -170,6 +206,7 @@ export function listenForTitles(doc: Document = document, options: { readonly cl
     view.addEventListener("blur", hide);
     return () => {
         hide();
+        watcher.disconnect();
         doc.removeEventListener("pointerover", over, true);
         doc.removeEventListener("pointerout", out, true);
         doc.removeEventListener("focusin", focusIn, true);

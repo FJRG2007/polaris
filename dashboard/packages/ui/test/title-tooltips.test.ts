@@ -24,7 +24,7 @@ describe("title tooltips", () => {
         document.body.innerHTML = `<button id="icon" title="Delete file"><svg></svg></button><button id="text" title="Removes it for good">Delete</button><button id="same" title="Save">Save</button>`;
         const icon = document.getElementById("icon")!;
         expect(adoptTitle(icon)).toBe("Delete file");
-        expect(icon.hasAttribute("title")).toBe(false);
+        expect(icon.getAttribute("title")).toBe("");
         expect(icon.getAttribute(TITLE_ATTRIBUTE)).toBe("Delete file");
         expect(icon.getAttribute("aria-label")).toBe("Delete file");
 
@@ -61,7 +61,7 @@ describe("title tooltips", () => {
         const a = document.getElementById("a")!;
         a.dispatchEvent(new Event("pointerover", { bubbles: true }));
         // The browser's own box has nothing to draw from the first moment.
-        expect(a.hasAttribute("title")).toBe(false);
+        expect(a.getAttribute("title")).toBe("");
         expect(document.querySelector('[role="tooltip"]')).toBeNull();
         vi.advanceTimersByTime(TITLE_DELAY_MS);
         const tip = document.querySelector<HTMLElement>('[role="tooltip"]')!;
@@ -100,5 +100,62 @@ describe("title tooltips", () => {
         expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("New");
         expect(a.getAttribute(TITLE_ATTRIBUTE)).toBe("New");
         expect(a.getAttribute("aria-label")).toBe("New");
+    });
+
+    it("drops the moved text and what it named when the title is removed", async () => {
+        document.body.innerHTML = `<button id="icon" title="Limit reached"><svg></svg></button><button id="text" title="Limit reached">Add</button>`;
+        stop = listenForTitles(document);
+        const icon = document.getElementById("icon")!;
+        const text = document.getElementById("text")!;
+        for (const element of [icon, text]) {
+            element.dispatchEvent(new Event("pointerover", { bubbles: true }));
+            document.dispatchEvent(new Event("pointerdown"));
+        }
+        expect(icon.getAttribute("aria-label")).toBe("Limit reached");
+        expect(text.getAttribute("aria-description")).toBe("Limit reached");
+
+        icon.removeAttribute("title");
+        text.removeAttribute("title");
+        await Promise.resolve();
+        for (const element of [icon, text]) {
+            expect(element.hasAttribute(TITLE_ATTRIBUTE)).toBe(false);
+            expect(element.hasAttribute("aria-label")).toBe(false);
+            expect(element.hasAttribute("aria-description")).toBe(false);
+            expect(titledFrom(element)).toBeNull();
+            element.dispatchEvent(new Event("pointerover", { bubbles: true }));
+            vi.advanceTimersByTime(TITLE_DELAY_MS);
+        }
+        expect(document.querySelector<HTMLElement>('[role="tooltip"]')?.hidden ?? true).toBe(true);
+    });
+
+    it("follows a title changed or removed while its tooltip shows", async () => {
+        document.body.innerHTML = `<button id="a" title="Old"></button>`;
+        stop = listenForTitles(document);
+        const a = document.getElementById("a")!;
+        a.dispatchEvent(new Event("pointerover", { bubbles: true }));
+        vi.advanceTimersByTime(TITLE_DELAY_MS);
+        const tip = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+        expect(tip.textContent).toBe("Old");
+
+        a.setAttribute("title", "New");
+        await Promise.resolve();
+        expect(tip.textContent).toBe("New");
+        expect(a.getAttribute("title")).toBe("");
+        expect(a.getAttribute("aria-label")).toBe("New");
+
+        a.removeAttribute("title");
+        await Promise.resolve();
+        expect(tip.hidden).toBe(true);
+        expect(a.hasAttribute("aria-label")).toBe(false);
+    });
+
+    it("keeps an author's own label when the title goes", async () => {
+        document.body.innerHTML = `<button id="a" aria-label="Save" title="Save"><svg></svg></button>`;
+        stop = listenForTitles(document);
+        const a = document.getElementById("a")!;
+        a.dispatchEvent(new Event("pointerover", { bubbles: true }));
+        a.removeAttribute("title");
+        await Promise.resolve();
+        expect(a.getAttribute("aria-label")).toBe("Save");
     });
 });

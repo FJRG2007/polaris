@@ -503,11 +503,6 @@ export function readPluginLive(value: unknown): PluginLive | null {
     return parsed.success ? parsed.data : null;
 }
 
-/**
- * The device's live values while the page is open: the newest the app holds
- * at once, then every change it pushes. Null from an app older than them, or
- * before the device has shown anything.
- */
 /** A program's icon as the desktop app reads it from the running executable: a small PNG. */
 const programIconsSchema = z.record(z.string().min(1).max(80), z.string().max(65_536).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/).nullable().catch(null));
 
@@ -554,6 +549,11 @@ export function useProgramIcons(names: readonly string[]): ReadonlyMap<string, s
     return programIconsKept;
 }
 
+/**
+ * The device's live values while the page is open: the newest the app holds
+ * at once, then every change it pushes. Null from an app older than them, or
+ * before the device has shown anything.
+ */
 export function usePluginLive(bridge: Pick<PluginsBridge, "live" | "onLive"> | null, id: string): PluginLive | null {
     const [live, setLive] = useState<PluginLive | null>(null);
     useEffect(() => {

@@ -14,7 +14,7 @@ import { localeScript } from "@/lib/locale-detect";
 import { NavLink } from "@/components/nav-link";
 import { LanguagePicker } from "@/components/language-picker";
 import { GitHubMark } from "@polaris/ui/account-downloads/brand-icons";
-import { TitleTooltips } from "./title-tooltips";
+import { TitleTooltips } from "@polaris/ui";
 
 const PAGES = [
     { key: "home", page: "" },
