@@ -10,10 +10,11 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
+import * as bulk from "@/lib/transfer/bulk";
 import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
 import { TransferError } from "@/lib/transfer/errors";
-import { transferKindSchema, transferTargetSchema, type TransferImpact, type TransferKind } from "@/lib/transfer/kinds";
+import { MAX_BULK_TRANSFER, transferKindSchema, transferTargetSchema, type TransferImpact, type TransferKind } from "@/lib/transfer/kinds";
 
 const target = z.object({
     kind: transferKindSchema,
@@ -21,7 +22,14 @@ const target = z.object({
     target: transferTargetSchema,
     newName: z.string().trim().min(1).max(120).nullish()
 });
-const destinations = z.object({ kind: transferKindSchema, id: z.string().uuid(), query: z.string().trim().max(100).default("") });
+const destinations = z.object({
+    kind: transferKindSchema,
+    id: z.string().uuid(),
+    /** A selection: the destinations are those every one of them may go to. */
+    ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER).optional(),
+    query: z.string().trim().max(100).default("")
+});
+const selection = z.object({ kind: transferKindSchema, ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER), target: transferTargetSchema });
 const offer = z.object({ id: z.string().uuid() });
 
 export type TransferFailure = { error: string; code?: string };
@@ -54,7 +62,9 @@ export async function transferDestinationsAction(raw: unknown): Promise<Failure 
     const parsed = destinations.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
-        return await transfers.listDestinations(await actor(), parsed.data.kind, parsed.data.id, parsed.data.query);
+        const who = await actor();
+        const id = parsed.data.ids ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids) : parsed.data.id;
+        return await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
     } catch (caught) {
         return failure(caught);
     }
@@ -77,6 +87,28 @@ export async function transferAction(raw: unknown): Promise<Failure | { status: 
         const done = await transfers.requestTransfer(await actor(), parsed.data);
         refresh();
         return { status: done.status, to: done.status === "offered" ? done.to : null, impact: done.impact };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function previewBulkTransferAction(raw: unknown): Promise<Failure | transfers.TransferPreview> {
+    const parsed = selection.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        return await bulk.previewBulk(await actor(), parsed.data);
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function bulkTransferAction(raw: unknown): Promise<Failure | { status: "moved"; to: null; impact: TransferImpact }> {
+    const parsed = selection.safeParse(raw);
+    if (!parsed.success) return invalid();
+    try {
+        const done = await bulk.requestBulk(await actor(), parsed.data);
+        refresh();
+        return { status: done.status, to: null, impact: done.impact };
     } catch (caught) {
         return failure(caught);
     }

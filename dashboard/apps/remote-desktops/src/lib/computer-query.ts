@@ -7,7 +7,11 @@
  * repeats or skips a row. "Last used" puts never-used computers last both ways.
  */
 
+import { NO_GROUP } from "../model/groups";
 import { PROTOCOLS, type ComputerQuery, type ComputerSort } from "../model/computers";
+
+/** The most shared computers one person's list is drawn from. */
+export const MAX_SHARED = 10_000;
 
 type Where = Record<string, unknown>;
 type Direction = "asc" | "desc";
@@ -36,6 +40,8 @@ export interface ListScope {
     readonly orgId: string | null;
     /** The computers shared with this person, by id. */
     readonly sharedIds: readonly string[];
+    /** The group filter, resolved to the group and the groups inside it; null when it is not narrowing by a group. */
+    readonly groupIds?: readonly string[] | null;
 }
 
 /** The query as this person may ask it: the address is an administrator's. */
@@ -68,6 +74,8 @@ export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
     if (query.signIn === "own") {
         and.push({ protocol: { not: "ssh" } }, { encryptedSecret: null }, { savedLogins: { none: { userId: scope.userId } } });
     }
+    if (query.group === NO_GROUP) and.push({ groupId: null });
+    else if (scope.groupIds) and.push({ groupId: { in: [...scope.groupIds] } });
     if (scope.manager && query.access === "mine") and.push({ createdById: scope.userId });
     const where: Where = {};
     // Someone who is not an administrator sees only what is shared with them.

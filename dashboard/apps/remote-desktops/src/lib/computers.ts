@@ -27,7 +27,9 @@ import { RemoteRefusal } from "./outcome";
 import * as networks from "./networks";
 import { currentShelf, managesIn, memberOf, type Shelf } from "./access";
 import { computerKey } from "../model/rdp-file";
-import { computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
+import { MAX_SHARED, computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
+import { ALL_GROUPS, NO_GROUP } from "../model/groups";
+import { groupScope } from "./groups";
 import { PATH_KIND_AVAILABLE, type PathKind } from "../model/networks";
 import { isSessionReason, meshAddress, type ReachState, type SessionReason } from "../model/reach";
 import {
@@ -53,8 +55,6 @@ type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
 
 /** One page of the computer list; the rest load on request. */
 const LIST_PAGE = 50;
-/** The most shared computers one person's list is drawn from. */
-const MAX_SHARED = 10_000;
 const LOG_PAGE = 50;
 
 const CARD_FIELDS = {
@@ -68,6 +68,7 @@ const CARD_FIELDS = {
     host: true,
     port: true,
     pathId: true,
+    groupId: true,
     reachState: true,
     reachCheckedAt: true,
     path: { select: { id: true, name: true } }
@@ -86,6 +87,7 @@ type CardRow = {
     host: string;
     port: number;
     pathId: string | null;
+    groupId: string | null;
     reachState: string | null;
     reachCheckedAt: Date | null;
     path: { id: string; name: string } | null;
@@ -114,6 +116,7 @@ function card(row: CardRow, manager = true, route?: RouteRow, saved = false): Co
         // A user name with no password still asks for one when connecting.
         storedSignIn: row.protocol === "ssh" || row.encryptedSecret !== null || saved,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+        groupId: row.groupId,
         via: way.path ? { id: way.path.id, name: way.path.name, own: Boolean(route) } : null,
         reach: row.protocol === "ssh" ? null : networks.readReach(way.reachState),
         reachCheckedAt: row.protocol === "ssh" ? null : (way.reachCheckedAt?.toISOString() ?? null)
@@ -199,7 +202,10 @@ export async function listComputers(user: SessionUser, asked: ComputerQuery = co
     }
     const sharedIds = granted.slice(0, MAX_SHARED);
     if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
-    const where = computerWhere(query, { manager, userId: user.id, orgId: shelf.orgId, sharedIds });
+    // A chosen group is the group and the ones inside it; one that is not on this shelf matches nothing.
+    const groupIds = query.group === ALL_GROUPS || query.group === NO_GROUP ? null : await groupScope(shelf.orgId, query.group);
+    if (groupIds && groupIds.length === 0) return { computers: [], manager, next: null };
+    const where = computerWhere(query, { manager, userId: user.id, orgId: shelf.orgId, sharedIds, groupIds });
     const after = query.cursor ? decodeCursor(query.cursor, query.sort, query.direction) : null;
     if (after) where.AND = [...((where.AND as unknown[] | undefined) ?? []), keysetAfter(query.sort, query.direction, after)];
     const rows = (await prisma.remoteComputer.findMany({
@@ -371,6 +377,18 @@ export async function removeComputer(user: SessionUser, id: string): Promise<voi
     if (!removed) throw new RemoteRefusal("errors.notFound");
     await host.accessGrants.dropGrantsFor(COMPUTER_SUBJECT, id);
     await host.auditService.recordAudit({ actorId: user.id, action: "remote-desktops.computer.delete", targetType: "RemoteComputer", targetId: id });
+}
+
+/** Remove several computers (a selection). One the caller does not manage, or that is gone, stops all of them up front. */
+export async function removeComputers(user: SessionUser, ids: readonly string[]): Promise<number> {
+    const unique = [...new Set(ids)];
+    const rows = await prisma.remoteComputer.findMany({ where: { id: { in: unique } }, select: { id: true, orgId: true } });
+    if (rows.length !== unique.length) throw new RemoteRefusal("errors.notFound");
+    for (const orgId of new Set(rows.map((row) => row.orgId))) {
+        if (!(await managesIn(user, orgId))) throw new RemoteRefusal("errors.notFound");
+    }
+    for (const row of rows) await removeComputer(user, row.id);
+    return rows.length;
 }
 
 /**

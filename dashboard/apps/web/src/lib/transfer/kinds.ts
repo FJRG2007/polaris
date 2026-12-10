@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 
-export const TRANSFER_KINDS = ["computer", "project", "app", "space", "cloud"] as const;
+export const TRANSFER_KINDS = ["computer", "group", "project", "app", "space", "cloud"] as const;
 export type TransferKind = (typeof TRANSFER_KINDS)[number];
 
 export const transferKindSchema = z.enum(TRANSFER_KINDS);
@@ -25,6 +25,11 @@ export const transferTargetSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("person"), identifier: z.string().trim().min(1).max(254) })
 ]);
 export type TransferTarget = z.infer<typeof transferTargetSchema>;
+
+/** The most things one selection may move in a single transaction. */
+export const MAX_BULK_TRANSFER = 100;
+/** The most computers a group may hold and still move as one. */
+export const MAX_GROUP_TRANSFER = 200;
 
 /** A line of the confirmation: a noun key under `transfer.items` and how many. */
 export interface TransferLine {

@@ -31,13 +31,25 @@ import {
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TransferKind, TransferTarget } from "@/lib/transfer/kinds";
 import type { DestinationChoice, TransferPreview } from "@/lib/transfer/service";
-import { previewTransferAction, transferAction, transferDestinationsAction } from "@/app/(app)/transfer-actions";
+import {
+    bulkTransferAction,
+    previewBulkTransferAction,
+    previewTransferAction,
+    transferAction,
+    transferDestinationsAction
+} from "@/app/(app)/transfer-actions";
 
 export interface TransferDialogProps {
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => void;
     readonly kind: TransferKind;
     readonly id: string;
+    /**
+     * A selection of things of this kind, moved together (all or none) to the
+     * account's own shelf or an organization, never to another person. `id` is
+     * then the first of them; `name` reads as the selection ("12 computers").
+     */
+    readonly ids?: readonly string[];
     /** The resource's own name: shown, and typed to confirm. */
     readonly name: string;
     /** Called after it moved or the offer went out, so the screen can reload. */
@@ -56,7 +68,7 @@ function hasError(value: unknown): value is { error: string; code?: string } {
     return typeof value === "object" && value !== null && "error" in value;
 }
 
-export function TransferDialog({ open, onOpenChange, kind, id, name, onDone }: TransferDialogProps) {
+export function TransferDialog({ open, onOpenChange, kind, id, ids, name, onDone }: TransferDialogProps) {
     const t = useTranslations("ownership");
     const toast = useToast();
     const router = useRouter();
@@ -80,13 +92,13 @@ export function TransferDialog({ open, onOpenChange, kind, id, name, onDone }: T
         setPreview(null);
         setProblem(null);
         let live = true;
-        transferDestinationsAction({ kind, id, query: "" }).then((answer) => {
+        transferDestinationsAction({ kind, id, ids, query: "" }).then((answer) => {
             if (live && !hasError(answer)) setSelfAllowed(answer.self);
         });
         return () => {
             live = false;
         };
-    }, [open, kind, id]);
+    }, [open, kind, id, ids]);
 
     const target = useMemo<TransferTarget | null>(() => {
         if (choice === SELF) return { type: "self" };
@@ -105,7 +117,10 @@ export function TransferDialog({ open, onOpenChange, kind, id, name, onDone }: T
         const timer = setTimeout(
             () => {
                 setChecking(true);
-                previewTransferAction({ kind, id, target, newName: newName.trim() || null })
+                (ids && target.type !== "person"
+                    ? previewBulkTransferAction({ kind, ids, target })
+                    : previewTransferAction({ kind, id, target, newName: newName.trim() || null })
+                )
                     .then((answer) => {
                         if (!live) return;
                         if (hasError(answer)) setProblem({ message: answer.error, code: answer.code });
@@ -119,34 +134,35 @@ export function TransferDialog({ open, onOpenChange, kind, id, name, onDone }: T
             live = false;
             clearTimeout(timer);
         };
-    }, [open, kind, id, target, newName]);
+    }, [open, kind, id, ids, target, newName]);
 
     const load = useCallback<AsyncLoad<DestinationChoice>>(
         async ({ query }) => {
-            const answer = await transferDestinationsAction({ kind, id, query });
+            const answer = await transferDestinationsAction({ kind, id, ids, query });
             if (hasError(answer)) return { items: [], next: null };
             for (const org of answer.orgs) labels.current.set(`${ORG_PREFIX}${org.id}`, org.name);
             return { items: answer.orgs, next: null };
         },
-        [kind, id]
+        [kind, id, ids]
     );
 
     const fixed = useMemo(
         () => [
             ...(selfAllowed ? [{ value: SELF, label: t("self") }] : []),
-            { value: PERSON, label: t("person") }
+            // An offer stands for one thing, so a selection goes only to a shelf.
+            ...(ids ? [] : [{ value: PERSON, label: t("person") }])
         ],
-        [selfAllowed, t]
+        [selfAllowed, ids, t]
     );
 
     const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
     const ready = preview !== null && matches && !pending && !checking;
-    const needsName = problem?.code === "nameTaken";
+    const needsName = problem?.code === "nameTaken" && !ids;
 
     async function submit() {
         if (!target || !ready) return;
         setPending(true);
-        const answer = await transferAction({ kind, id, target, newName: newName.trim() || null });
+        const answer = ids && target.type !== "person" ? await bulkTransferAction({ kind, ids, target }) : await transferAction({ kind, id, target, newName: newName.trim() || null });
         setPending(false);
         if (hasError(answer)) {
             setProblem({ message: answer.error, code: answer.code });

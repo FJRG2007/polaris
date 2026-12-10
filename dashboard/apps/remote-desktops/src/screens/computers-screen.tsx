@@ -22,11 +22,17 @@ import { hostUi } from "@polaris/app-host/client";
 import { ImportDialog } from "./import-dialog";
 import { ComputerDialog } from "./computer-dialog";
 import { ListEnd } from "./list-end";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
-import { FileUp, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal } from "lucide-react";
+import { GroupDialog } from "./group-dialog";
+import { MoveDialog } from "./move-dialog";
+import { DRAG_TYPE, GroupsRail } from "./groups-rail";
+import * as groupActions from "../actions/groups";
+import { ALL_GROUPS, MAX_BULK, groupPath, type GroupList, type GroupView } from "../model/groups";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { ArrowRightLeft, FileUp, FolderInput, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal, Trash2, X } from "lucide-react";
 import * as model from "../model/computers";
 import {
     Button,
+    Checkbox,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -102,6 +108,27 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const [transferring, setTransferring] = useState<model.ComputerCard | null>(null);
     const [importing, setImporting] = useState(false);
 
+    // Groups: the rail's list, and what is being done to a group or to a selection.
+    const loadGroups = useCallback(
+        () => unwrap(() => groupActions.listGroupsAction(), t("errors.loadFailed")).then(({ groups, ungrouped, total }): GroupList => ({ groups, ungrouped, total })),
+        [t]
+    );
+    const groupsRead = hostUi.liveRead.useLiveRead<GroupList>({ cacheKey: "remote-desktops:groups", load: loadGroups });
+    const groupList = groupsRead.data ?? null;
+    const groups = groupList?.groups ?? [];
+    const [grouping, setGrouping] = useState<{ group: GroupView | null; parent: GroupView | null } | null>(null);
+    const [transferringGroup, setTransferringGroup] = useState<GroupView | null>(null);
+    const [moving, setMoving] = useState<{ ids: string[]; name: string; current: string | null } | null>(null);
+    const [bulkTransfer, setBulkTransfer] = useState(false);
+
+    // The selection: by id, so it survives pages loading; cleared when the view changes.
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+    const anchor = useRef<string | null>(null);
+    useEffect(() => {
+        setSelected(new Set());
+        anchor.current = null;
+    }, [view]);
+
     const startOver = () => {
         setMore(null);
         reading.refresh();
@@ -156,6 +183,108 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const clearFilters = () => {
         setTyped("");
         setPicked(model.DEFAULT_FILTERS);
+    };
+
+    const chosen = computers?.filter((one) => selected.has(one.id)) ?? [];
+    const chosenIds = chosen.map((one) => one.id);
+    const tooMany = chosen.length > MAX_BULK;
+
+    const toggle = (computer: model.ComputerCard, range: boolean) => {
+        const ids = computers?.map((one) => one.id) ?? [];
+        const from = anchor.current ? ids.indexOf(anchor.current) : -1;
+        const to = ids.indexOf(computer.id);
+        const on = !selected.has(computer.id);
+        // Shift extends from the last one ticked to this one, the way a file list does.
+        const span = range && from >= 0 && to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [computer.id];
+        setSelected((before) => {
+            const next = new Set(before);
+            for (const id of span) {
+                if (on) next.add(id);
+                else next.delete(id);
+            }
+            return next;
+        });
+        anchor.current = computer.id;
+    };
+
+    const toggleAll = () => {
+        const all = computers ?? [];
+        setSelected(chosen.length === all.length ? new Set() : new Set(all.map((one) => one.id)));
+    };
+
+    /** File computers in a group (null: out of every group), at once on screen and back if the server says no. */
+    const moveTo = async (ids: string[], groupId: string | null) => {
+        if (!reading.data) return;
+        const before = { page: reading.data, extra };
+        show((list) => list.map((one) => (ids.includes(one.id) ? { ...one, groupId } : one)));
+        try {
+            await unwrap(() => groupActions.moveComputersAction({ ids, groupId }), t("errors.generic"));
+            toast.show({ title: t("groups.moved", { count: ids.length }) });
+            groupsRead.refresh();
+            // In a group's own list, a computer filed elsewhere leaves it.
+            if (picked.group !== ALL_GROUPS) startOver();
+        } catch (caught) {
+            reading.replace(before.page);
+            if (before.extra) setMore(before.extra);
+            toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
+        }
+    };
+
+    const removeChosen = async () => {
+        const ids = chosenIds;
+        const ok = await confirm({
+            title: t("bulk.removeTitle", { count: ids.length }),
+            description: t("bulk.removeBody"),
+            confirmLabel: t("remove.confirm"),
+            danger: true
+        });
+        if (!ok || !reading.data) return;
+        const before = { page: reading.data, extra };
+        show((list) => list.filter((one) => !ids.includes(one.id)));
+        setSelected(new Set());
+        try {
+            await unwrap(() => groupActions.removeComputersAction({ ids }), t("errors.generic"));
+            groupsRead.refresh();
+        } catch (caught) {
+            reading.replace(before.page);
+            if (before.extra) setMore(before.extra);
+            setSelected(new Set(ids));
+            toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
+        }
+    };
+
+    const removeGroup = async (group: GroupView) => {
+        const ok = await confirm({
+            title: t("groups.deleteTitle", { name: group.name }),
+            description: t("groups.deleteBody", { count: group.count }),
+            confirmLabel: t("groups.deleteConfirm"),
+            danger: true
+        });
+        if (!ok) return;
+        try {
+            await unwrap(() => groupActions.deleteGroupAction({ id: group.id }), t("errors.generic"));
+            // Looking at the group that is gone, or one inside it: back to every computer.
+            if (picked.group === group.id || groups.some((one) => one.id === picked.group && one.parentId === group.id)) {
+                setPicked((before) => ({ ...before, group: ALL_GROUPS }));
+            }
+            groupsRead.refresh();
+            startOver();
+        } catch (caught) {
+            toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
+        }
+    };
+
+    /** A group changed hands (or was made): the rail and the list read again. */
+    const groupsChanged = () => {
+        groupsRead.refresh();
+        startOver();
+    };
+
+    const dragRow = (event: DragEvent, computer: model.ComputerCard) => {
+        // Dragging a ticked row takes the whole selection with it; any other row goes alone.
+        const ids = selected.has(computer.id) ? chosenIds : [computer.id];
+        event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
+        event.dataTransfer.effectAllowed = "move";
     };
 
     const pick = <K extends keyof typeof picked>(key: K) => (value: string) => setPicked((before) => ({ ...before, [key]: value }) as typeof before);
@@ -214,151 +343,204 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     action={manager ? <div className="flex flex-wrap justify-center gap-2">{addButtons}</div> : undefined}
                 />
             ) : (
-                <div className="flex min-w-0 flex-col gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <SearchField
-                            wrapperClassName="grow basis-full sm:basis-64"
-                            value={typed}
-                            onChange={(event) => setTyped(event.target.value)}
-                            placeholder={manager ? t("search.manage") : t("search.use")}
-                            aria-label={manager ? t("search.manage") : t("search.use")}
+                <div className="flex min-w-0 flex-col gap-4 lg:flex-row">
+                    {manager || groups.length > 0 || groupList === null ? (
+                        <GroupsRail
+                            list={groupList}
+                            selected={picked.group}
+                            manager={manager}
+                            onSelect={(group) => setPicked((before) => ({ ...before, group }))}
+                            onCreate={(parent) => setGrouping({ group: null, parent })}
+                            onRename={(group) => setGrouping({ group, parent: null })}
+                            onTransfer={setTransferringGroup}
+                            onDelete={(group) => void removeGroup(group)}
+                            onDropComputers={(groupId, ids) => void moveTo(ids, groupId)}
                         />
-                        <Select
-                            className="w-full sm:w-44"
-                            value={picked.protocol}
-                            onValueChange={pick("protocol")}
-                            aria-label={t("table.protocol")}
-                            options={[
-                                { value: model.ALL_PROTOCOLS, label: t("filters.allProtocols") },
-                                ...model.PROTOCOLS.map((value) => ({ value, label: t(`protocol.${value}`) }))
-                            ]}
-                        />
-                        <Select
-                            className="w-full sm:w-40"
-                            value={picked.used}
-                            onValueChange={pick("used")}
-                            aria-label={t("table.lastUsed")}
-                            options={model.USE_FILTERS.map((value) => ({ value, label: t(`filters.used.${value}`) }))}
-                        />
-                        <Select
-                            className="w-full sm:w-48"
-                            value={picked.signIn}
-                            onValueChange={pick("signIn")}
-                            aria-label={t("filters.signIn.label")}
-                            options={model.SIGN_IN_FILTERS.map((value) => ({ value, label: t(`filters.signIn.${value}`) }))}
-                        />
-                        {manager ? (
+                    ) : null}
+                    <div className="flex min-w-0 flex-1 flex-col gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SearchField
+                                wrapperClassName="grow basis-full sm:basis-64"
+                                value={typed}
+                                onChange={(event) => setTyped(event.target.value)}
+                                placeholder={manager ? t("search.manage") : t("search.use")}
+                                aria-label={manager ? t("search.manage") : t("search.use")}
+                            />
                             <Select
                                 className="w-full sm:w-44"
-                                value={picked.access}
-                                onValueChange={pick("access")}
-                                aria-label={t("filters.access.label")}
-                                options={model.ACCESS_FILTERS.map((value) => ({ value, label: t(`filters.access.${value}`) }))}
+                                value={picked.protocol}
+                                onValueChange={pick("protocol")}
+                                aria-label={t("table.protocol")}
+                                options={[
+                                    { value: model.ALL_PROTOCOLS, label: t("filters.allProtocols") },
+                                    ...model.PROTOCOLS.map((value) => ({ value, label: t(`protocol.${value}`) }))
+                                ]}
                             />
-                        ) : null}
-                        {narrowed ? (
-                            <Button variant="ghost" size="sm" onClick={clearFilters}>
-                                {t("filters.clear")}
-                            </Button>
-                        ) : null}
-                    </div>
-                    {computers !== null && computers.length === 0 ? (
-                        <EmptyState
-                            icon={<SearchX className="size-5" aria-hidden />}
-                            title={t("noResults.title")}
-                            description={t("noResults.body")}
-                            action={
-                                <Button variant="outline" onClick={clearFilters}>
+                            <Select
+                                className="w-full sm:w-40"
+                                value={picked.used}
+                                onValueChange={pick("used")}
+                                aria-label={t("table.lastUsed")}
+                                options={model.USE_FILTERS.map((value) => ({ value, label: t(`filters.used.${value}`) }))}
+                            />
+                            <Select
+                                className="w-full sm:w-48"
+                                value={picked.signIn}
+                                onValueChange={pick("signIn")}
+                                aria-label={t("filters.signIn.label")}
+                                options={model.SIGN_IN_FILTERS.map((value) => ({ value, label: t(`filters.signIn.${value}`) }))}
+                            />
+                            {manager ? (
+                                <Select
+                                    className="w-full sm:w-44"
+                                    value={picked.access}
+                                    onValueChange={pick("access")}
+                                    aria-label={t("filters.access.label")}
+                                    options={model.ACCESS_FILTERS.map((value) => ({ value, label: t(`filters.access.${value}`) }))}
+                                />
+                            ) : null}
+                            {narrowed ? (
+                                <Button variant="ghost" size="sm" onClick={clearFilters}>
                                     {t("filters.clear")}
                                 </Button>
-                            }
-                        />
-                    ) : (
-                        <div className="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
-                            <table className="w-full text-sm" aria-label={t("title")} aria-busy={computers === null}>
-                                <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
-                                    <tr>
-                                        <SortHeader
-                                            className="w-full max-w-0"
-                                            label={t("table.name")}
-                                            order="name"
-                                            sort={sort}
-                                            onSort={(order) => setSort((before) => nextSort(before, order))}
-                                        />
-                                        <SortHeader
-                                            className="hidden md:table-cell"
-                                            label={t("table.protocol")}
-                                            order="protocol"
-                                            sort={sort}
-                                            onSort={(order) => setSort((before) => nextSort(before, order))}
-                                        />
-                                        {manager ? (
+                            ) : null}
+                        </div>
+                        {chosen.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2" role="toolbar" aria-label={t("bulk.label")}>
+                                <span className="me-auto min-w-0 text-sm font-medium">{t("bulk.selected", { count: chosen.length })}</span>
+                                {tooMany ? <span className="text-xs text-muted-foreground">{t("bulk.tooMany", { max: MAX_BULK })}</span> : null}
+                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => setMoving({ ids: chosenIds, name: t("bulk.name", { count: chosen.length }), current: null })}>
+                                    <FolderInput className="size-4 shrink-0" aria-hidden />
+                                    {t("groups.moveToGroup")}
+                                </Button>
+                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => setBulkTransfer(true)}>
+                                    <ArrowRightLeft className="size-4 shrink-0" aria-hidden />
+                                    {t("actions.transfer")}
+                                </Button>
+                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => void removeChosen()}>
+                                    <Trash2 className="size-4 shrink-0" aria-hidden />
+                                    {t("actions.remove")}
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} aria-label={t("bulk.clear")} title={t("bulk.clear")}>
+                                    <X className="size-4 shrink-0" aria-hidden />
+                                </Button>
+                            </div>
+                        ) : null}
+                        {computers !== null && computers.length === 0 ? (
+                            <EmptyState
+                                icon={<SearchX className="size-5" aria-hidden />}
+                                title={t("noResults.title")}
+                                description={t("noResults.body")}
+                                action={
+                                    <Button variant="outline" onClick={clearFilters}>
+                                        {t("filters.clear")}
+                                    </Button>
+                                }
+                            />
+                        ) : (
+                            <div className="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
+                                <table className="w-full text-sm" aria-label={t("title")} aria-busy={computers === null}>
+                                    <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
+                                        <tr>
+                                            {manager ? (
+                                                <th scope="col" className="w-0 px-3 py-2">
+                                                    <Checkbox
+                                                        checked={computers !== null && computers.length > 0 && chosen.length === computers.length}
+                                                        indeterminate={chosen.length > 0 && chosen.length < (computers?.length ?? 0)}
+                                                        onChange={toggleAll}
+                                                        disabled={computers === null}
+                                                        aria-label={t("bulk.all")}
+                                                    />
+                                                </th>
+                                            ) : null}
                                             <SortHeader
-                                                className="hidden lg:table-cell"
-                                                label={t("table.address")}
-                                                order="address"
+                                                className="w-full max-w-0"
+                                                label={t("table.name")}
+                                                order="name"
                                                 sort={sort}
                                                 onSort={(order) => setSort((before) => nextSort(before, order))}
                                             />
-                                        ) : null}
-                                        <SortHeader
-                                            className="hidden sm:table-cell"
-                                            label={t("table.lastUsed")}
-                                            order="lastUsed"
-                                            sort={sort}
-                                            onSort={(order) => setSort((before) => nextSort(before, order, "desc"))}
-                                        />
-                                        <th scope="col" className="w-0 px-1 py-2">
-                                            <span className="sr-only">{t("table.actions")}</span>
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {computers === null
-                                        ? Array.from({ length: 6 }, (_, index) => (
-                                              <tr key={index} className="border-t border-border">
-                                                  <td className="w-full max-w-0 px-3 py-2.5">
-                                                      <Skeleton className="h-4 w-48 max-w-full" />
-                                                  </td>
-                                                  <td className="hidden px-3 py-2.5 md:table-cell">
-                                                      <Skeleton className="h-4 w-24" />
-                                                  </td>
-                                                  {manager ? (
-                                                      <td className="hidden px-3 py-2.5 lg:table-cell">
-                                                          <Skeleton className="h-4 w-28" />
+                                            <SortHeader
+                                                className="hidden md:table-cell"
+                                                label={t("table.protocol")}
+                                                order="protocol"
+                                                sort={sort}
+                                                onSort={(order) => setSort((before) => nextSort(before, order))}
+                                            />
+                                            {manager ? (
+                                                <SortHeader
+                                                    className="hidden lg:table-cell"
+                                                    label={t("table.address")}
+                                                    order="address"
+                                                    sort={sort}
+                                                    onSort={(order) => setSort((before) => nextSort(before, order))}
+                                                />
+                                            ) : null}
+                                            <SortHeader
+                                                className="hidden sm:table-cell"
+                                                label={t("table.lastUsed")}
+                                                order="lastUsed"
+                                                sort={sort}
+                                                onSort={(order) => setSort((before) => nextSort(before, order, "desc"))}
+                                            />
+                                            <th scope="col" className="w-0 px-1 py-2">
+                                                <span className="sr-only">{t("table.actions")}</span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {computers === null
+                                            ? Array.from({ length: 6 }, (_, index) => (
+                                                  <tr key={index} className="border-t border-border">
+                                                      {manager ? <td className="px-3 py-2.5" /> : null}
+                                                      <td className="w-full max-w-0 px-3 py-2.5">
+                                                          <Skeleton className="h-4 w-48 max-w-full" />
                                                       </td>
-                                                  ) : null}
-                                                  <td className="hidden px-3 py-2.5 sm:table-cell">
-                                                      <Skeleton className="h-4 w-20" />
-                                                  </td>
-                                                  <td className="px-1 py-1" />
-                                              </tr>
-                                          ))
-                                        : computers.map((computer) => (
-                                              <ComputerRow
-                                                  key={computer.id}
-                                                  computer={computer}
-                                                  manager={manager}
-                                                  onOpen={openFromRow}
-                                                  onEdit={() => setEditing({ id: computer.id })}
-                                                  onShare={() => setSharing(computer)}
-                                                  onTransfer={() => setTransferring(computer)}
-                                                  onRemove={() => void remove(computer)}
-                                              />
-                                          ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                    {computers !== null && computers.length > 0 ? (
-                        <ListEnd
-                            hasMore={next !== null}
-                            loading={loadingMore}
-                            failed={moreFailed?.view === view ? moreFailed.error : null}
-                            onMore={() => void loadMore()}
-                            retryLabel={t("actions.retry")}
-                        />
-                    ) : null}
+                                                      <td className="hidden px-3 py-2.5 md:table-cell">
+                                                          <Skeleton className="h-4 w-24" />
+                                                      </td>
+                                                      {manager ? (
+                                                          <td className="hidden px-3 py-2.5 lg:table-cell">
+                                                              <Skeleton className="h-4 w-28" />
+                                                          </td>
+                                                      ) : null}
+                                                      <td className="hidden px-3 py-2.5 sm:table-cell">
+                                                          <Skeleton className="h-4 w-20" />
+                                                      </td>
+                                                      <td className="px-1 py-1" />
+                                                  </tr>
+                                              ))
+                                            : computers.map((computer) => (
+                                                  <ComputerRow
+                                                      key={computer.id}
+                                                      computer={computer}
+                                                      manager={manager}
+                                                      picked={selected.has(computer.id)}
+                                                      group={picked.group === ALL_GROUPS ? groupPath(groups, computer.groupId) : ""}
+                                                      onToggle={(range) => toggle(computer, range)}
+                                                      onDrag={(event) => dragRow(event, computer)}
+                                                      onMove={() => setMoving({ ids: [computer.id], name: computer.name, current: computer.groupId })}
+                                                      onOpen={openFromRow}
+                                                      onEdit={() => setEditing({ id: computer.id })}
+                                                      onShare={() => setSharing(computer)}
+                                                      onTransfer={() => setTransferring(computer)}
+                                                      onRemove={() => void remove(computer)}
+                                                  />
+                                              ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        {computers !== null && computers.length > 0 ? (
+                            <ListEnd
+                                hasMore={next !== null}
+                                loading={loadingMore}
+                                failed={moreFailed?.view === view ? moreFailed.error : null}
+                                onMore={() => void loadMore()}
+                                retryLabel={t("actions.retry")}
+                            />
+                        ) : null}
+                    </div>
                 </div>
             )}
             {editing ? (
@@ -391,6 +573,63 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     onDone={startOver}
                 />
             ) : null}
+            {grouping ? (
+                <GroupDialog
+                    group={grouping.group}
+                    parent={grouping.parent}
+                    onOpenChange={(open) => !open && setGrouping(null)}
+                    onSaved={() => {
+                        setGrouping(null);
+                        groupsRead.refresh();
+                    }}
+                />
+            ) : null}
+            {moving ? (
+                <MoveDialog
+                    ids={moving.ids}
+                    name={moving.name}
+                    groups={groups}
+                    current={moving.current}
+                    onOpenChange={(open) => !open && setMoving(null)}
+                    onMoved={(groupId) => {
+                        const ids = moving.ids;
+                        setMoving(null);
+                        setSelected(new Set());
+                        show((list) => list.map((one) => (ids.includes(one.id) ? { ...one, groupId } : one)));
+                        groupsChanged();
+                    }}
+                />
+            ) : null}
+            {transferringGroup ? (
+                <TransferDialog
+                    open
+                    onOpenChange={(open: boolean) => !open && setTransferringGroup(null)}
+                    kind="group"
+                    id={transferringGroup.id}
+                    name={transferringGroup.name}
+                    onDone={() => {
+                        // It is no longer on this shelf: leave its list if that is the one open.
+                        if (picked.group === transferringGroup.id || groups.some((one) => one.id === picked.group && one.parentId === transferringGroup.id)) {
+                            setPicked((before) => ({ ...before, group: ALL_GROUPS }));
+                        }
+                        groupsChanged();
+                    }}
+                />
+            ) : null}
+            {bulkTransfer && chosen.length > 0 ? (
+                <TransferDialog
+                    open
+                    onOpenChange={(open: boolean) => !open && setBulkTransfer(false)}
+                    kind="computer"
+                    id={chosen[0]!.id}
+                    ids={chosenIds}
+                    name={t("bulk.name", { count: chosen.length })}
+                    onDone={() => {
+                        setSelected(new Set());
+                        groupsChanged();
+                    }}
+                />
+            ) : null}
             {confirmDialog}
         </div>
     );
@@ -399,6 +638,11 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
 function ComputerRow({
     computer,
     manager,
+    picked,
+    group,
+    onToggle,
+    onDrag,
+    onMove,
     onOpen,
     onEdit,
     onShare,
@@ -407,6 +651,12 @@ function ComputerRow({
 }: {
     computer: model.ComputerCard;
     manager: boolean;
+    picked: boolean;
+    /** Where it is filed, shown when the list is not already one group's. */
+    group: string;
+    onToggle: (range: boolean) => void;
+    onDrag: (event: DragEvent) => void;
+    onMove: () => void;
     onOpen: (event: MouseEvent, computer: model.ComputerCard) => void;
     onEdit: () => void;
     onShare: () => void;
@@ -416,6 +666,7 @@ function ComputerRow({
     const t = useRemoteT();
     const lastUsed = computer.lastUsedAt ? <hostUi.relativeTime.RelativeTime iso={computer.lastUsedAt} /> : t("card.neverUsed");
     const notes = [
+        group,
         computer.description,
         computer.storedSignIn ? "" : t("card.ownSignIn"),
         computer.via ? t("card.via", { name: computer.via.name }) : ""
@@ -424,7 +675,21 @@ function ComputerRow({
         .join(" · ");
     const unreachable = computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
     return (
-        <tr className="cursor-pointer border-t border-border hover:bg-card-hover" onClick={(event) => onOpen(event, computer)}>
+        <tr
+            className={`cursor-pointer border-t border-border hover:bg-card-hover ${picked ? "bg-card-hover" : ""}`}
+            draggable={manager}
+            onDragStart={manager ? onDrag : undefined}
+            onClick={(event) => onOpen(event, computer)}
+        >
+            {manager ? (
+                <td className="w-0 px-3 py-2" onClick={(event) => event.stopPropagation()}>
+                    <Checkbox
+                        checked={picked}
+                        aria-label={t("bulk.pick", { name: computer.name })}
+                        onChange={(event) => onToggle("shiftKey" in event.nativeEvent && event.nativeEvent.shiftKey === true)}
+                    />
+                </td>
+            ) : null}
             <td className="w-full max-w-0 px-3 py-2">
                 <div className="flex min-w-0 items-center gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
@@ -486,6 +751,7 @@ function ComputerRow({
                         {manager ? (
                             <>
                                 <DropdownMenuItem onSelect={onEdit}>{t("actions.edit")}</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onMove}>{t("groups.moveToGroup")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onShare}>{t("actions.share")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onTransfer}>{t("actions.transfer")}</DropdownMenuItem>
                                 <DropdownMenuItem onSelect={onRemove}>{t("actions.remove")}</DropdownMenuItem>

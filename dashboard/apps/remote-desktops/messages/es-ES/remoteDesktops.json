@@ -304,7 +304,11 @@
         "tailnetLimited": "Esta edición de Polaris no puede ejecutar un conector de Tailscale. Usa un salto SSH en esa red.",
         "tailnetUpdate": "Instala la última actualización desde Ajustes para unirte a una red Tailscale.",
         "loginServerInvalid": "Escribe la dirección https del servidor de control.",
-        "authKeyInvalid": "Pega la clave de acceso entera, sin espacios."
+        "authKeyInvalid": "Pega la clave de acceso entera, sin espacios.",
+        "nameTooLong": "Usa 60 caracteres o menos.",
+        "groupNameTaken": "Ya hay un grupo con ese nombre aquí.",
+        "groupDepth": "Un grupo puede ir dentro de otro, pero no más hondo.",
+        "groupLimit": "Este espacio llegó a su límite de grupos."
     },
     "reach": {
         "reachable": "Este Polaris llega a él.",
@@ -417,5 +421,43 @@
         "computerWay": "El acceso del equipo",
         "save": "Usarla",
         "manage": "Gestionar redes"
+    },
+    "groups": {
+        "title": "Grupos",
+        "all": "Todos los equipos",
+        "none": "Sin grupo",
+        "empty": "Crea un grupo para ordenar los equipos.",
+        "new": "Nuevo grupo",
+        "newTitle": "Nuevo grupo",
+        "newInside": "Nuevo grupo dentro",
+        "newInsideTitle": "Nuevo grupo dentro de {name}",
+        "name": "Nombre",
+        "namePlaceholder": "Recepción",
+        "rename": "Renombrar",
+        "renameTitle": "Renombrar {name}",
+        "delete": "Eliminar",
+        "deleteTitle": "¿Eliminar el grupo {name}?",
+        "deleteBody": "{count, plural, =0 {El grupo está vacío.} one {Su # equipo se queda sin grupo.} other {Sus # equipos se quedan sin grupo.}} Los grupos que tiene dentro también se eliminan.",
+        "deleteConfirm": "Eliminar grupo",
+        "more": "Más para el grupo {name}",
+        "expand": "Mostrar los grupos de {name}",
+        "collapse": "Ocultar los grupos de {name}",
+        "moveToGroup": "Mover a grupo",
+        "moveTitle": "Mover {name}",
+        "moveTo": "Grupo",
+        "move": "Mover",
+        "moveNone": "Aún no hay grupos. Crea uno desde la lista.",
+        "moved": "{count, plural, one {# equipo movido.} other {# equipos movidos.}}"
+    },
+    "bulk": {
+        "label": "Acciones para los equipos elegidos",
+        "selected": "{count, plural, one {# elegido} other {# elegidos}}",
+        "name": "{count, plural, one {# equipo} other {# equipos}}",
+        "pick": "Elegir {name}",
+        "all": "Elegir todos",
+        "clear": "Quitar la selección",
+        "tooMany": "Hasta {max} a la vez.",
+        "removeTitle": "{count, plural, one {¿Quitar # equipo?} other {¿Quitar # equipos?}}",
+        "removeBody": "También se quita lo compartido. El registro de conexiones se mantiene."
     }
 }

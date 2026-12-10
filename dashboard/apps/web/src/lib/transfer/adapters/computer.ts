@@ -9,7 +9,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { lines, type TransferDestination } from "../kinds";
+import { lines, type TransferDestination, type TransferImpact } from "../kinds";
 import type { TransferAdapter, TransferSubject, Tx } from "../adapter";
 import { countOrgShares, destinationOrgId, dropOrgShares, holdsGlobally, holdsInOrg } from "../helpers";
 
@@ -48,6 +48,76 @@ async function strandedRoutes(db: Tx, id: string, destination: TransferDestinati
     return routes.filter((route) => !pathBelongsAt(route.path, destination)).map((route) => route.userId);
 }
 
+/** What moving one computer carries and drops, counted without changing anything. */
+async function previewComputer(db: Tx, subject: TransferSubject, destination: TransferDestination): Promise<TransferImpact> {
+    const computer = await db.remoteComputer.findUnique({
+        where: { id: subject.id },
+        select: { path: { select: { scope: true, ownerId: true, orgId: true } }, power: { select: { id: true } } }
+    });
+    const [sessions, logins, droppedLogins, droppedRoutes, shares] = await Promise.all([
+        db.remoteDesktopSession.count({ where: { computerId: subject.id } }),
+        db.remoteSavedLogin.count({ where: { computerId: subject.id } }),
+        db.remoteSavedLogin.count({ where: await strandedLogins(db, subject.id, destination) }),
+        strandedRoutes(db, subject.id, destination),
+        countOrgShares(db, SHARE_SUBJECT, subject.id)
+    ]);
+    const changesOrg = subject.orgId !== destinationOrgId(destination);
+    return {
+        moves: lines([
+            { key: "sessions", count: sessions },
+            { key: "savedLogins", count: logins - droppedLogins }
+        ]),
+        drops: lines([
+            { key: "savedLogins", count: droppedLogins },
+            { key: "routes", count: droppedRoutes.length },
+            { key: "paths", count: computer?.path && !pathBelongsAt(computer.path, destination) ? 1 : 0 },
+            { key: "powerLinks", count: computer?.power ? 1 : 0 },
+            { key: "shares", count: changesOrg ? shares : 0 }
+        ])
+    };
+}
+
+/**
+ * The move of one computer. `keepGroup` is for a computer moving inside its
+ * group (the group moves too); alone, it leaves its group behind, since groups
+ * belong to a shelf.
+ */
+export async function moveComputer(db: Tx, subject: TransferSubject, destination: TransferDestination, newName: string | null, keepGroup: boolean): Promise<TransferImpact> {
+    const impact = await previewComputer(db, subject, destination);
+    const orgId = destinationOrgId(destination);
+    const computer = await db.remoteComputer.findUnique({ where: { id: subject.id }, select: { path: { select: { scope: true, ownerId: true, orgId: true } } } });
+    const droppedRoutes = await strandedRoutes(db, subject.id, destination);
+    await db.remoteSavedLogin.deleteMany({ where: await strandedLogins(db, subject.id, destination) });
+    if (droppedRoutes.length > 0) await db.remoteComputerRoute.deleteMany({ where: { computerId: subject.id, userId: { in: droppedRoutes } } });
+    // The cloud account behind a power link belongs to whoever connected it.
+    await db.remoteComputerPower.deleteMany({ where: { computerId: subject.id } });
+    if (subject.orgId !== orgId) await dropOrgShares(db, SHARE_SUBJECT, subject.id);
+    await db.remoteDesktopSession.updateMany({ where: { computerId: subject.id }, data: { orgId } });
+    const keepPath = computer?.path ? pathBelongsAt(computer.path, destination) : true;
+    await db.remoteComputer.update({
+        where: { id: subject.id },
+        data: {
+            orgId,
+            ...(destination.type === "user" ? { createdById: destination.userId } : {}),
+            ...(newName ? { name: newName } : {}),
+            ...(keepPath ? {} : { pathId: null }),
+            ...(keepGroup ? {} : { groupId: null })
+        }
+    });
+    return impact;
+}
+
+/** The address a computer at the destination would clash with, or null. */
+export async function computerClash(db: Tx, subject: TransferSubject, destination: TransferDestination) {
+    const row = await db.remoteComputer.findUnique({ where: { id: subject.id }, select: { host: true, port: true, username: true, protocol: true } });
+    if (!row || row.protocol === "ssh" || row.host === "") return null;
+    const twin = await db.remoteComputer.findFirst({
+        where: { id: { not: subject.id }, orgId: destinationOrgId(destination), host: row.host, port: row.port, username: row.username },
+        select: { id: true }
+    });
+    return twin ? { kind: "address" as const, value: row.host } : null;
+}
+
 export const computerAdapter: TransferAdapter = {
     kind: "computer",
     createPermission: MANAGE,
@@ -70,67 +140,11 @@ export const computerAdapter: TransferAdapter = {
         return destination.userId === actor.id;
     },
 
-    async clash(db, subject, destination) {
-        const row = await db.remoteComputer.findUnique({ where: { id: subject.id }, select: { host: true, port: true, username: true, protocol: true } });
-        if (!row || row.protocol === "ssh" || row.host === "") return null;
-        const twin = await db.remoteComputer.findFirst({
-            where: { id: { not: subject.id }, orgId: destinationOrgId(destination), host: row.host, port: row.port, username: row.username },
-            select: { id: true }
-        });
-        return twin ? { kind: "address", value: row.host } : null;
-    },
+    clash: (db, subject, destination) => computerClash(db, subject, destination),
 
-    async preview(db, subject, destination) {
-        const computer = await db.remoteComputer.findUnique({
-            where: { id: subject.id },
-            select: { path: { select: { scope: true, ownerId: true, orgId: true } }, power: { select: { id: true } } }
-        });
-        const [sessions, logins, droppedLogins, droppedRoutes, shares] = await Promise.all([
-            db.remoteDesktopSession.count({ where: { computerId: subject.id } }),
-            db.remoteSavedLogin.count({ where: { computerId: subject.id } }),
-            db.remoteSavedLogin.count({ where: await strandedLogins(db, subject.id, destination) }),
-            strandedRoutes(db, subject.id, destination),
-            countOrgShares(db, SHARE_SUBJECT, subject.id)
-        ]);
-        const changesOrg = subject.orgId !== destinationOrgId(destination);
-        return {
-            moves: lines([
-                { key: "sessions", count: sessions },
-                { key: "savedLogins", count: logins - droppedLogins }
-            ]),
-            drops: lines([
-                { key: "savedLogins", count: droppedLogins },
-                { key: "routes", count: droppedRoutes.length },
-                { key: "paths", count: computer?.path && !pathBelongsAt(computer.path, destination) ? 1 : 0 },
-                { key: "powerLinks", count: computer?.power ? 1 : 0 },
-                { key: "shares", count: changesOrg ? shares : 0 }
-            ])
-        };
-    },
+    preview: (db, subject, destination) => previewComputer(db, subject, destination),
 
-    async move(db, subject, destination, newName) {
-        const impact = await this.preview(db, subject, destination);
-        const orgId = destinationOrgId(destination);
-        const computer = await db.remoteComputer.findUnique({ where: { id: subject.id }, select: { path: { select: { scope: true, ownerId: true, orgId: true } } } });
-        const droppedRoutes = await strandedRoutes(db, subject.id, destination);
-        await db.remoteSavedLogin.deleteMany({ where: await strandedLogins(db, subject.id, destination) });
-        if (droppedRoutes.length > 0) await db.remoteComputerRoute.deleteMany({ where: { computerId: subject.id, userId: { in: droppedRoutes } } });
-        // The cloud account behind a power link belongs to whoever connected it.
-        await db.remoteComputerPower.deleteMany({ where: { computerId: subject.id } });
-        if (subject.orgId !== orgId) await dropOrgShares(db, SHARE_SUBJECT, subject.id);
-        await db.remoteDesktopSession.updateMany({ where: { computerId: subject.id }, data: { orgId } });
-        const keepPath = computer?.path ? pathBelongsAt(computer.path, destination) : true;
-        await db.remoteComputer.update({
-            where: { id: subject.id },
-            data: {
-                orgId,
-                ...(destination.type === "user" ? { createdById: destination.userId } : {}),
-                ...(newName ? { name: newName } : {}),
-                ...(keepPath ? {} : { pathId: null })
-            }
-        });
-        return impact;
-    }
+    move: (db, subject, destination, newName) => moveComputer(db, subject, destination, newName, false)
 };
 
 export type { TransferSubject };

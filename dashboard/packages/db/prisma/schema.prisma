@@ -22807,6 +22807,10 @@ model RemoteComputer {
     // and never moved; null is the creator's personal shelf (and every
     // computer added before shelves existed).
     orgId        String?   @db.Uuid
+    // The group it is filed under, on the same shelf; null is ungrouped (and
+    // every computer added before groups existed).
+    groupId      String?   @db.Uuid
+    group        RemoteComputerGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
@@ -22822,6 +22826,27 @@ model RemoteComputer {
     @@index([createdById])
     @@index([pathId])
     @@index([orgId, name])
+    @@index([groupId, name])
+}
+
+// A folder of remote computers on one shelf (orgId null is the personal shelf),
+// one level deep: a group may sit inside a top-level group, never deeper (the
+// service refuses it). Deleting a group leaves its computers ungrouped and
+// removes the groups inside it.
+model RemoteComputerGroup {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    name        String
+    orgId       String?  @db.Uuid
+    createdById String?  @db.Uuid
+    parentId    String?  @db.Uuid
+    parent      RemoteComputerGroup?  @relation("RemoteComputerGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
+    children    RemoteComputerGroup[] @relation("RemoteComputerGroupTree")
+    computers   RemoteComputer[]
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([orgId, name])
+    @@index([parentId])
 }
 
 // A computer that is a cloud instance Polaris may switch on and off: started

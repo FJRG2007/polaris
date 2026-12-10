@@ -148,7 +148,7 @@ async function executeMove(
     });
 }
 
-async function audit(actorId: string, action: string, kind: TransferKind, subject: TransferSubject, destination: TransferDestination, extra: Record<string, unknown> = {}): Promise<void> {
+export async function audit(actorId: string, action: string, kind: TransferKind, subject: TransferSubject, destination: TransferDestination, extra: Record<string, unknown> = {}): Promise<void> {
     const metadata = { name: subject.name, fromOrgId: subject.orgId, toOrgId: destinationOrgId(destination), toUserId: destination.type === "user" ? destination.userId : null, ...extra };
     // The record lands on both organizations' histories, and always on the actor's.
     const orgs = [...new Set([subject.orgId, destinationOrgId(destination)].filter((id): id is string => id !== null))];
