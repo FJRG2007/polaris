@@ -58,6 +58,8 @@ export interface ModelSelectorProvider {
     payers: Payer[];
     /** Whether a model id typed by hand reaches it as is. */
     typedModels?: boolean;
+    /** Amazon Bedrock: the account's own model list could not be read. */
+    listUnreadable?: boolean;
     models: Array<{
         provider: string;
         model: string;
@@ -480,6 +482,8 @@ export function ModelSelector({
                             <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.zenFreeNote")}</p>
                         ) : entry.note ? (
                             <p className="text-muted-foreground px-2 pb-1 text-xs">{entry.note}</p>
+                        ) : entry.listUnreadable ? (
+                            <p className="text-muted-foreground px-2 pb-1 text-xs">{t("picker.bedrockListUnreadable")}</p>
                         ) : null}
                         {entry.models.map((option) => (
                             <DropdownMenuItem
