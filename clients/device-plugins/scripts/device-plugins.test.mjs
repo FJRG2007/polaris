@@ -66,7 +66,8 @@ test("the Stream 100 keeps its knobs' levels beside its version folders and hand
     const remembered = [];
     let keeps = 0;
     let failing = false;
-    let tick = () => {};
+    const noTick = () => {};
+    let tick = noTick;
     const logs = [];
     const native = {
         Reader: class {
@@ -98,7 +99,8 @@ test("the Stream 100 keeps its knobs' levels beside its version folders and hand
     entry.run({
         port: { postMessage: (message) => message.type === "log" && logs.push(message.text), on: (_, next) => (listener = next) },
         native,
-        every: (next) => ((tick = next), 1),
+        // The watcher is the first timer `start` sets; later ones (the hold tick) are not the one under test.
+        every: (next) => (tick === noTick && (tick = next), 1),
         stopEvery: () => {},
         exit: () => {},
         levelsFile: "/plugins/packages/hercules-stream100/.state/knob-levels.json"
