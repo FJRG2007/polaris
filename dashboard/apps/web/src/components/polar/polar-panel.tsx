@@ -169,7 +169,7 @@ import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
 import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
-import { answered, answeredNothing } from "@/lib/polar/unanswered";
+import { answered, answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
 import { askAnswered, isAskPart, pendingAsk, POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { AskChip, PolarAskBar } from "@/components/polar/polar-ask";
 import { formOf, formRepliesIn, formReplyText, isFormPart, type FormValues } from "@/lib/polar/forms";
@@ -3137,7 +3137,10 @@ export function PolarChat({
                                     <Shimmer>{t("compact.working")}</Shimmer>
                                 </div>
                             ) : null}
-                            {chat.status === "submitted" ? (
+                            {chat.status === "submitted" ||
+                            (chat.status === "streaming" &&
+                                chat.messages.at(-1)?.role === "assistant" &&
+                                showsNothingYet(chat.messages.at(-1)!.parts as never)) ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <ThinkingOrb state="breathing" size={20} decorative />
                                     <Shimmer>
@@ -3357,6 +3360,8 @@ function MessageView({
         fellBackFrom?: string | null;
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
+        /** Why the answer came whole instead of streaming (`bedrock-stream.ts`). */
+        streamless?: "permission" | "no-streaming";
         /** The providers the turn was routed past, and why (`passedOverProviders`). */
         passedOver?: ReadonlyArray<{ provider?: unknown; kind?: unknown }>;
         /** Steps refused before the answer, and the model that gave it. */
@@ -3478,6 +3483,9 @@ function MessageView({
     const answering = message.parts
         .slice(lastWork ? message.parts.indexOf(lastWork) + 1 : 0)
         .some((part) => part.type === "text" && withoutPseudoToolCalls(part.text).trim() !== "");
+    // The model is thinking right now: its words are drawn as they arrive, and
+    // fold away once the answer starts.
+    const thinkingLive = streaming && !answering && lastWork?.type === "reasoning";
     const current =
         lastTool &&
         (lastTool.tool.state === "input-streaming" || lastTool.tool.state === "input-available")
@@ -3562,6 +3570,9 @@ function MessageView({
             {meta.fellBackFrom ? (
                 <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
             ) : null}
+            {meta.streamless ? (
+                <p className="text-xs text-muted-foreground">{t(`errors.streamless.${meta.streamless}`)}</p>
+            ) : null}
             {meta.standInFor && meta.model ? (
                 <p className="text-xs text-muted-foreground">
                     {t("errors.stoodIn", { busy: meta.standInFor, model: meta.model })}
@@ -3601,6 +3612,7 @@ function MessageView({
                             key={`work-${index}`}
                             messageId={message.id}
                             streaming={streaming && !answering}
+                            follow={thinkingLive ? { open: false } : undefined}
                             current={current}
                             orb={
                                 streaming && !answering
@@ -3642,7 +3654,7 @@ function MessageView({
                                     }
                                     const entry = run.entry;
                                     return entry.type === "reasoning" ? (
-                                        <Reasoning key={message.parts.indexOf(entry)} isStreaming={false}>
+                                        <Reasoning key={message.parts.indexOf(entry)} isStreaming={thinkingLive && entry === lastWork}>
                                             {entry.text}
                                         </Reasoning>
                                     ) : (
@@ -3810,7 +3822,8 @@ function MessageView({
                     ) : null}
                 </div>
             ) : null}
-            {!mine && typeof meta.model === "string" ? (
+            {/* Named once there is an answer to name: a slow first word keeps the thinking line instead. */}
+            {!mine && typeof meta.model === "string" && !(streaming && showsNothingYet(message.parts as never)) ? (
                 <p className="text-xs text-foreground-subtle">
                     {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
                         model: meta.model

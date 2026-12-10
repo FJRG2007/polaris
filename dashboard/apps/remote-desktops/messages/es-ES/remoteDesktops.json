@@ -245,7 +245,7 @@
         "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",
         "refused": "{name} no aceptó el usuario o la contraseña.",
         "refusedStored": "{name} no aceptó su acceso guardado. Pide a un administrador que lo actualice.",
-        "tls": "{name} responde, pero parece tener el escritorio remoto desactivado.",
+        "tls": "{name} tiene el escritorio remoto activado, pero rechazó la conexión segura, incluso tras reintentar Polaris con una seguridad más antigua. Instala las actualizaciones de Windows en ese equipo y comprueba que la capa de seguridad del escritorio remoto esté en Negociar.",
         "lost": "Se perdió la conexión con {name}.",
         "expired": "La conexión tardó demasiado en empezar. Inténtalo de nuevo."
     },
@@ -348,7 +348,7 @@
         "jumpIdentity": "El servidor de la red cambió",
         "jumpForward": "El servidor de la red no lo deja pasar",
         "networkOff": "Su red está apagada",
-        "tls": "Escritorio remoto desactivado en el equipo",
+        "tls": "Su configuración de seguridad no coincide",
         "credentials": "Usuario o contraseña rechazados",
         "expired": "Tardó demasiado en empezar",
         "lost": "Conexión perdida",

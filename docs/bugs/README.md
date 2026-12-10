@@ -352,3 +352,6 @@ row by hand when its status changes.
 | BUG-0362 | The venue picker flashed a skeleton on every Hospitality screen | Hospitality | Fixed, watching | dashboard/apps/hospitality/src/screens/venue-picker.tsx | 2026-12-08 |
 | BUG-0363 | Polar could not answer with an Amazon Bedrock key that AWS accepts | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/cloud-models.ts | 2026-12-08 |
 | BUG-0364 | The activity history listed Fortnite twice and a Java folder as a game | Presence, desktop game detection | Fixed, watching | clients/desktop/src/main/known-games.ts | 2026-12-08 |
+| BUG-0365 | A Bedrock answer arrived all at once, and Polar never said why | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/cloud-models.ts | 2026-12-10 |
+| BUG-0366 | Bedrock's picker offers ids the account cannot call | Polar, AI providers | Fixed, watching | dashboard/apps/web/src/lib/polar/models.ts | 2026-12-10 |
+| BUG-0372 | A Windows PC that rejected the TLS handshake was reported as having remote desktop off | Remote desktops | Fixed, watching | dashboard/apps/web/rdcleanpath.mjs | 2026-12-10 |

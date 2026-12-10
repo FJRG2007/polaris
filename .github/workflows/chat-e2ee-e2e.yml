@@ -124,7 +124,7 @@ jobs:
     needs: record
     # Called with a tree: the caller looked it up, and `record` is skipped.
     if: ${{ !cancelled() && (inputs.tree != '' || (needs.record.result == 'success' && needs.record.outputs.run == '')) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     # The build takes about 20 minutes and the scenarios about 15; a slow runner
     # took the build past an hour once (run 46411518435), so the build has a
     # limit of its own and the job leaves the scenarios room after it.

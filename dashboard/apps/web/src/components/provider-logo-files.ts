@@ -86,6 +86,25 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
     "atomic-chat": { src: `${INDEX_DIR}/atomic-chat.svg`, ink: "image" },
     // AMD's own token service, drawn with the registry's AMD file.
     "amd-tokenlab": { src: `${INDEX_DIR}/amd.svg`, ink: "mask" },
+    // Simple Icons (CC0), one file each: `perplexity`, `ibm`, `databricks`, `sap`,
+    // `infomaniak`, `neon`, `bytedance`. The index names IBM's watsonx and SAP's
+    // AI Core by product, and the makers on the routers' lists use the company.
+    perplexity: { src: "/logos/providers/perplexity.svg", ink: "mask" },
+    ibm: { src: "/logos/providers/ibm.svg", ink: "mask" },
+    watsonx: { src: "/logos/providers/ibm.svg", ink: "mask" },
+    "ibm-granite": { src: "/logos/providers/ibm.svg", ink: "mask" },
+    databricks: { src: "/logos/providers/databricks.svg", ink: "mask" },
+    sap: { src: "/logos/providers/sap.svg", ink: "mask" },
+    "sap-ai-core": { src: "/logos/providers/sap.svg", ink: "mask" },
+    infomaniak: { src: "/logos/providers/infomaniak.svg", ink: "mask" },
+    neon: { src: "/logos/providers/neon.svg", ink: "mask" },
+    bytedance: { src: "/logos/providers/bytedance.svg", ink: "mask" },
+    "bytedance-seed": { src: "/logos/providers/bytedance.svg", ink: "mask" },
+    // theSVG via Iconify (MIT), one file each: `ai2` (Ai2, Allen Institute for
+    // AI), `tencent`, `flux` (Black Forest Labs).
+    allenai: { src: "/logos/providers/allenai.svg", ink: "mask" },
+    tencent: { src: "/logos/providers/tencent.svg", ink: "mask" },
+    "black-forest-labs": { src: "/logos/providers/black-forest-labs.svg", ink: "mask" },
     // Speech providers. Simple Icons (CC0), `elevenlabs.svg`.
     elevenlabs: { src: "/logos/providers/elevenlabs.svg", ink: "mask" },
     // Simple Icons (CC0), `deepgram.svg`.

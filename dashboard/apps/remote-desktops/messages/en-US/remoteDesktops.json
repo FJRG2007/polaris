@@ -245,7 +245,7 @@
         "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",
         "refused": "{name} did not accept the user name or password.",
         "refusedStored": "{name} did not accept its saved sign-in. Ask an administrator to update it.",
-        "tls": "{name} answered, but remote desktop seems to be turned off on it.",
+        "tls": "{name} has remote desktop on, but it rejected the secure connection, even after Polaris retried with older security settings. Install Windows updates on that PC and check its remote desktop security layer is set to Negotiate.",
         "lost": "The connection to {name} was lost.",
         "expired": "The connection took too long to start. Try again."
     },
@@ -348,7 +348,7 @@
         "jumpIdentity": "The network's server changed",
         "jumpForward": "The network's server does not allow it through",
         "networkOff": "Its network is off",
-        "tls": "Remote desktop is off on the computer",
+        "tls": "Its security settings did not match",
         "credentials": "User name or password refused",
         "expired": "Took too long to start",
         "lost": "Connection lost",

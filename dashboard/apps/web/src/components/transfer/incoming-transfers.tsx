@@ -48,7 +48,7 @@ export function IncomingTransfers() {
             <ul className="flex flex-col gap-3">
                 {offers.map((offer) => (
                     <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 basis-64">
                             <p className="break-words text-sm">{t("offers.line", { from: offer.from, name: offer.name })}</p>
                             <p className="text-xs text-muted-foreground">{t("offers.expires", { when: new Date(offer.expiresAt).toLocaleString() })}</p>
                         </div>

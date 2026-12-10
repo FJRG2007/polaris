@@ -40,7 +40,7 @@ env:
 
 jobs:
   capture:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     # Room for the full set: well over the half hour a single-file run took.
     timeout-minutes: 90
     steps:

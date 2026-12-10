@@ -168,6 +168,10 @@
         "failed": "Polar could not answer. Try again, or pick another model.",
         "unanswered": "Polar stopped without an answer.",
         "modelGone": "The model this conversation used is no longer offered, so Polar answered with your first available one.",
+        "streamless": {
+            "permission": "Arrived without streaming: the IAM user or role of this key cannot use bedrock:InvokeModelWithResponseStream.",
+            "no-streaming": "Arrived without streaming: this model does not stream."
+        },
         "stoodIn": "{busy} was not available, so {model} answered.",
         "passedOver": "Tried first: {list}.",
         "passedOverEntry": "{provider} ({reason})",
@@ -182,6 +186,12 @@
             "down": "{provider} is having trouble answering right now. Try again in a few minutes.",
             "model": "{provider} does not offer this model to this key, or no longer serves it. Pick another one.",
             "other": "{provider} could not answer. Try again, or pick another model.",
+            "details": {
+                "bedrock-stream-permission": "{provider} refused to stream: the IAM user or role of this key needs bedrock:InvokeModelWithResponseStream next to bedrock:InvokeModel.",
+                "bedrock-no-streaming": "{provider} says this model does not stream. Pick another model.",
+                "bedrock-model-access": "{provider} is not available to this AWS account. Request access to the model in the Amazon Bedrock console (model catalog), or pick another model.",
+                "bedrock-model-id": "{provider} does not offer this model under that id in this AWS Region for this account. Pick another model."
+            },
             "said": "{provider} said: \"{said}\"",
             "askAdmin": "Ask your admin to check this Polaris's {provider} key.",
             "openKey": "Open the key",
@@ -357,7 +367,8 @@
         "moveUp": "Move {name} up",
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",
-        "zenFreeNote": "These free models may keep your prompts to improve the model."
+        "zenFreeNote": "These free models may keep your prompts to improve the model.",
+        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it."
     },
     "intelligence": {
         "fast": "Fast",
@@ -747,6 +758,7 @@
             "routing": "Fallbacks",
             "codingTools": "Coding tools",
             "providers": "AI providers",
+            "marketplace": "Model marketplace",
             "usage": "Usage",
             "skills": "Skills",
             "agents": "Agents",
@@ -2497,11 +2509,13 @@
         },
         "links": {
             "access": "Who may use Polar and spend this deployment's keys is a permission: <link>Roles</link>, or a person's Capabilities under Users.",
-            "shared": "The deployment's provider keys and model catalog are under <link>AI providers</link>. Usage limits and agent defaults are below."
+            "shared": "The deployment's provider keys and model catalog are under <link>AI providers</link>. Usage limits and agent defaults are below.",
+            "marketplace": "Models from public catalogs are added for everybody in the <link>model marketplace</link>."
         },
         "providers": {
             "title": "AI providers",
             "intro": "This deployment's own accounts with the model providers. A key is handed to a run over an authenticated call and never written into a repository, so replacing it here takes effect everywhere at once. Every provider bills you directly - Polaris adds nothing.",
+            "marketLink": "More models, from public catalogs, are in the <link>model marketplace</link>.",
             "keys": {
                 "title": "The deployment's provider keys",
                 "hint": "Tried from the top. The first key whose provider serves the model is the one a run uses.",

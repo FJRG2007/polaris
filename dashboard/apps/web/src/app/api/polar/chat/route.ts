@@ -146,6 +146,9 @@ import { polarGoal, savePolarGoal, setPolarGoal } from "@/lib/polar/goal-store";
 import { noticePolarRunEnd } from "@/lib/polar/run-notices";
 import { polarOutputTokens } from "@/lib/polar/credit";
 import { withoutEarlierReasoning } from "@/lib/polar/reasoning-replay";
+import { streamTiming } from "@/lib/polar/stream-timing";
+import { streamlessReason } from "@/lib/polar/bedrock-stream";
+import type { BedrockStreamRefusal } from "@/lib/polar/provider-failure";
 import { FINAL_ANSWER_NUDGE, failureIntoAnswer, finalAnswer } from "@/lib/polar/unanswered";
 import {
     FAILURE_PART,
@@ -742,6 +745,10 @@ export async function POST(request: Request): Promise<Response> {
     // When the model wrote its first token, text or thinking: time to first
     // token, the latency the provider consoles report beside the total.
     let firstTokenAt: number | undefined;
+    // How the answer arrived, for the turn's stream log line (`stream-timing.ts`).
+    const arrival = streamTiming(startedAt);
+    // Why the answer was not streamed (`bedrock-stream.ts`), when it was not.
+    let streamless: BedrockStreamRefusal | null = null;
     let spent: ReturnType<typeof answerUsage> | undefined;
     // The newest step's own counts: what the conversation measures now, for
     // the context bar. `totalUsage` sums every step and overstates it.
@@ -795,8 +802,10 @@ export async function POST(request: Request): Promise<Response> {
         maxOutputTokens: polarOutputTokens(resolved.option),
         stopWhen: isStepCount(STEP_MAX),
         onChunk: ({ chunk }) => {
-            if (firstTokenAt === undefined && (chunk.type === "text-delta" || chunk.type === "reasoning-delta"))
-                firstTokenAt = Date.now();
+            if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") {
+                arrival.note(chunk.type === "text-delta" ? "text" : "reasoning");
+                firstTokenAt ??= Date.now();
+            }
         },
         // Automatic sends a quick question at the lowest effort.
         reasoning,
@@ -856,6 +865,7 @@ export async function POST(request: Request): Promise<Response> {
             slug: option.provider,
             payer: credential.source,
             model: option.name.slice(0, 160),
+            ...(failure.detail ? { detail: failure.detail } : {}),
             ...(said ? { said } : {}),
             ...(tried.length > 0 ? { tried } : {}),
             ...(keptToPick ? { keptToPick: true as const } : {})
@@ -867,7 +877,10 @@ export async function POST(request: Request): Promise<Response> {
         // A provider's own search reports what it read as sources.
         sendSources: true,
         messageMetadata: ({ part }) => {
-            if (part.type === "finish-step") lastStep = part.usage;
+            if (part.type === "finish-step") {
+                lastStep = part.usage;
+                streamless = streamlessReason(part.providerMetadata) ?? streamless;
+            }
             return part.type === "start"
                 ? {
                       model: resolved.option.name,
@@ -887,6 +900,7 @@ export async function POST(request: Request): Promise<Response> {
                             ...answerUsage(part.totalUsage, answeredBy(resolved).option),
                             ...stepContext(lastStep)
                         }),
+                        ...(streamless ? { streamless } : {}),
                         ...standInMeta()
                     }
                   : undefined;
@@ -993,6 +1007,7 @@ export async function POST(request: Request): Promise<Response> {
             if (spent) {
                 // Whether the stable prefix is being served from the cache.
                 const answered = answeredBy(resolved);
+                console.info(arrival.line(answered.option.provider));
                 console.info(
                     `polar: turn input ${spent.inputTokens} tokens, ${spent.cachedTokens ?? "unreported"} cached (${answered.option.provider})`
                 );

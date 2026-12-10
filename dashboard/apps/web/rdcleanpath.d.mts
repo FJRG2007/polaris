@@ -1,7 +1,7 @@
 /** Types for rdcleanpath.mjs, for the TypeScript that bundles it (the desktop app's gateway). */
 
 import type { Socket } from "node:net";
-import type { TLSSocket } from "node:tls";
+import type { ConnectionOptions, TLSSocket } from "node:tls";
 
 export const RDCLEANPATH_VERSION: number;
 export const MAX_REQUEST_BYTES: number;
@@ -24,5 +24,12 @@ export function encodeResponse(response: { x224: Buffer; certChain: readonly Buf
 export function encodeError(error?: { errorCode?: number; httpStatus?: number; wsa?: number; tlsAlert?: number }): Buffer;
 export function readTpkt(socket: Socket): Promise<Buffer>;
 export function certChainOf(socket: TLSSocket): Buffer[];
-export function startTls(socket: Socket): Promise<TLSSocket>;
-export function rdpHandshake(socket: Socket, x224Request: Buffer): Promise<{ x224: Buffer; secure: TLSSocket; certChain: Buffer[] }>;
+export function handshakeAlert(error: unknown): number | undefined;
+export function legacyTlsOptions(): ConnectionOptions;
+export function startTls(socket: Socket, options?: ConnectionOptions): Promise<TLSSocket>;
+export function rdpHandshake(socket: Socket, x224Request: Buffer, options?: ConnectionOptions): Promise<{ x224: Buffer; secure: TLSSocket; certChain: Buffer[] }>;
+export function rdpHandshakeRetrying(
+    socket: Socket,
+    x224Request: Buffer,
+    redial: () => Promise<Socket>
+): Promise<{ socket: Socket; x224: Buffer; secure: TLSSocket; certChain: Buffer[] }>;
