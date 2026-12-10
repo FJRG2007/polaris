@@ -10,6 +10,7 @@ const HOST = id("server", 1);
 
 export const securityScans = defineScene({
     id: "security-scans",
+    app: "security-scans",
     path: "/apps/servers/security",
     actions: (ctx) => {
         const at = (minutes: number) => new Date(Date.parse(ago(ctx.now, minutes)));

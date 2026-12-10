@@ -17,11 +17,16 @@
  *
  *   node scripts/readme-media/capture.mjs [--only chat,tasks] [--quick] [--check] [--jobs 4]
  *   node scripts/readme-media/capture.mjs --play
+ *   node scripts/readme-media/capture.mjs --marketplace
  *
  * `--play` takes the Google Play listing's phone screenshots instead (`PLAY` in
  * `variants.mjs`): a few scenes, one theme, each language, 1080x1920 PNGs with
  * no transparency, written where fastlane uploads them from. An animated scene
  * is pictured as it opens.
+ *
+ * After a run that saved pictures, every scene that names its app is copied to
+ * that app's Marketplace page (`marketplace-shots.mjs`); `--marketplace` does
+ * only that, from the pictures already in `docs/assets/media`.
  *
  * `--check` renders every variant, walking each animated one through its frames,
  * and saves nothing - the test a developer runs before trusting the pictures, and
@@ -39,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { publishMarketplace } from "./marketplace-shots.mjs";
 import { LOCALES, MEDIA_DIR, MOMENT, PLAY, THEMES, VIEWPORTS, mediaName } from "./variants.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -86,6 +92,8 @@ const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(",")) : null;
 const quick = args.includes("--quick");
 /** The Google Play screenshots rather than the README's pictures. */
 const play = args.includes("--play");
+/** Only copy the app scenes' pictures already taken to the Marketplace. */
+const marketplaceOnly = args.includes("--marketplace");
 if (play) VIEWPORTS.play = PLAY.viewport;
 const jobsAt = args.indexOf("--jobs");
 /** How many quarter seconds of the scene's clock a tour step may take. */
@@ -255,16 +263,30 @@ async function picture(page, scene, viewport) {
     return sharp(shot);
 }
 
+/** Copy the app scenes' pictures to the Marketplace and write its index. */
+function publish(listed) {
+    const copied = publishMarketplace(resolve(root, ".."), listed);
+    process.stdout.write(`[readme-media] copied ${copied} pictures to the Marketplace\n`);
+}
+
 async function run() {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await chromium.launch({ args: ["--mute-audio", "--font-render-hinting=none"] });
     const failures = [];
     let saved = 0;
+    /** Every scene, whichever of them this run takes. */
+    let listed = [];
     try {
         const lister = await browser.newPage();
         const wanted = play ? new Set(PLAY.scenes) : only;
-        const ids = (await scenes(lister, base)).filter((scene) => !wanted || wanted.has(scene.id));
+        listed = await scenes(lister, base);
+        if (marketplaceOnly) {
+            await lister.close();
+            publish(listed);
+            return;
+        }
+        const ids = listed.filter((scene) => !wanted || wanted.has(scene.id));
         if (play) ids.sort((a, b) => PLAY.scenes.indexOf(a.id) - PLAY.scenes.indexOf(b.id));
         const missingScenes = play ? PLAY.scenes.filter((id) => !ids.some((s) => s.id === id)) : [];
         if (missingScenes.length > 0) throw new Error(`no such scenes: ${missingScenes.join(", ")}`);
@@ -468,6 +490,7 @@ async function run() {
         );
     }
     if (failures.length > 0) process.exit(1);
+    if (!check && !play) publish(listed);
     process.stdout.write(
         `[readme-media] ${check ? "checked" : `saved ${saved} pictures${play ? "" : ` to ${output}`}`}\n`
     );

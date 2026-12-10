@@ -11,6 +11,7 @@ import { noteShelves, openNote } from "../fixtures/notes";
 function notesPage(open: boolean) {
     return defineScene({
         id: "notes",
+        app: "notes",
         path: "/notes",
         render: (ctx) => (
             <Chrome>

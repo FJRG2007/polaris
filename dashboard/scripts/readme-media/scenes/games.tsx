@@ -151,6 +151,7 @@ function Tour({ ctx }: { ctx: SceneContext }) {
 
 export const games = defineScene({
     id: "games",
+    app: "game-servers",
     path: "/game-servers",
     actions: (ctx) => ({
         ...gameInventory.actions?.(ctx),

@@ -6,12 +6,42 @@
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { POLARIS_APP_CATALOG } from "@/lib/apps/catalog";
+import { BUNDLED_APPS } from "@/lib/apps/bundled-apps";
 import { builtInApps } from "@/lib/apps/marketplace-store";
-import { appScreenshots, builtInScenes, screenshotLanguage } from "@/lib/apps/app-screenshots";
+import { POLARIS_APP_CATALOG, appsByCategory } from "@/lib/apps/catalog";
+import {
+    appScreenshots,
+    builtInScenes,
+    builtInScreenshots,
+    hasScreenshots,
+    screenshotLanguage
+} from "@/lib/apps/app-screenshots";
 
 const PUBLIC = resolve(__dirname, "../../public");
 const MEDIA = resolve(__dirname, "../../../../../docs/assets/media");
+
+/**
+ * Apps Polaris makes that no capture scene names yet. Each one's page shows its
+ * designed placeholder until a scene in `scripts/readme-media/scenes` names it
+ * as its `app`; then it comes off this list, and the test below says so.
+ */
+const NOT_CAPTURED_YET = new Set([
+    "analytics",
+    "telemetry",
+    "vpn",
+    "minecraft-manager",
+    "ark-manager",
+    "arcade",
+    "finance",
+    "hospitality",
+    "remote-desktops",
+    "translate"
+]);
+
+/** The four files one capture is shipped as. */
+function filesOf(shot: { dark: { desktop: string; mobile: string }; light: { desktop: string; mobile: string } }) {
+    return [shot.dark.desktop, shot.dark.mobile, shot.light.desktop, shot.light.mobile];
+}
 
 describe("app screenshots", () => {
     it("picks the capture in the reader's language", () => {
@@ -33,12 +63,7 @@ describe("app screenshots", () => {
         for (const app of POLARIS_APP_CATALOG) {
             for (const locale of ["en-US", "es-ES"]) {
                 for (const shot of appScreenshots(app.id, locale)) {
-                    for (const file of [
-                        shot.dark.desktop,
-                        shot.dark.mobile,
-                        shot.light.desktop,
-                        shot.light.mobile
-                    ]) {
+                    for (const file of filesOf(shot)) {
                         expect(existsSync(resolve(PUBLIC, `.${file}`)), file).toBe(true);
                         count += 1;
                     }
@@ -60,5 +85,32 @@ describe("app screenshots", () => {
                             expect(existsSync(resolve(MEDIA, file)), file).toBe(true);
                         }
         }
+    });
+
+    // Mail's page asked for its second capture, which only `docs/` had: the
+    // page showed the picture's alt text where the screenshot should be.
+    it("every file a built-in app's page asks for is shipped, not only its first", () => {
+        for (const app of builtInApps()) {
+            for (const locale of ["en-US", "es-ES"]) {
+                const shots = builtInScreenshots(app.id, locale);
+                expect(shots.length, app.id).toBe(builtInScenes(app.id).length);
+                for (const shot of shots)
+                    for (const file of filesOf(shot))
+                        expect(existsSync(resolve(PUBLIC, `.${file}`)), file).toBe(true);
+            }
+        }
+        expect(builtInScenes("mail")).toEqual(["mail", "mail-thread"]);
+    });
+
+    it("every app Polaris makes has captures, or is named as not captured yet", () => {
+        const ours = new Set(BUNDLED_APPS.map((app) => app.id));
+        const offered = appsByCategory()
+            .flatMap((group) => group.apps)
+            .filter((app) => !app.comingSoon && (app.installMethod === "builtin" || ours.has(app.id)));
+        expect(offered.length).toBeGreaterThan(0);
+        for (const app of offered)
+            expect(hasScreenshots(app.id) || NOT_CAPTURED_YET.has(app.id), `${app.id} has no capture scene`).toBe(true);
+        for (const id of NOT_CAPTURED_YET)
+            expect(hasScreenshots(id), `${id} has captures now: take it off NOT_CAPTURED_YET`).toBe(false);
     });
 });

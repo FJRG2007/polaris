@@ -164,6 +164,7 @@ export function ChatScreen({
 
 export const chat = defineScene({
     id: "chat",
+    app: "chat",
     path: `/chat/c/${CHANNEL_ID}`,
     params: { channelId: CHANNEL_ID },
     actions: (ctx) => chatActions(ctx, CHANNEL_ID),

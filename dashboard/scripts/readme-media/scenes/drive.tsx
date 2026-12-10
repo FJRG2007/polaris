@@ -11,6 +11,7 @@ import { DRIVE_ID, connections, folderSizes, rootEntries, shareLinks } from "../
 
 const driveStill = defineScene({
     id: "drive",
+    app: "drive",
     path: "/drive",
     actions: () => ({
         waitingTransfersAction: () => [],
@@ -41,6 +42,7 @@ const driveStill = defineScene({
 /** The links they handed out, with what each may do and how much it was used. */
 export const driveLinks = defineScene({
     id: "drive-links",
+    app: "drive",
     path: "/drive/shared-links",
     // The page `/drive/shared-links` draws, with what it would have read.
     render: (ctx) => (

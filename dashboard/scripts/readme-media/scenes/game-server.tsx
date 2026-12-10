@@ -65,6 +65,7 @@ function serverScene(
 ): SceneDefinition {
     return defineScene({
         id,
+        app: "game-servers",
         path: `/apps/installed/${survivalIdFor()}/${tab}`,
         params: { id: survivalIdFor() },
         actions: (ctx) => ({

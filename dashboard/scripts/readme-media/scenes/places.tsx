@@ -11,6 +11,7 @@ import { OverviewView } from "../../../apps/places/src/screens/overview/overview
 
 const placesStill = defineScene({
     id: "places",
+    app: "home",
     path: "/places",
     actions: (ctx) => ({ placeOverviewAction: () => ({ overview: placeOverview(ctx) }) }),
     // The page `/places` draws, with what it would have read.
