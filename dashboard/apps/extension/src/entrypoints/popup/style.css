@@ -2143,3 +2143,25 @@ span.vpn-conflict-icon svg {
     margin: 0;
     overflow-wrap: anywhere;
 }
+
+/* Polaris's tooltip for a `title` (`@polaris/ui/title-tooltips`), in place of the browser's box. */
+.polaris-tooltip {
+    position: fixed;
+    z-index: 2147483000;
+    pointer-events: none;
+    max-width: min(20rem, calc(100vw - 1rem));
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    border: 1px solid hsl(var(--border-strong));
+    border-radius: calc(var(--radius) - 2px);
+    background: hsl(var(--elevated));
+    color: hsl(var(--foreground));
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+
+.polaris-tooltip[hidden] {
+    display: none;
+}

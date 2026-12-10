@@ -87,8 +87,10 @@ const TIP_CLASS =
 /**
  * Starts showing Polaris's tooltip for every `title` in `doc`. Answers the way
  * to stop, which also puts nothing back: a moved title stays a data attribute.
+ * A page without the dashboard's Tailwind (the extension's) passes its own
+ * `className` for the tooltip.
  */
-export function listenForTitles(doc: Document = document): () => void {
+export function listenForTitles(doc: Document = document, options: { readonly className?: string } = {}): () => void {
     const view = doc.defaultView;
     if (!view) return () => undefined;
     let tip: HTMLDivElement | null = null;
@@ -112,7 +114,7 @@ export function listenForTitles(doc: Document = document): () => void {
             tip = doc.createElement("div");
             tip.setAttribute("role", "tooltip");
             tip.setAttribute("aria-hidden", "true");
-            tip.className = TIP_CLASS;
+            tip.className = options.className ?? TIP_CLASS;
             doc.body.appendChild(tip);
         }
         tip.textContent = text;
