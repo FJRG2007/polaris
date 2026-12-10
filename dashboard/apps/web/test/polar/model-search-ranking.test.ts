@@ -71,6 +71,23 @@ describe("model search", () => {
         expect(search("claude opus")[0]).toBe("anthropic");
     });
 
+    it("matches each word in any field: a provider's name and part of a model's id", () => {
+        const providers: ModelSelectorProvider[] = [
+            ...PROVIDERS,
+            {
+                provider: "kitani",
+                name: "Kitani",
+                models: [
+                    { provider: "kitani", model: "qwen/qwen4-35b-a3b-uncensored", name: "Qwen4 35B A3B Uncensored", reasoning: false },
+                    { provider: "kitani", model: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", reasoning: false }
+                ]
+            }
+        ];
+        const found = searchModels(providers, modelIndex(providers), "kitani unce");
+        expect(found.map((entry) => entry.provider)).toEqual(["kitani"]);
+        expect(found[0]?.models.map((model) => model.model)).toEqual(["qwen/qwen4-35b-a3b-uncensored"]);
+    });
+
     it("finds a provider's models by the provider's name", () => {
         const found = searchModels(PROVIDERS, modelIndex(PROVIDERS), "bedrock");
         expect(found.map((entry) => entry.provider)).toEqual(["amazon-bedrock"]);
