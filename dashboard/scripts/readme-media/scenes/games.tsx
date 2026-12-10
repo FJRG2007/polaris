@@ -107,7 +107,7 @@ function subscribe(watcher: () => void) {
 function placeOf(view: View): { path: string; params: Record<string, string> } {
     if (view.server === undefined) return { path: "/game-servers", params: {} };
     const id = view.server === 0 ? survivalIdFor() : gameServers(ENGLISH)[view.server]!.id;
-    return { path: `/apps/installed/${id}/${view.tab ?? ""}`, params: { id } };
+    return { path: `/game-servers/${id}/${view.tab ?? ""}`, params: { id } };
 }
 
 /** Ids do not depend on the locale, so any context finds them. */

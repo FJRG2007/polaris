@@ -124,8 +124,13 @@ const PIXEL = Buffer.from(
     "base64"
 );
 
-/** Where the mail list asks for a sender's picture. Nobody in a fixture has one. */
-const FACELESS = "/api/mail/face/";
+/**
+ * Where a list asks for a picture nobody in a fixture has: a sender's in Mail,
+ * a saved site's logo in the Vault. The real routes answer both with a 404 and
+ * the list draws letters, so a 404 from them is not a failure.
+ */
+const FACELESS = ["/api/mail/face/", "/api/site-logo/"];
+const faceless = (path) => FACELESS.some((prefix) => path.startsWith(prefix));
 
 /** The built page, and the app's public folder at the root the way Next serves it. */
 function serve() {
@@ -186,7 +191,7 @@ function serve() {
         }
         // A sender with no picture is a 404 from the real route, and the list
         // draws their initials. Same here; see FACELESS below.
-        if (path.startsWith(FACELESS)) {
+        if (faceless(path)) {
             res.writeHead(404).end();
             return;
         }
@@ -335,7 +340,7 @@ async function run() {
             page.on("response", (response) => {
                 if (
                     response.status() >= 400 &&
-                    !new URL(response.url()).pathname.startsWith(FACELESS)
+                    !faceless(new URL(response.url()).pathname)
                 )
                     problems.push(`${response.status()}: ${response.url()}`);
             });

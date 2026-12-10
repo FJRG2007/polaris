@@ -34,6 +34,7 @@ const driveStill = defineScene({
                 connectionId={DRIVE_ID}
                 path=""
                 abilities={{ read: true, write: true, remove: true }}
+                confirmTrash
             />
         </Chrome>
     )

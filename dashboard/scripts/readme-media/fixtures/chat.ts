@@ -220,6 +220,8 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
         volume: 1,
         durationMs: 2_400,
         uploaderName: TEAM.ana.name,
+        sourceUrl: null,
+        sourceTitle: null,
         createdAt: ago(ctx.now, minutes)
     });
     return {

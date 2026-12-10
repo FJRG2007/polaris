@@ -4,7 +4,6 @@ import { tourScene } from "../runtime/tour";
 import { Chrome } from "../runtime/chrome";
 import { defineScene, type SceneContext } from "../runtime/scene";
 import { label, once, press } from "../runtime/interact";
-import { VIEWER } from "../fixtures/people";
 import { toWire } from "@/lib/app-bundles/wire";
 import { ProjectsGrid } from "@/app/(app)/apps/deploy/projects-grid";
 import { ProjectShell } from "@/app/(app)/apps/deploy/project-shell";
@@ -35,7 +34,7 @@ export const deploy = defineScene({
     api: () => ({ "GET /api/deploy/import/cpanel": () => ({ imports: [] }) }),
     render: (ctx) => (
         <DeployFrame>
-            <ProjectsGrid projects={projectCards(ctx)} canManage localReady viewerId={VIEWER.id} />
+            <ProjectsGrid projects={projectCards(ctx)} canManage localReady />
         </DeployFrame>
     )
 });

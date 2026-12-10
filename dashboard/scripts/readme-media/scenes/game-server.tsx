@@ -19,7 +19,7 @@ import {
     survivalSlot
 } from "../fixtures/game-server";
 
-/** The page `/apps/installed/<id>/<tab>` draws for one server, Survival unless
+/** The page `/game-servers/<id>/<tab>` draws for one server, Survival unless
  *  another is named. */
 export function Server({
     ctx,
@@ -66,7 +66,7 @@ function serverScene(
     return defineScene({
         id,
         app: "game-servers",
-        path: `/apps/installed/${survivalIdFor()}/${tab}`,
+        path: `/game-servers/${survivalIdFor()}/${tab}`,
         params: { id: survivalIdFor() },
         actions: (ctx) => ({
             redeployStrategyAction: () => null,
