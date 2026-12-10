@@ -249,7 +249,11 @@ export function llamaArgs(launch: LlamaLaunch): string[] {
     if (launch.projector) args.push("--mmproj", launch.projector);
     if (launch.embedding) args.push("--embedding");
     if (load.gpuLayers !== undefined && launch.gpu) {
-        args.push("--n-gpu-layers", load.gpuLayers < 0 ? "all" : String(clampInt(load.gpuLayers, 0, 1024)));
+        // -1 is "as many as fit": the pinned build's `auto`, which `--fit` (on by
+        // default there) sizes from each device's measured free memory - on
+        // CUDA, ROCm and Vulkan alike - where `all` would ask for every layer
+        // whether it fits or not (tools/server/README.md at LLAMA_BUILD).
+        args.push("--n-gpu-layers", load.gpuLayers < 0 ? "auto" : String(clampInt(load.gpuLayers, 0, 1024)));
     } else if (!launch.gpu) {
         args.push("--n-gpu-layers", "0");
     }
