@@ -74,6 +74,13 @@ type KindFilter = "all" | "lab" | "host" | "gateway" | "listed" | "custom";
 const KINDS: readonly KindFilter[] = ["all", "lab", "host", "gateway", "listed", "custom"];
 type FreeFilter = "all" | "any";
 
+/** The keys a maker's or product's name is matched by: as written, and without a trailing word "AI" ("Mistral AI", never "OpenAI"). */
+function nameKeys(name: string): string[] {
+    const key = vendorKey(name);
+    const bare = vendorKey(name.replace(/\s+AI\s*$/i, ""));
+    return key ? [...new Set([key, bare].filter(Boolean))] : [];
+}
+
 /**
  * Group the hub's ways and the catalog's providers by maker. A provider row is
  * grouped under its own slug, a sign-in or cloud under the slug it opens, and an
@@ -88,7 +95,7 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
         if (!group.ways.some((one) => one.option.method === way.option.method && one.option.slug === way.option.slug))
             group.ways.push(way);
         groups.set(key, group);
-        byVendor.set(vendorKey(group.name), key);
+        for (const name of nameKeys(group.name)) byVendor.set(name, key);
     };
     for (const row of rows) {
         add(row.slug, row.name, row.slug, {
@@ -102,7 +109,10 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
     }
     for (const option of options.filter((one) => one.method === "account" || one.method === "home")) {
         const vendor = vendorKey(option.vendor);
-        const into = vendor ? byVendor.get(vendor) : undefined;
+        // The maker's name, else the product the account signs in to: GitHub's
+        // Copilot account belongs with the "GitHub Copilot" provider, and
+        // "Mistral AI" with "Mistral".
+        const into = [option.vendor, ...(option.aliases ?? [])].flatMap(nameKeys).map((name) => byVendor.get(name)).find(Boolean);
         if (into) add(into, groups.get(into)!.name, groups.get(into)!.logo, { option });
         // No provider of that name: the maker's ways still sit together, under
         // the maker - GitHub's plan and its token are one entry with two ways

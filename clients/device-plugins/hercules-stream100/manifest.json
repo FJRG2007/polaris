@@ -1213,7 +1213,7 @@
                 },
                 {
                     "label": {
-                        "en-US": "My picture",
+                        "en-US": "My image",
                         "es-ES": "Mi imagen"
                     },
                     "value": "image"
@@ -1232,13 +1232,13 @@
             "group": "screen",
             "height": 272,
             "hint": {
-                "en-US": "Shown at 480 x 272 when \"My picture\" is chosen.",
+                "en-US": "Shown at 480 x 272 when \"My image\" is chosen.",
                 "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
             },
             "key": "lockImage",
             "kind": "image",
             "label": {
-                "en-US": "Lock screen picture",
+                "en-US": "Lock screen image",
                 "es-ES": "Imagen de bloqueo"
             },
             "width": 480
@@ -2020,6 +2020,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.44",
+    "version": "0.1.45",
     "view": "view/index.html"
 }

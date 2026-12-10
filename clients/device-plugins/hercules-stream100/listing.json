@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.45",
+            "notes": "The lock screen settings say image instead of picture."
+        },
+        {
             "version": "0.1.44",
             "notes": "Each button can run a second action when held half a second, on every page (Buttons > Hold button). The screen hides what it shows while the computer is locked: the Polaris logo by default, your own picture, or the page as before (Screen settings; needs the latest desktop app). While locked, buttons that run your own actions wait until you sign back in. The settings page stops redrawing the program list every few seconds, so programs no longer flicker or slip out of a drag, and the names of custom actions on later pages stay up to date on the screen."
         },

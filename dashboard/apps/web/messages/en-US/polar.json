@@ -185,6 +185,8 @@
             "busy": "{provider} says this model is busy for everyone right now. That is not your key. Try again shortly, or pick another model.",
             "down": "{provider} is having trouble answering right now. Try again in a few minutes.",
             "model": "{provider} does not offer this model to this key, or no longer serves it. Pick another one.",
+            "content": "{provider} refused this message because of its content. Your key is fine. It is left out of the conversation from now on, so you can carry on, or pick another model.",
+            "contentSaid": "{provider} refused this message because of its content: \"{said}\" Your key is fine. It is left out of the conversation from now on, so you can carry on, or pick another model.",
             "other": "{provider} could not answer. Try again, or pick another model.",
             "details": {
                 "bedrock-stream-permission": "{provider} refused to stream: the IAM user or role of this key needs bedrock:InvokeModelWithResponseStream next to bedrock:InvokeModel.",
@@ -215,6 +217,7 @@
                 "busy": "busy for everyone",
                 "down": "not answering",
                 "model": "does not offer this model",
+                "content": "refused the message's content",
                 "other": "could not answer"
             }
         },

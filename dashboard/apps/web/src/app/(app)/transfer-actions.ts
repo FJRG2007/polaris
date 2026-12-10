@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/session";
 import * as bulk from "@/lib/transfer/bulk";
 import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { TransferError } from "@/lib/transfer/errors";
 import { MAX_BULK_TRANSFER, transferKindSchema, transferTargetSchema, type TransferImpact, type TransferKind } from "@/lib/transfer/kinds";
 
@@ -32,7 +33,8 @@ const destinations = z.object({
 const selection = z.object({ kind: transferKindSchema, ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER), target: transferTargetSchema });
 const offer = z.object({ id: z.string().uuid() });
 
-export type TransferFailure = { error: string; code?: string };
+/** `stepUp`: the move waits for a fresh proof that it is the owner (`useStepUpGate`). */
+export type TransferFailure = { error: string; code?: string; stepUp?: true };
 type Failure = TransferFailure;
 
 /** Where a moved thing is listed, so the screens it left and reached read fresh. */
@@ -84,6 +86,8 @@ export async function transferAction(raw: unknown): Promise<Failure | { status: 
     const parsed = target.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
+        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
+        if (unproved) return unproved;
         const done = await transfers.requestTransfer(await actor(), parsed.data);
         refresh();
         return { status: done.status, to: done.status === "offered" ? done.to : null, impact: done.impact };
@@ -106,6 +110,8 @@ export async function bulkTransferAction(raw: unknown): Promise<Failure | { stat
     const parsed = selection.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
+        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
+        if (unproved) return unproved;
         const done = await bulk.requestBulk(await actor(), parsed.data);
         refresh();
         return { status: done.status, to: null, impact: done.impact };
