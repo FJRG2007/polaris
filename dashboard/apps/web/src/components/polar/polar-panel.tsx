@@ -169,7 +169,7 @@ import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
 import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
-import { answered, answeredNothing } from "@/lib/polar/unanswered";
+import { answered, answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
 import { askAnswered, isAskPart, pendingAsk, POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { AskChip, PolarAskBar } from "@/components/polar/polar-ask";
 import { formOf, formRepliesIn, formReplyText, isFormPart, type FormValues } from "@/lib/polar/forms";
@@ -3137,7 +3137,10 @@ export function PolarChat({
                                     <Shimmer>{t("compact.working")}</Shimmer>
                                 </div>
                             ) : null}
-                            {chat.status === "submitted" ? (
+                            {chat.status === "submitted" ||
+                            (chat.status === "streaming" &&
+                                chat.messages.at(-1)?.role === "assistant" &&
+                                showsNothingYet(chat.messages.at(-1)!.parts as never)) ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <ThinkingOrb state="breathing" size={20} decorative />
                                     <Shimmer>
@@ -3815,7 +3818,8 @@ function MessageView({
                     ) : null}
                 </div>
             ) : null}
-            {!mine && typeof meta.model === "string" ? (
+            {/* Named once there is an answer to name: a slow first word keeps the thinking line instead. */}
+            {!mine && typeof meta.model === "string" && !(streaming && showsNothingYet(message.parts as never)) ? (
                 <p className="text-xs text-foreground-subtle">
                     {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
                         model: meta.model
