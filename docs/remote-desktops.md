@@ -103,6 +103,15 @@ the public key in that chain. Errors are RDCleanPath error PDUs: HTTP 403 for
 a bad ticket, the WSA code for a failed dial (10061 refused, 10060 timeout...),
 a TLS alert for a failed handshake; the screen maps them to its sentences.
 
+The TLS leg uses the library's defaults first. When the computer turns that
+down (alert 40/70/71, no shared cipher, or a hang-up mid-handshake) the
+gateway dials again once with a permissive profile (TLS 1.0 and up, cipher
+security level 0, classic key-exchange groups only), the way FreeRDP's
+`/tls-seclevel:0` does, because an old Windows RDP server can speak nothing
+newer. The alert in the error PDU is the one the library reported, never a
+default; a timeout carries none. The retry is in both gateways, so the desktop
+app's own needs a desktop release to carry it.
+
 ### VNC
 
 noVNC connects to `/api/deploy/ws/desktop/vnc` offering the ticket as the

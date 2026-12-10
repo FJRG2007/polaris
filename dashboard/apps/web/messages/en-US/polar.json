@@ -189,7 +189,8 @@
             "details": {
                 "bedrock-stream-permission": "{provider} refused to stream: the IAM user or role of this key needs bedrock:InvokeModelWithResponseStream next to bedrock:InvokeModel.",
                 "bedrock-no-streaming": "{provider} says this model does not stream. Pick another model.",
-                "bedrock-model-access": "{provider} is not available to this AWS account. Request access to the model in the Amazon Bedrock console (model catalog), or pick another model."
+                "bedrock-model-access": "{provider} is not available to this AWS account. Request access to the model in the Amazon Bedrock console (model catalog), or pick another model.",
+                "bedrock-model-id": "{provider} does not offer this model under that id in this AWS Region for this account. Pick another model."
             },
             "said": "{provider} said: \"{said}\"",
             "askAdmin": "Ask your admin to check this Polaris's {provider} key.",
@@ -366,7 +367,8 @@
         "moveUp": "Move {name} up",
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",
-        "zenFreeNote": "These free models may keep your prompts to improve the model."
+        "zenFreeNote": "These free models may keep your prompts to improve the model.",
+        "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it."
     },
     "intelligence": {
         "fast": "Fast",

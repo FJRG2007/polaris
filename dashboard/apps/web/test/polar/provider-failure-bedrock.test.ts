@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
     bedrockModelAccessRefused,
+    bedrockModelIdInvalid,
     bedrockStreamRefusal,
     classifyProviderFailure,
     decodePolarFailure,
@@ -137,5 +138,37 @@ describe("Bedrock model access", () => {
         const error = awsError(403, "AccessDeniedException", "User: x is not authorized to perform: bedrock:InvokeModel on resource: y");
         expect(bedrockModelAccessRefused(error)).toBe(false);
         expect(classifyProviderFailure(error).kind).toBe("key");
+    });
+});
+
+describe("Bedrock model identifier", () => {
+    const INVALID = "The provided model identifier is invalid.";
+
+    it("reads an id the Region does not answer to as the model, not the key", () => {
+        const error = awsError(400, "ValidationException", INVALID);
+        expect(bedrockModelIdInvalid(error)).toBe(true);
+        expect(classifyProviderFailure(error)).toEqual({ kind: "model", status: 400, detail: "bedrock-model-id" });
+    });
+
+    it("needs it to be AWS's ValidationException", () => {
+        const other = Object.assign(new Error(INVALID), {
+            statusCode: 400,
+            responseBody: JSON.stringify({ error: { message: INVALID } })
+        });
+        expect(bedrockModelIdInvalid(other)).toBe(false);
+        expect(bedrockModelIdInvalid(awsError(400, "ValidationException", "maxTokens must be at least 1."))).toBe(false);
+        expect(bedrockModelIdInvalid(awsError(403, "AccessDeniedException", INVALID))).toBe(false);
+    });
+
+    it("carries the detail through the stream and back", () => {
+        const failure: PolarFailure = {
+            code: "provider",
+            kind: "model",
+            provider: "Amazon Bedrock",
+            slug: "amazon-bedrock",
+            payer: "own",
+            detail: "bedrock-model-id"
+        };
+        expect(decodePolarFailure(encodePolarFailure(failure))).toEqual(failure);
     });
 });
