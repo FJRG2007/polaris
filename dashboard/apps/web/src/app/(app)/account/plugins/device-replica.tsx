@@ -359,11 +359,16 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                         ) : null}
                         {layout.buttons.length > 0 && layout.buttonsGroup ? (
                             <div id={pluginGroupAnchor(layout.buttonsGroup.key)} role="region" aria-label={pluginText(layout.buttonsGroup.label, locale)} className="grid w-full min-w-0 scroll-mt-24 grid-cols-4 gap-2 sm:gap-4">
-                                {layout.buttons.map((button) => (
-                                    <div key={button.key} className="flex min-w-0 justify-center">
-                                        {slotButton(button, "key", labelOf(button))}
-                                    </div>
-                                ))}
+                                {layout.buttons.map((button, index) => {
+                                    const hold = layout.holds[index] ?? null;
+                                    return (
+                                        <div key={button.key} className="relative flex min-w-0 justify-center">
+                                            {slotButton(button, "key", labelOf(button))}
+                                            {/* What holding it runs is found by search too; it is edited from the button. */}
+                                            {hold ? <span id={pluginSettingAnchor(hold.key)} className="sr-only scroll-mt-24">{labelOf(hold)}</span> : null}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         ) : null}
                     </div>
