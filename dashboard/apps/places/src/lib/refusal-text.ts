@@ -400,11 +400,11 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.thinqToken"
     ],
     [
-        "The access token is missing a permission Polaris needs. Make a new one with every permission ticked.",
+        "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
         "refusals.thinqScope"
     ],
     [
-        "The access token is not allowed to control devices. Make a new one with device control ticked.",
+        "The access token is not allowed to control devices. Make a new one with device control checked.",
         "refusals.thinqControl"
     ],
     [

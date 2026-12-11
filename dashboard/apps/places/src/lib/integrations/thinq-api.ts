@@ -96,13 +96,13 @@ function failureFor(code: string): DriverError {
     }
     if (SCOPE_CODES.has(code)) {
         return new DriverError(
-            "The access token is missing a permission Polaris needs. Make a new one with every permission ticked.",
+            "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
             "unauthorized"
         );
     }
     if (code === "1308") {
         return new DriverError(
-            "The access token is not allowed to control devices. Make a new one with device control ticked.",
+            "The access token is not allowed to control devices. Make a new one with device control checked.",
             "refused"
         );
     }
