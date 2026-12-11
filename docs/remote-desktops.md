@@ -20,16 +20,16 @@ Checked against `docs/app-boundaries.md`:
 
 ## What phase 1 ships
 
-| Area | What |
-| --- | --- |
-| Computers | Add, edit, remove (`remote-desktops.manage`). RDP, VNC, or SSH (opens a Polaris server's terminal). |
-| Import | Windows Remote Desktop files (`.rdp`, UTF-16LE or UTF-8): address, port, user name and domain become an RDP computer (`model/rdp-file.ts`). The file's saved password (`password 51`, DPAPI, opens only for the Windows account that saved it) is never read; the person types it when connecting. RD Gateway, RemoteApp, a start program and drive or device redirection are named as not imported. Already-added computers (same address, port and user) are skipped on both sides. |
-| Sign-in | Shared: a user name and password an administrator saves on the computer, used by everyone who opens it. Personal: with no shared sign-in, each person types their own and may tick "Remember for this computer" (`RemoteSavedLogin`, one per person and computer, saved only after the computer accepted it; nobody else can read or use it). The shared one wins when both exist, the split Devolutions Remote Desktop Manager (entry credentials vs My personal credentials) and Guacamole (connection parameters vs per-user tokens) use. Both sealed with the master key (`@polaris/storage` `encryptSecret`, the same as every other credential). The end screen shows "Saved login: user" with Change and Forget; the password is never shown. Saving, forgetting and each session that used one are in the connection log. Removing the computer or the account deletes them; a share taken back deletes that person's the next time they open the app or the computer. |
-| Sharing | Polaris's one share dialog: an `AccessGrant` on `remote-desktops.computer` (capability `connect`) to a person, team or role, with its date range, weekly window and use count. |
-| Permissions | `remote-desktops.use` (rail entry, sees shared computers), `remote-desktops.manage` (implies use; every computer, sharing, the log). Granted through roles and Users > Capabilities. |
-| Session | Full window, resolution follows the window (RDP display control channel, noVNC `resizeSession`), full screen, Ctrl+Alt+Del, Disconnect, clipboard both ways (IronRDP auto clipboard; noVNC clipboard events and paste on focus). |
-| Errors | Off or unreachable, sign-in refused (saved or typed), remote desktop switched off on the computer, connection lost, ticket expired. No internals on screen. |
-| Log | Every connection: who, which computer, when requested, connected, ended, outcome, bytes. Kept after the computer is removed (by name). Also written to the instance audit log (`remote-desktops.connect`, `remote-desktops.computer.*`). |
+| Area        | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Computers   | Add, edit, remove (`remote-desktops.manage`). RDP, VNC, or SSH (opens a Polaris server's terminal).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Import      | Windows Remote Desktop files (`.rdp`, UTF-16LE or UTF-8): address, port, user name and domain become an RDP computer (`model/rdp-file.ts`). The file's saved password (`password 51`, DPAPI, opens only for the Windows account that saved it) is never read; the person types it when connecting. RD Gateway, RemoteApp, a start program and drive or device redirection are named as not imported. Already-added computers (same address, port and user) are skipped on both sides.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Sign-in     | Shared: a user name and password an administrator saves on the computer, used by everyone who opens it. Personal: with no shared sign-in, each person types their own and may tick "Remember for this computer" (`RemoteSavedLogin`, one per person and computer, saved only after the computer accepted it; nobody else can read or use it). The shared one wins when both exist, the split Devolutions Remote Desktop Manager (entry credentials vs My personal credentials) and Guacamole (connection parameters vs per-user tokens) use. Both sealed with the master key (`@polaris/storage` `encryptSecret`, the same as every other credential). The end screen shows "Saved login: user" with Change and Forget; the password is never shown. Saving, forgetting and each session that used one are in the connection log. Removing the computer or the account deletes them; a share taken back deletes that person's the next time they open the app or the computer. |
+| Sharing     | Polaris's one share dialog: an `AccessGrant` on `remote-desktops.computer` (capability `connect`) to a person, team or role, with its date range, weekly window and use count.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Permissions | `remote-desktops.use` (rail entry, sees shared computers), `remote-desktops.manage` (implies use; every computer, sharing, the log). Granted through roles and Users > Capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Session     | Full window, resolution follows the window (RDP display control channel, noVNC `resizeSession`), full screen, Ctrl+Alt+Del, Disconnect, clipboard both ways (IronRDP auto clipboard; noVNC clipboard events and paste on focus).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Errors      | Off or unreachable, sign-in refused (saved or typed), remote desktop switched off on the computer, connection lost, ticket expired. No internals on screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Log         | Every connection: who, which computer, when requested, connected, ended, outcome, bytes. Kept after the computer is removed (by name). Also written to the instance audit log (`remote-desktops.connect`, `remote-desktops.computer.*`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Architecture
 
@@ -131,11 +131,11 @@ loaded only when a session opens.
 
 ## Dependencies (checked licenses)
 
-| Package | Version | License | Use |
-| --- | --- | --- | --- |
-| `@devolutions/iron-remote-desktop` | 0.12.0 | MIT OR Apache-2.0 | web component (canvas, input, clipboard) |
-| `@devolutions/iron-remote-desktop-rdp` | 0.8.0 | MIT OR Apache-2.0 | IronRDP compiled to WASM, prebuilt by Devolutions |
-| `@novnc/novnc` | 1.7.0 | MPL-2.0 (unmodified, used as a library) | VNC client |
+| Package                                | Version | License                                 | Use                                               |
+| -------------------------------------- | ------- | --------------------------------------- | ------------------------------------------------- |
+| `@devolutions/iron-remote-desktop`     | 0.12.0  | MIT OR Apache-2.0                       | web component (canvas, input, clipboard)          |
+| `@devolutions/iron-remote-desktop-rdp` | 0.8.0   | MIT OR Apache-2.0                       | IronRDP compiled to WASM, prebuilt by Devolutions |
+| `@novnc/novnc`                         | 1.7.0   | MPL-2.0 (unmodified, used as a library) | VNC client                                        |
 
 Pinned exactly in `apps/remote-desktops/package.json` and the lockfile. The
 IronRDP WASM is consumed prebuilt from npm, so CI does not need a Rust/wasm-pack
@@ -173,11 +173,11 @@ A computer connects Direct or through one path. A path belongs to one person
 (`personal`), an organization (`organization`, its members travel it) or the
 instance (`instance`, everyone), stored in `RemoteNetworkPath`.
 
-| Who | May add, edit, remove | May travel |
-| --- | --- | --- |
-| Personal | its owner | its owner |
+| Who          | May add, edit, remove                             | May travel  |
+| ------------ | ------------------------------------------------- | ----------- |
+| Personal     | its owner                                         | its owner   |
 | Organization | members with the organization's `settings.manage` | its members |
-| Instance | instance administrators | everyone |
+| Instance     | instance administrators                           | everyone    |
 
 `canManagePath` / `canUsePath` (`apps/remote-desktops/src/model/networks.ts`)
 are the one rule: the server enforces them and the screens draw Edit, Remove
@@ -187,13 +187,13 @@ instance's; a person may set their own way to a computer they may open
 (`RemoteComputerRoute`), which wins over the computer's for them only. A session
 through an organization's path by somebody not on it is refused in words.
 
-| Kind | State | Why |
-| --- | --- | --- |
-| SSH jump host | works, every edition | the gateway opens a `direct-tcpip` channel (`ssh -J`) with `openTunnel` (`@polaris/ssh`); the jump host's key is pinned when the path is saved and an empty pin set refuses |
-| Tailscale / Headscale | works in the full edition, beside a daemon that reports `sealedNetworks`; off with a sentence in the limited edition or beside an older daemon | a connector per path (see below), dialed over SOCKS5 |
-| WireGuard config | off | the tailnet connector does not speak plain WireGuard; a userspace WireGuard connector would need its own image |
-| Polaris VPN network | off | the VPN's gateways are on other servers; this server is not a peer |
-| Agent on the PC (reverse connection) | not built | needs a client on each computer |
+| Kind                                 | State                                                                                                                                          | Why                                                                                                                                                                         |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSH jump host                        | works, every edition                                                                                                                           | the gateway opens a `direct-tcpip` channel (`ssh -J`) with `openTunnel` (`@polaris/ssh`); the jump host's key is pinned when the path is saved and an empty pin set refuses |
+| Tailscale / Headscale                | works in the full edition, beside a daemon that reports `sealedNetworks`; off with a sentence in the limited edition or beside an older daemon | a connector per path (see below), dialed over SOCKS5                                                                                                                        |
+| WireGuard config                     | off                                                                                                                                            | the tailnet connector does not speak plain WireGuard; a userspace WireGuard connector would need its own image                                                              |
+| Polaris VPN network                  | off                                                                                                                                            | the VPN's gateways are on other servers; this server is not a peer                                                                                                          |
+| Agent on the PC (reverse connection) | not built                                                                                                                                      | needs a client on each computer                                                                                                                                             |
 
 A path's sign-in (password, or key and passphrase) is sealed with the master key
 (`sealPathSecret`, the same sealing as a computer's password) and never returned
@@ -230,8 +230,13 @@ from `tailscale status --json`, shown on the path's row to whoever manages it.
 Saving starts the connector; moving it to another control server signs it out
 and drops the saved key; removing the path runs `tailscale logout` and takes the
 container down (its state volume stays, listed under Volumes, with no sign-in in
-it). A session or a check through a connector that is not connected is answered
-`connectorDown` before anything is dialed.
+it). A session or a check through a connector in a state that plainly means
+down (off, stopped, needs-login, needs-approval, limited, update) is answered
+`connectorDown` before anything is dialed; a status that only reads as still
+starting is read again before that conclusion is drawn, since the same reading
+is also what a status cut at the host daemon's 16 KiB output cap looks like on
+a tailnet with many machines (`connectorStatus` asks without the peer list to
+stay under that cap in the first place).
 
 An auth key, like the Admin > Domains Tailscale component's, reaches the
 container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its
@@ -268,19 +273,19 @@ Later phases (not built):
 
 ## Parity list (Apache Guacamole as the reference)
 
-| Guacamole feature | Phase 1 |
-| --- | --- |
-| RDP, VNC, SSH | yes (SSH via the server terminal) |
-| Connections shared with users and groups | yes (share dialog, with time windows and use counts) |
-| Saved or prompted credentials | yes |
-| Clipboard | yes |
-| Dynamic resolution | yes |
-| Full screen, Ctrl+Alt+Del | yes |
-| Connection history | yes |
-| Session recording | no |
-| File transfer, drive, printing, audio | no (later) |
-| Connection sharing (watch someone's session) | no |
-| Wake-on-LAN | no |
+| Guacamole feature                            | Phase 1                                              |
+| -------------------------------------------- | ---------------------------------------------------- |
+| RDP, VNC, SSH                                | yes (SSH via the server terminal)                    |
+| Connections shared with users and groups     | yes (share dialog, with time windows and use counts) |
+| Saved or prompted credentials                | yes                                                  |
+| Clipboard                                    | yes                                                  |
+| Dynamic resolution                           | yes                                                  |
+| Full screen, Ctrl+Alt+Del                    | yes                                                  |
+| Connection history                           | yes                                                  |
+| Session recording                            | no                                                   |
+| File transfer, drive, printing, audio        | no (later)                                           |
+| Connection sharing (watch someone's session) | no                                                   |
+| Wake-on-LAN                                  | no                                                   |
 
 ## Prior art
 

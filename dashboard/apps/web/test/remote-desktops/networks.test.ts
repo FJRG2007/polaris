@@ -21,25 +21,41 @@ const state = vi.hoisted(() => ({
     paths: new Map<string, Record<string, unknown>>(),
     routes: new Map<string, Record<string, unknown>>(),
     tested: [] as Record<string, unknown>[],
-    testAnswer: { reason: "reachable", hostKey: "AAAApinnedkey" } as { reason: string; hostKey?: string } | null,
+    testAnswer: { reason: "reachable", hostKey: "AAAApinnedkey" } as {
+        reason: string;
+        hostKey?: string;
+    } | null,
     sessions: [] as Record<string, unknown>[],
     tickets: [] as Record<string, unknown>[],
     created: 0,
     tailnet: "ready" as "ready" | "limited" | "update",
     started: [] as Record<string, unknown>[],
     removed: [] as string[],
-    connector: { state: "needs-login", loginUrl: "https://login.tailscale.com/a/fixture", host: null, tailnet: null, peers: 0 } as Record<string, unknown>
+    connector: {
+        state: "needs-login",
+        loginUrl: "https://login.tailscale.com/a/fixture",
+        host: null,
+        tailnet: null,
+        peers: 0
+    } as Record<string, unknown>
 }));
 
 vi.mock("@polaris/app-host", () => ({
     host: {
-        workspaceScope: { currentShelf: vi.fn(async () => ({ orgId: null })), orgAccess: vi.fn(async () => null) },
+        workspaceScope: {
+            currentShelf: vi.fn(async () => ({ orgId: null })),
+            orgAccess: vi.fn(async () => null)
+        },
         session: {
             requireUser: vi.fn(async () => ({ id: "u1", isAdmin: false })),
             requirePermission: vi.fn(async () => ({ id: "u1", isAdmin: false })),
             sessionCan: vi.fn(async () => true)
         },
-        accessGrants: { liveGrants: vi.fn(async () => []), grantedSubjects: vi.fn(async () => new Map()), dropGrantsFor: vi.fn() },
+        accessGrants: {
+            liveGrants: vi.fn(async () => []),
+            grantedSubjects: vi.fn(async () => new Map()),
+            dropGrantsFor: vi.fn()
+        },
         auditService: { recordAudit: vi.fn(async () => undefined) },
         remoteDesktopsHost: {
             networkOrgs: vi.fn(async () => state.orgs),
@@ -66,7 +82,9 @@ vi.mock("@polaris/app-host", () => ({
             removeTailnetPath: vi.fn(async (id: string) => {
                 state.removed.push(id);
             }),
-            tailnetPathStatus: vi.fn(async (_path: unknown, manager: boolean) => (manager ? state.connector : { ...state.connector, loginUrl: null })),
+            tailnetPathStatus: vi.fn(async (_path: unknown, manager: boolean) =>
+                manager ? state.connector : { ...state.connector, loginUrl: null }
+            ),
             mintDesktopTicket: vi.fn(async (claims: Record<string, unknown>) => {
                 state.tickets.push(claims);
                 return { token: "ticket", path: "/api/deploy/ws/desktop/rdp", expiresAt: 0 };
@@ -77,37 +95,72 @@ vi.mock("@polaris/app-host", () => ({
 }));
 
 function matches(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
-    if (Array.isArray(where.OR)) return (where.OR as Record<string, unknown>[]).some((one) => matches(row, one));
+    if (Array.isArray(where.OR))
+        return (where.OR as Record<string, unknown>[]).some((one) => matches(row, one));
     return Object.entries(where).every(([key, value]) =>
-        value && typeof value === "object" && "in" in (value as object) ? ((value as { in: unknown[] }).in).includes(row[key]) : row[key] === value
+        value && typeof value === "object" && "in" in (value as object)
+            ? (value as { in: unknown[] }).in.includes(row[key])
+            : row[key] === value
     );
 }
 
 vi.mock("@polaris/db", () => ({
     prisma: {
         remoteNetworkPath: {
-            findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) => [...state.paths.values()].filter((row) => matches(row, where))),
-            findUnique: vi.fn(async ({ where }: { where: { id: string } }) => state.paths.get(where.id) ?? null),
+            findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
+                [...state.paths.values()].filter((row) => matches(row, where))
+            ),
+            findUnique: vi.fn(
+                async ({ where }: { where: { id: string } }) => state.paths.get(where.id) ?? null
+            ),
             create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
                 const id = `0190b9f6-0000-7000-8000-${String(++state.created).padStart(12, "0")}`;
-                const row = { id, encryptedSecret: null, secretNonce: null, secretKeyId: null, ...data };
+                const row = {
+                    id,
+                    encryptedSecret: null,
+                    secretNonce: null,
+                    secretKeyId: null,
+                    ...data
+                };
                 state.paths.set(id, row);
                 return row;
             }),
-            update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
-                const row = { ...state.paths.get(where.id)!, ...data };
-                state.paths.set(where.id, row);
-                return row;
-            }),
-            delete: vi.fn(async ({ where }: { where: { id: string } }) => state.paths.delete(where.id))
+            update: vi.fn(
+                async ({
+                    where,
+                    data
+                }: {
+                    where: { id: string };
+                    data: Record<string, unknown>;
+                }) => {
+                    const row = { ...state.paths.get(where.id)!, ...data };
+                    state.paths.set(where.id, row);
+                    return row;
+                }
+            ),
+            delete: vi.fn(async ({ where }: { where: { id: string } }) =>
+                state.paths.delete(where.id)
+            )
         },
         remoteComputerRoute: {
-            findUnique: vi.fn(async ({ where }: { where: { userId_computerId: { userId: string; computerId: string } } }) => {
-                const route = state.routes.get(`${where.userId_computerId.userId}:${where.userId_computerId.computerId}`);
-                return route ? { pathId: route.pathId, path: state.paths.get(route.pathId as string) } : null;
-            }),
+            findUnique: vi.fn(
+                async ({
+                    where
+                }: {
+                    where: { userId_computerId: { userId: string; computerId: string } };
+                }) => {
+                    const route = state.routes.get(
+                        `${where.userId_computerId.userId}:${where.userId_computerId.computerId}`
+                    );
+                    return route
+                        ? { pathId: route.pathId, path: state.paths.get(route.pathId as string) }
+                        : null;
+                }
+            ),
             findMany: vi.fn(async () => []),
-            upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => state.routes.set(`${create.userId}:${create.computerId}`, create)),
+            upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) =>
+                state.routes.set(`${create.userId}:${create.computerId}`, create)
+            ),
             deleteMany: vi.fn(async () => ({ count: 0 })),
             updateMany: vi.fn(async () => ({ count: 0 }))
         },
@@ -151,7 +204,8 @@ type User = Parameters<typeof networks.listPaths>[0];
 const ANA = { id: "u1", isAdmin: false } as User;
 const ADMIN = { id: "u9", isAdmin: true } as User;
 
-const KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nfixturekeymaterial\n-----END OPENSSH PRIVATE KEY-----";
+const KEY =
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nfixturekeymaterial\n-----END OPENSSH PRIVATE KEY-----";
 
 function draft(overrides: Partial<Parameters<typeof model.normalizePath>[0]> = {}) {
     return model.normalizePath({
@@ -194,39 +248,89 @@ beforeEach(() => {
 });
 
 describe("who may keep and travel a path", () => {
-    const actor = { userId: "u1", isAdmin: false, memberOrgs: new Set([ORG, OTHER_ORG]), managedOrgs: new Set([OTHER_ORG]) };
+    const actor = {
+        userId: "u1",
+        isAdmin: false,
+        memberOrgs: new Set([ORG, OTHER_ORG]),
+        managedOrgs: new Set([OTHER_ORG])
+    };
 
     it("keeps personal paths to their owner, organization paths to its settings managers, everyone's to administrators", () => {
-        expect(model.canManagePath(actor, { scope: "personal", ownerId: "u1", orgId: null })).toBe(true);
-        expect(model.canManagePath(actor, { scope: "personal", ownerId: "u2", orgId: null })).toBe(false);
-        expect(model.canManagePath(actor, { scope: "organization", ownerId: null, orgId: OTHER_ORG })).toBe(true);
-        expect(model.canManagePath(actor, { scope: "organization", ownerId: null, orgId: ORG })).toBe(false);
-        expect(model.canManagePath(actor, { scope: "instance", ownerId: null, orgId: null })).toBe(false);
-        expect(model.canManagePath({ ...actor, isAdmin: true }, { scope: "instance", ownerId: null, orgId: null })).toBe(true);
+        expect(model.canManagePath(actor, { scope: "personal", ownerId: "u1", orgId: null })).toBe(
+            true
+        );
+        expect(model.canManagePath(actor, { scope: "personal", ownerId: "u2", orgId: null })).toBe(
+            false
+        );
+        expect(
+            model.canManagePath(actor, { scope: "organization", ownerId: null, orgId: OTHER_ORG })
+        ).toBe(true);
+        expect(
+            model.canManagePath(actor, { scope: "organization", ownerId: null, orgId: ORG })
+        ).toBe(false);
+        expect(model.canManagePath(actor, { scope: "instance", ownerId: null, orgId: null })).toBe(
+            false
+        );
+        expect(
+            model.canManagePath(
+                { ...actor, isAdmin: true },
+                { scope: "instance", ownerId: null, orgId: null }
+            )
+        ).toBe(true);
     });
 
     it("lets members travel their organization's paths and everyone travel the instance's, nobody another person's", () => {
-        expect(model.canUsePath(actor, { scope: "organization", ownerId: null, orgId: ORG })).toBe(true);
-        expect(model.canUsePath({ ...actor, memberOrgs: new Set() }, { scope: "organization", ownerId: null, orgId: ORG })).toBe(false);
-        expect(model.canUsePath(actor, { scope: "instance", ownerId: null, orgId: null })).toBe(true);
-        expect(model.canUsePath(actor, { scope: "personal", ownerId: "u2", orgId: null })).toBe(false);
+        expect(model.canUsePath(actor, { scope: "organization", ownerId: null, orgId: ORG })).toBe(
+            true
+        );
+        expect(
+            model.canUsePath(
+                { ...actor, memberOrgs: new Set() },
+                { scope: "organization", ownerId: null, orgId: ORG }
+            )
+        ).toBe(false);
+        expect(model.canUsePath(actor, { scope: "instance", ownerId: null, orgId: null })).toBe(
+            true
+        );
+        expect(model.canUsePath(actor, { scope: "personal", ownerId: "u2", orgId: null })).toBe(
+            false
+        );
         expect(model.sharedPath({ scope: "personal", ownerId: "u1", orgId: null })).toBe(false);
         expect(model.creatableScopes(actor)).toEqual(["personal", "organization"]);
-        expect(model.creatableScopes({ ...actor, managedOrgs: new Set(), isAdmin: true })).toEqual(["personal", "instance"]);
+        expect(model.creatableScopes({ ...actor, managedOrgs: new Set(), isAdmin: true })).toEqual([
+            "personal",
+            "instance"
+        ]);
     });
 
     it("checks a path the same way on both sides, and only SSH jump hosts and tailnets can be created", () => {
         expect(model.pathProblems(draft())).toEqual({});
         expect(model.pathProblems(draft({ host: "localhost" })).host).toBe("hostLocal");
-        expect(model.pathProblems(draft({ username: "two words" })).username).toBe("usernameInvalid");
+        expect(model.pathProblems(draft({ username: "two words" })).username).toBe(
+            "usernameInvalid"
+        );
         expect(model.pathProblems(draft({ password: "" })).password).toBe("passwordRequired");
-        expect(model.pathProblems(draft({ authMethod: "key", privateKey: "not a key" })).privateKey).toBe("keyInvalid");
+        expect(
+            model.pathProblems(draft({ authMethod: "key", privateKey: "not a key" })).privateKey
+        ).toBe("keyInvalid");
         expect(model.pathProblems(draft({ authMethod: "key", privateKey: KEY }))).toEqual({});
         expect(model.pathProblems(draft({ scope: "organization" })).orgId).toBe("orgRequired");
-        expect(model.pathProblems(draft({ kind: "tailscale", host: "", username: "", password: "" }))).toEqual({});
-        expect(model.normalizePath(draft({ kind: "tailscale", loginServer: "headscale.example.test/" })).loginServer).toBe("https://headscale.example.test");
-        expect(model.pathProblems(draft({ kind: "tailscale", loginServer: "http://headscale.example.test" })).loginServer).toBe("loginServerInvalid");
-        expect(model.pathProblems(draft({ kind: "tailscale", authKey: "two words" })).authKey).toBe("authKeyInvalid");
+        expect(
+            model.pathProblems(draft({ kind: "tailscale", host: "", username: "", password: "" }))
+        ).toEqual({});
+        expect(
+            model.normalizePath(
+                draft({ kind: "tailscale", loginServer: "headscale.example.test/" })
+            ).loginServer
+        ).toBe("https://headscale.example.test");
+        expect(
+            model.pathProblems(
+                draft({ kind: "tailscale", loginServer: "http://headscale.example.test" })
+            ).loginServer
+        ).toBe("loginServerInvalid");
+        expect(model.pathProblems(draft({ kind: "tailscale", authKey: "two words" })).authKey).toBe(
+            "authKeyInvalid"
+        );
         for (const kind of ["wireguard", "polaris-vpn"] as const) {
             expect(model.PATH_KIND_AVAILABLE[kind]).toBe(false);
             expect(model.pathProblems(draft({ kind })).kind).toBe("kindUnavailable");
@@ -237,7 +341,12 @@ describe("who may keep and travel a path", () => {
 describe("saving a path", () => {
     it("tries the sign-in through the gateway first, pins the key and seals the secret", async () => {
         const view = await networks.savePath(ANA, input());
-        expect(state.tested[0]).toMatchObject({ host: "bastion.example.test", port: 22, username: "jump", password: "fixture-password" });
+        expect(state.tested[0]).toMatchObject({
+            host: "bastion.example.test",
+            port: 22,
+            username: "jump",
+            password: "fixture-password"
+        });
         const row = state.paths.get(view.id)!;
         expect(row).toMatchObject({ scope: "personal", ownerId: "u1", orgId: null, kind: "ssh" });
         expect((row.config as { hostKeys: string[] }).hostKeys).toEqual(["AAAApinnedkey"]);
@@ -247,24 +356,43 @@ describe("saving a path", () => {
 
     it("refuses a path that does not sign in, in words, and saves nothing", async () => {
         state.testAnswer = { reason: "jumpLogin" };
-        await expect(networks.savePath(ANA, input())).rejects.toMatchObject({ key: "reach.jumpLogin" });
+        await expect(networks.savePath(ANA, input())).rejects.toMatchObject({
+            key: "reach.jumpLogin"
+        });
         state.testAnswer = null;
-        await expect(networks.savePath(ANA, input())).rejects.toMatchObject({ key: "errors.gatewayDown" });
+        await expect(networks.savePath(ANA, input())).rejects.toMatchObject({
+            key: "errors.gatewayDown"
+        });
         expect(state.paths.size).toBe(0);
     });
 
     it("refuses an organization this person does not manage, and everyone's to a non-administrator", async () => {
-        await expect(networks.savePath(ANA, input({ scope: "organization", orgId: ORG }))).rejects.toMatchObject({ key: "errors.pathForbidden" });
-        await expect(networks.savePath(ANA, input({ scope: "instance" }))).rejects.toMatchObject({ key: "errors.pathForbidden" });
-        const org = await networks.savePath(ANA, input({ scope: "organization", orgId: OTHER_ORG }));
-        expect(state.paths.get(org.id)).toMatchObject({ scope: "organization", orgId: OTHER_ORG, ownerId: null });
+        await expect(
+            networks.savePath(ANA, input({ scope: "organization", orgId: ORG }))
+        ).rejects.toMatchObject({ key: "errors.pathForbidden" });
+        await expect(networks.savePath(ANA, input({ scope: "instance" }))).rejects.toMatchObject({
+            key: "errors.pathForbidden"
+        });
+        const org = await networks.savePath(
+            ANA,
+            input({ scope: "organization", orgId: OTHER_ORG })
+        );
+        expect(state.paths.get(org.id)).toMatchObject({
+            scope: "organization",
+            orgId: OTHER_ORG,
+            ownerId: null
+        });
         state.orgs = [];
-        expect((await networks.savePath(ADMIN, input({ scope: "instance" }))).scope).toBe("instance");
+        expect((await networks.savePath(ADMIN, input({ scope: "instance" }))).scope).toBe(
+            "instance"
+        );
     });
 
     it("needs the secret again before it signs in somewhere new, and keeps it for a rename", async () => {
         const view = await networks.savePath(ANA, input());
-        await expect(networks.savePath(ANA, input({ id: view.id, host: "other.example.test", password: "" }))).rejects.toMatchObject({
+        await expect(
+            networks.savePath(ANA, input({ id: view.id, host: "other.example.test", password: "" }))
+        ).rejects.toMatchObject({
             key: "errors.secretAgain"
         });
         state.tested = [];
@@ -276,17 +404,36 @@ describe("saving a path", () => {
     it("never lets another person change or remove somebody's own path", async () => {
         const view = await networks.savePath(ANA, input());
         const bob = { id: "u2", isAdmin: true } as User;
-        await expect(networks.savePath(bob, input({ id: view.id }))).rejects.toMatchObject({ key: "errors.pathNotFound" });
-        await expect(networks.removePath(bob, view.id)).rejects.toMatchObject({ key: "errors.pathNotFound" });
+        await expect(networks.savePath(bob, input({ id: view.id }))).rejects.toMatchObject({
+            key: "errors.pathNotFound"
+        });
+        await expect(networks.removePath(bob, view.id)).rejects.toMatchObject({
+            key: "errors.pathNotFound"
+        });
     });
 });
 
 describe("a path's sign-in never reaches the browser", () => {
     it("is left out of the list and of a save's answer", async () => {
         await networks.savePath(ANA, input());
-        await networks.savePath(ANA, input({ name: "Key jump", authMethod: "key", privateKey: KEY, passphrase: "fixture-passphrase" }));
+        await networks.savePath(
+            ANA,
+            input({
+                name: "Key jump",
+                authMethod: "key",
+                privateKey: KEY,
+                passphrase: "fixture-passphrase"
+            })
+        );
         const saved = JSON.stringify(await networks.listPaths(ANA));
-        for (const secret of ["fixture-password", "fixturekeymaterial", "fixture-passphrase", "sealed:", "encryptedSecret", "hostKeys"]) {
+        for (const secret of [
+            "fixture-password",
+            "fixturekeymaterial",
+            "fixture-passphrase",
+            "sealed:",
+            "encryptedSecret",
+            "hostKeys"
+        ]) {
             expect(saved).not.toContain(secret);
         }
         expect(saved).toContain('"hasSecret":true');
@@ -308,19 +455,31 @@ describe("a person's own way to a computer", () => {
     it("can only be a path they may travel", async () => {
         const mine = await networks.savePath(ANA, input());
         const bob = { id: "u2", isAdmin: false } as User;
-        await expect(networks.setRoute(bob, PC, mine.id)).rejects.toMatchObject({ key: "errors.pathNotFound" });
+        await expect(networks.setRoute(bob, PC, mine.id)).rejects.toMatchObject({
+            key: "errors.pathNotFound"
+        });
     });
 
     it("refuses to dial through an organization's path for somebody not on it, in words", async () => {
-        const org = await networks.savePath(ANA, input({ scope: "organization", orgId: OTHER_ORG }));
+        const org = await networks.savePath(
+            ANA,
+            input({ scope: "organization", orgId: OTHER_ORG })
+        );
         state.orgs = [];
-        await expect(networks.travelFor(ANA, { id: PC, pathId: org.id })).rejects.toMatchObject({ key: "errors.pathNotYours" });
+        await expect(networks.travelFor(ANA, { id: PC, pathId: org.id })).rejects.toMatchObject({
+            key: "errors.pathNotYours"
+        });
     });
 
     it("keeps one person's path from being a computer's own", async () => {
         const mine = await networks.savePath(ANA, input());
-        await expect(networks.assertComputerPath(ANA, mine.id)).rejects.toMatchObject({ key: "errors.pathPersonal" });
-        const org = await networks.savePath(ANA, input({ scope: "organization", orgId: OTHER_ORG }));
+        await expect(networks.assertComputerPath(ANA, mine.id)).rejects.toMatchObject({
+            key: "errors.pathPersonal"
+        });
+        const org = await networks.savePath(
+            ANA,
+            input({ scope: "organization", orgId: OTHER_ORG })
+        );
         await expect(networks.assertComputerPath(ANA, org.id)).resolves.toBeUndefined();
     });
 });
@@ -342,41 +501,77 @@ describe("a tailnet path", () => {
 
     it("is refused, and nothing saved, where this Polaris cannot run a connector", async () => {
         state.tailnet = "limited";
-        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({ key: "errors.tailnetLimited" });
+        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({
+            key: "errors.tailnetLimited"
+        });
         state.tailnet = "update";
-        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({ key: "errors.tailnetUpdate" });
+        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({
+            key: "errors.tailnetUpdate"
+        });
         expect(state.paths.size).toBe(0);
         expect(state.started).toHaveLength(0);
     });
 
     it("drops its saved key and signs out when it moves to another control server", async () => {
         const view = await networks.savePath(ANA, input({ kind: "tailscale", authKey: TS_KEY }));
-        await networks.savePath(ANA, input({ id: view.id, kind: "tailscale", loginServer: "https://headscale.example.test" }));
-        expect(state.paths.get(view.id)).toMatchObject({ encryptedSecret: null, config: { loginServer: "https://headscale.example.test" } });
+        await networks.savePath(
+            ANA,
+            input({ id: view.id, kind: "tailscale", loginServer: "https://headscale.example.test" })
+        );
+        expect(state.paths.get(view.id)).toMatchObject({
+            encryptedSecret: null,
+            config: { loginServer: "https://headscale.example.test" }
+        });
         expect(state.removed).toEqual([view.id]);
     });
 
     it("cannot change kind once saved", async () => {
         const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
-        await expect(networks.savePath(ANA, input({ id: view.id }))).rejects.toMatchObject({ key: "errors.kindChange" });
+        await expect(networks.savePath(ANA, input({ id: view.id }))).rejects.toMatchObject({
+            key: "errors.kindChange"
+        });
     });
 
     it("shows its login link only to whoever manages it, and signs out when removed", async () => {
-        const view = await networks.savePath(ANA, input({ kind: "tailscale", scope: "organization", orgId: OTHER_ORG }));
-        expect((await networks.pathStatus(ANA, view.id)).loginUrl).toBe("https://login.tailscale.com/a/fixture");
+        const view = await networks.savePath(
+            ANA,
+            input({ kind: "tailscale", scope: "organization", orgId: OTHER_ORG })
+        );
+        expect((await networks.pathStatus(ANA, view.id)).loginUrl).toBe(
+            "https://login.tailscale.com/a/fixture"
+        );
         state.orgs = [{ id: OTHER_ORG, name: "Globex", manages: false }];
-        expect(await networks.pathStatus(ANA, view.id)).toMatchObject({ state: "needs-login", loginUrl: null });
-        await expect(networks.startPath(ANA, view.id)).rejects.toMatchObject({ key: "errors.pathNotFound" });
+        expect(await networks.pathStatus(ANA, view.id)).toMatchObject({
+            state: "needs-login",
+            loginUrl: null
+        });
+        await expect(networks.startPath(ANA, view.id)).rejects.toMatchObject({
+            key: "errors.pathNotFound"
+        });
         state.orgs = [{ id: OTHER_ORG, name: "Globex", manages: true }];
         await networks.removePath(ANA, view.id);
         expect(state.removed).toEqual([view.id]);
         expect(state.paths.has(view.id)).toBe(false);
     });
 
+    it("opens a session through a connector whose status could not be read whole", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
+        await networks.setRoute(ANA, PC, view.id);
+        const before = state.connector;
+        state.connector = { ...before, state: "starting", loginUrl: null };
+        try {
+            await expect(computers.startSession(ANA, PC)).resolves.toBeTruthy();
+        } finally {
+            state.connector = before;
+        }
+    });
+
     it("refuses a session while its connector is not signed in, in words", async () => {
         const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
         await networks.setRoute(ANA, PC, view.id);
-        await expect(computers.startSession(ANA, PC)).rejects.toMatchObject({ key: "reach.connectorDown" });
+        await expect(computers.startSession(ANA, PC)).rejects.toMatchObject({
+            key: "reach.connectorDown"
+        });
         expect(state.sessions).toHaveLength(0);
     });
 });
