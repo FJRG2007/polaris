@@ -37,6 +37,7 @@ import {
     DialogHeader,
     DialogTitle,
     EmptyState,
+    flagKey,
     SegmentedControl,
     Skeleton
 } from "@polaris/ui";
@@ -172,7 +173,7 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
 }
 
 function Flag({ code }: { code: string | null }) {
-    return code ? (
+    return flagKey(code) ? (
         <CountryFlag code={code} />
     ) : (
         <Globe className="size-4 text-muted-foreground" aria-hidden />

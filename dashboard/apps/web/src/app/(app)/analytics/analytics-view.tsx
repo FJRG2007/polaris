@@ -29,7 +29,6 @@ import {
     type SiteOption
 } from "./site-catalog";
 import {
-    countryName,
     type VisitDimension,
     type VisitRange,
     type VisitRow
@@ -86,6 +85,7 @@ import {
     GeographySection,
     PagesSection,
     RealtimeSection,
+    RowLabel,
     SourcesSection,
     WorldMap,
     sectionTitleKey
@@ -843,12 +843,7 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                         rows: rows?.country ?? null,
                         dimension: "country",
                         empty: t("breakdowns.noCountries"),
-                        render: (code) => (
-                            <>
-                                <CountryFlag code={code} className="me-1.5 align-middle" />
-                                {countryName(code)}
-                            </>
-                        )
+                        render: (code) => <RowLabel dimension="country" value={code} />
                     },
                     {
                         label: t("breakdowns.languages"),

@@ -50,12 +50,12 @@ type Realtime = Extract<AnalyticsReportAnswer, { kind: "realtime" }>;
 
 /** How a dimension's key reads in a row. */
 export function rowLabel(dimension: core.VisitDimension, key: string): string {
-    if (dimension === "country") return `${core.countryFlag(key)} ${core.countryName(key)}`;
+    if (dimension === "country") return core.countryName(key);
     return key || "-";
 }
 
 /** A row's key as the screen shows it: a country with its flag, drawn rather than an emoji. */
-function RowLabel({ dimension, value }: { dimension: core.VisitDimension; value: string }) {
+export function RowLabel({ dimension, value }: { dimension: core.VisitDimension; value: string }) {
     if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
     return (
         <>
@@ -458,7 +458,7 @@ export function WorldMap({ rows, unavailable = false }: { rows: readonly core.Vi
                     return row && top > 0 ? Math.sqrt(row.visitors / top) : null;
                 }}
                 describe={(code) =>
-                    `${core.countryFlag(code)} ${core.countryName(code)}: ${t("map.visitors", {
+                    `${core.countryName(code)}: ${t("map.visitors", {
                         count: grouped(byCode.get(code)?.visitors ?? 0)
                     })}`
                 }
