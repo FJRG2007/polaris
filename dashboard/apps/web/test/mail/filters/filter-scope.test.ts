@@ -33,6 +33,7 @@ const db = {
     mailLabel: { findMany: vi.fn() },
     mailFolder: { findMany: vi.fn() },
     organization: { findMany: vi.fn() },
+    accessGrant: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     $transaction: vi.fn()
 };
 
@@ -373,6 +374,18 @@ describe("shared copies", () => {
         expect(written).not.toContain("sender@personal.example");
         expect(written).not.toContain("sender@work.example");
         expect(written).toContain(LABEL);
+        // Taken: it leaves the recipient's "Shared with you" list.
+        expect(db.accessGrant.deleteMany).toHaveBeenCalledWith({
+            where: { subjectType: "mail.filter", subjectId: RULE, principalType: "user", principalId: ME }
+        });
+    });
+
+    it("leaves the recipient's list when they dismiss it, and only theirs", async () => {
+        await filters.dismissSharedMailFilter(actor, RULE);
+        expect(db.accessGrant.deleteMany).toHaveBeenCalledWith({
+            where: { subjectType: "mail.filter", subjectId: RULE, principalType: "user", principalId: ME }
+        });
+        expect(db.mailRule.delete).not.toHaveBeenCalled();
     });
 
     it("says a filter is not worth sharing once what is private to its owner is taken out", async () => {

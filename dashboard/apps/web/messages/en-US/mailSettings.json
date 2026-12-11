@@ -594,7 +594,8 @@
             "savedRunning": "Filter saved. Applying it to the mail already in the inbox.",
             "notForwarded": "Mail already here is not forwarded.",
             "unverified": "Not forwarding: {to} is not a verified address on your account.",
-            "unreachable": "Polaris could not be reached. Try again."
+            "unreachable": "Polaris could not be reached. Try again.",
+            "more": "Only your first {count} filters are shown here. Delete some to see the rest."
         },
         "fieldParts": {
             "name": "{field} (name only)",
@@ -660,7 +661,8 @@
             "allMine": "All my mailboxes",
             "allOf": "All of {org}'s mailboxes",
             "unknown": "a mailbox you cannot see",
-            "pickOne": "Choose at least one mailbox"
+            "pickOne": "Choose at least one mailbox",
+            "more": "{count, plural, one {# more mailbox} other {# more mailboxes}}: search to find it."
         },
         "table": {
             "search": "Search filters",
@@ -697,7 +699,8 @@
         "shared": {
             "title": "Shared with you",
             "from": "From {from}:",
-            "accept": "Add to my filters"
+            "accept": "Add to my filters",
+            "dismiss": "Dismiss"
         },
         "share": {
             "button": "Share a copy",

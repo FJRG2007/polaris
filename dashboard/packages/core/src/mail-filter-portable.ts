@@ -127,7 +127,11 @@ export function mailFilterDoesSomething(actions: readonly { readonly kind: strin
  * (they travel by name, as in a file), no forward (the address is the
  * sender's), and no condition that quotes one of the sender's own addresses -
  * those are dropped, and a group left empty with them. Null when nothing that
- * matches or nothing that acts is left, which is a filter not worth sharing.
+ * matches or nothing that acts is left, which is a filter not worth sharing,
+ * and null when dropping them would make the copy catch more mail than the
+ * original did (a condition taken out of an "all" group, or an "any" group
+ * emptied while every group has to hold): the recipient would get a filter
+ * that does something the sender's never did.
  */
 export function mailFilterShareCopy(
     filter: { readonly name: string; readonly enabled: boolean; readonly definition: MailFilterDefinition },
@@ -139,14 +143,24 @@ export function mailFilterShareCopy(
         held.some(
             (address) => sameAddress(address, value) || value.toLowerCase().includes(address.toLowerCase())
         );
-    const groups = filter.definition.conditions.groups
-        .map<MailFilterGroup>((group) => ({
-            ...group,
-            items: group.items.filter(
-                (item) => !quotesPrivate(item.value) && !(item.alternatives ?? []).some(quotesPrivate)
-            )
-        }))
-        .filter((group) => group.items.length > 0);
+    const kept = filter.definition.conditions.groups.map<MailFilterGroup>((group) => ({
+        ...group,
+        items: group.items.filter(
+            (item) => !quotesPrivate(item.value) && !(item.alternatives ?? []).some(quotesPrivate)
+        )
+    }));
+    const everyGroup = filter.definition.conditions.match !== "any";
+    const broadened = kept.some((group, index) => {
+        const dropped = group.items.length < filter.definition.conditions.groups[index]!.items.length;
+        if (!dropped) return false;
+        // Fewer conditions that must all hold match more; fewer alternatives
+        // match less.
+        // A group emptied out stops counting: that loosens the filter only
+        // when every group had to hold.
+        return group.items.length > 0 ? group.match !== "any" : everyGroup;
+    });
+    if (broadened) return null;
+    const groups = kept.filter((group) => group.items.length > 0);
     const portable = mailFilterToPortable(
         {
             name: filter.name,

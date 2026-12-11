@@ -160,9 +160,7 @@ export async function requireMayShare(
             const state = await filterShareState(user.id, subjectId);
             if (state === "missing") throw new GrantError("You cannot share that");
             if (state === "empty")
-                throw new GrantError(
-                    "Without your own addresses and forwards, this filter has nothing left to share"
-                );
+                throw new GrantError(MAIL_FILTER_NOT_SHAREABLE);
             return;
         }
         case "dns.filter":
@@ -595,3 +593,8 @@ export async function shareHref(subject: core.GrantSubject, subjectId: string): 
     if (core.isCoreGrantSubject(subject)) return subjectHref(subject, subjectId);
     return (await appShareResolver(subject))?.href?.(subjectId) ?? null;
 }
+
+/** Why a mail filter cannot go out: it leans on the sender's own addresses
+ *  or forwards. Said in the reader's language by the share actions. */
+export const MAIL_FILTER_NOT_SHAREABLE =
+    "This filter depends on your own addresses or forwards, so it cannot be shared";

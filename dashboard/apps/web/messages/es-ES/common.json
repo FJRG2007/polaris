@@ -123,7 +123,8 @@
             "task.task": "una tarea",
             "place.place": "un lugar",
             "mail.mailbox": "un buzón"
-        }
+        },
+        "mailFilterNotShareable": "Este filtro depende de tus direcciones o reenvíos, así que no se puede compartir"
     },
     "mentions": {
         "unreadable": "No se ha podido leer esa búsqueda",

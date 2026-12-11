@@ -59,6 +59,7 @@ async function Filters({ user }: { user: { id: string; isAdmin: boolean } }) {
             labels={labels}
             filters={page.filters}
             orgs={page.orgs}
+            more={page.more ?? false}
             shared={shared}
             forwardTargets={targets}
         />

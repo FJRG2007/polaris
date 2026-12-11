@@ -594,7 +594,8 @@
             "savedRunning": "Filtro guardado. Aplicándolo al correo que ya está en la bandeja de entrada.",
             "notForwarded": "El correo que ya está aquí no se reenvía.",
             "unverified": "No se reenvía: {to} no es una dirección verificada de tu cuenta.",
-            "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo."
+            "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo.",
+            "more": "Solo se muestran tus primeros {count} filtros. Borra algunos para ver el resto."
         },
         "fieldParts": {
             "name": "{field} (solo el nombre)",
@@ -660,7 +661,8 @@
             "allMine": "Todos mis buzones",
             "allOf": "Todos los buzones de {org}",
             "unknown": "un buzón que no puedes ver",
-            "pickOne": "Elige al menos un buzón"
+            "pickOne": "Elige al menos un buzón",
+            "more": "{count, plural, one {# buzón más} other {# buzones más}}: búscalo."
         },
         "table": {
             "search": "Buscar filtros",
@@ -697,7 +699,8 @@
         "shared": {
             "title": "Compartidos contigo",
             "from": "De {from}:",
-            "accept": "Añadir a mis filtros"
+            "accept": "Añadir a mis filtros",
+            "dismiss": "Descartar"
         },
         "share": {
             "button": "Compartir copia",

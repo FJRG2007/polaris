@@ -123,7 +123,8 @@
             "task.task": "one task",
             "place.place": "a place",
             "mail.mailbox": "a mailbox"
-        }
+        },
+        "mailFilterNotShareable": "This filter depends on your own addresses or forwards, so it cannot be shared"
     },
     "mentions": {
         "unreadable": "That search could not be read",

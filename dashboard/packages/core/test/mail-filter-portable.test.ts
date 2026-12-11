@@ -169,3 +169,35 @@ describe("a shared copy", () => {
         expect(mailFilterShareCopy(onlyForward, names, [])).toBeNull();
     });
 });
+
+describe("a shared copy never catches more than the original", () => {
+    const twoConditions = (match: "all" | "any") => ({
+        name: "Invoices",
+        enabled: true,
+        definition: {
+            ...definition([{ id: "stp1", kind: "trash" }]),
+            conditions: {
+                match: "all" as const,
+                groups: [
+                    {
+                        id: "grp1",
+                        match,
+                        items: [
+                            { id: "cnd1", kind: "to" as const, operator: "is" as const, value: "me@work.example" },
+                            { id: "cnd2", kind: "subject" as const, operator: "contains" as const, value: "invoice" }
+                        ]
+                    }
+                ]
+            }
+        }
+    });
+
+    it("is refused when a condition on the sender's own address had to hold", () => {
+        expect(mailFilterShareCopy(twoConditions("all"), names, ["me@work.example"])).toBeNull();
+    });
+
+    it("keeps the rest when the sender's address was only one alternative", () => {
+        const copy = mailFilterShareCopy(twoConditions("any"), names, ["me@work.example"]);
+        expect(copy?.definition.conditions.groups[0]!.items.map((item) => item.value)).toEqual(["invoice"]);
+    });
+});

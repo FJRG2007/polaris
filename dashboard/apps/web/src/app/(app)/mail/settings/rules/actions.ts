@@ -194,6 +194,18 @@ export async function acceptSharedFilterAction(id: string, input: unknown) {
     }
 }
 
+export async function dismissSharedFilterAction(id: string): Promise<{ error?: string }> {
+    const who = await actor();
+    if (!isUuid(id)) return { error: (await getTranslations("mail"))("errors.ruleRemove") };
+    try {
+        await filters.dismissSharedMailFilter(who, id);
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.ruleRemove");
+    }
+}
+
 async function translatedResult(result: filters.MailFilterImportResult): Promise<filters.MailFilterImportResult> {
     const t = await getTranslations("mail");
     return {

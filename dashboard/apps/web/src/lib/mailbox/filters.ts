@@ -73,7 +73,13 @@ export interface MailFiltersPage {
     /** In the order they run: each organization's, then the reader's own. */
     readonly filters: MailFilterView[];
     readonly orgs: MailFilterOrg[];
+    /** The reader has more filters of their own than the table shows. */
+    readonly more?: boolean;
 }
+
+/** How many of the organizations' mailboxes a manager is offered to choose
+ *  from at once; the picker says so when there are more. */
+export const ORG_MAILBOX_CHOICES = 2000;
 
 const VIEW_SELECT = {
     ...RULE_COLUMNS,
@@ -149,7 +155,7 @@ export async function listMailFilters(actor: OrgActor): Promise<MailFiltersPage>
         prisma.mailRule.findMany({
             where: { ownerId: actor.id, orgId: null },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-            take: core.MAIL_FILTER_OWNER_LIMIT,
+            take: core.MAIL_FILTER_OWNER_LIMIT + 1,
             select: VIEW_SELECT
         }),
         prisma.mailAccount.findMany({
@@ -158,10 +164,14 @@ export async function listMailFilters(actor: OrgActor): Promise<MailFiltersPage>
         }),
         managedOrgIds(actor)
     ]);
+    const more = mine.length > core.MAIL_FILTER_OWNER_LIMIT;
+    if (more) mine.length = core.MAIL_FILTER_OWNER_LIMIT;
     const heldIds = new Set(held.map((row) => row.id));
-    const orgIds = [...new Set([...managed, ...held.flatMap((row) => (row.orgId ? [row.orgId] : []))])];
+    const orgIds = [
+        ...new Set([...managed, ...held.flatMap((row) => (row.orgId ? [row.orgId] : []))])
+    ];
     if (orgIds.length === 0)
-        return { filters: (mine as ViewRow[]).map((row) => toView(row, true)), orgs: [] };
+        return { filters: (mine as ViewRow[]).map((row) => toView(row, true)), orgs: [], more };
 
     const [orgRows, orgFilters, orgMailboxes] = await Promise.all([
         prisma.organization.findMany({
@@ -176,7 +186,10 @@ export async function listMailFilters(actor: OrgActor): Promise<MailFiltersPage>
                     // Where they only hold a mailbox: the filters that apply to it.
                     {
                         orgId: { in: orgIds.filter((id) => !managed.includes(id)) },
-                        OR: [{ scope: "all" }, { mailboxes: { some: { accountId: { in: [...heldIds] } } } }]
+                        OR: [
+                            { scope: "all" },
+                            { mailboxes: { some: { accountId: { in: [...heldIds] } } } }
+                        ]
                     }
                 ]
             },
@@ -188,6 +201,7 @@ export async function listMailFilters(actor: OrgActor): Promise<MailFiltersPage>
             ? prisma.mailAccount.findMany({
                   where: { orgId: { in: managed } },
                   orderBy: [{ address: "asc" }],
+                  take: ORG_MAILBOX_CHOICES,
                   select: {
                       id: true,
                       orgId: true,
@@ -220,7 +234,8 @@ export async function listMailFilters(actor: OrgActor): Promise<MailFiltersPage>
         });
     return {
         filters: [...fromOrgs, ...(mine as ViewRow[]).map((row) => toView(row, true))],
-        orgs
+        orgs,
+        more
     };
 }
 
@@ -252,7 +267,8 @@ async function scopeMailboxes(
         where: { id: { in: scope.mailboxes }, ...whose },
         select: { id: true }
     });
-    if (rows.length !== scope.mailboxes.length) throw new MailRuleError("That mailbox is not yours.");
+    if (rows.length !== scope.mailboxes.length)
+        throw new MailRuleError("That mailbox is not yours.");
     return scope.mailboxes;
 }
 
@@ -260,7 +276,11 @@ function ownerWhere(actor: OrgActor, owner: core.MailFilterOwner) {
     return owner.kind === "org" ? { orgId: owner.orgId } : { ownerId: actor.id, orgId: null };
 }
 
-async function requireRoom(actor: OrgActor, owner: core.MailFilterOwner, adding = 1): Promise<void> {
+async function requireRoom(
+    actor: OrgActor,
+    owner: core.MailFilterOwner,
+    adding = 1
+): Promise<void> {
     const count = await prisma.mailRule.count({ where: ownerWhere(actor, owner) });
     if (count + adding > core.MAIL_FILTER_OWNER_LIMIT)
         throw new MailRuleError("There are as many filters here as can be kept.");
@@ -284,7 +304,9 @@ const APPLY_WAIT_MS = 4000;
 /** Run a filter over the inboxes it applies to, behind the caller; the number
  *  it caught if that finished within the wait, else null. */
 async function applyOver(ruleId: string, mailboxes: readonly string[]): Promise<number | null> {
-    const runs = mailboxes.map((accountId) => runOverInbox(accountId, ruleId) ?? Promise.resolve(null));
+    const runs = mailboxes.map(
+        (accountId) => runOverInbox(accountId, ruleId) ?? Promise.resolve(null)
+    );
     if (runs.length === 0) return 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const counted = await Promise.race([
@@ -321,7 +343,11 @@ export async function saveMailFilter(
     const mailboxes = await scopeMailboxes(actor, owner, scope);
     if (owner.kind === "me") {
         // The folder a move files into is on the one mailbox the filter is on.
-        await checkTargets(actor.id, scope.kind === "selected" ? scope.mailboxes[0]! : "", filter.definition);
+        await checkTargets(
+            actor.id,
+            scope.kind === "selected" ? scope.mailboxes[0]! : "",
+            filter.definition
+        );
     }
     const data = {
         ...rowData(filter.name, filter.enabled, filter.definition),
@@ -370,12 +396,17 @@ export async function saveMailFilter(
             ...(owner.kind === "org" ? { orgId: owner.orgId } : {})
         }
     });
-    if (owner.kind === "org" || !filter.enabled || !filter.applyToExisting) return { id: saved!, applied: null };
+    if (owner.kind === "org" || !filter.enabled || !filter.applyToExisting)
+        return { id: saved!, applied: null };
     return { id: saved!, applied: await applyOver(saved!, mailboxes) };
 }
 
 /** Switch one on or off without opening it. */
-export async function setMailFilterEnabled(actor: OrgActor, id: string, enabled: boolean): Promise<void> {
+export async function setMailFilterEnabled(
+    actor: OrgActor,
+    id: string,
+    enabled: boolean
+): Promise<void> {
     await writable(actor, id);
     await prisma.mailRule.update({ where: { id }, data: { enabled } });
     await recordAudit({
@@ -392,14 +423,25 @@ export async function deleteMailFilter(actor: OrgActor, id: string): Promise<voi
     // Whoever it was shared with loses the copy they had not taken yet.
     const { forgetSubject } = await import("@/lib/access/forget");
     await forgetSubject("mail.filter", [id]);
-    await recordAudit({ actorId: actor.id, action: "mail.filter.delete", targetType: "mail-filter", targetId: id });
+    await recordAudit({
+        actorId: actor.id,
+        action: "mail.filter.delete",
+        targetType: "mail-filter",
+        targetId: id
+    });
 }
 
 /** A copy right below it, switched off, so it never runs twice over the same
  *  mail before it is changed. Same owner, same scope. */
-export async function duplicateMailFilter(actor: OrgActor, id: string, name: string): Promise<string> {
+export async function duplicateMailFilter(
+    actor: OrgActor,
+    id: string,
+    name: string
+): Promise<string> {
     const row = await writable(actor, id);
-    const owner: core.MailFilterOwner = row.orgId ? { kind: "org", orgId: row.orgId } : { kind: "me" };
+    const owner: core.MailFilterOwner = row.orgId
+        ? { kind: "org", orgId: row.orgId }
+        : { kind: "me" };
     await requireRoom(actor, owner);
     const scope = scopeOf(row);
     const named = scope.kind === "selected" ? scope.mailboxes : [];
@@ -451,10 +493,14 @@ export async function reorderMailFilters(
     const rest = current.map((row) => row.id).filter((id) => !asked.includes(id));
     const next = [...asked, ...rest];
     const was = new Map(current.map((row) => [row.id, row.position]));
-    const changed = next.flatMap((id, position) => (was.get(id) === position ? [] : [{ id, position }]));
+    const changed = next.flatMap((id, position) =>
+        was.get(id) === position ? [] : [{ id, position }]
+    );
     if (changed.length === 0) return;
     await prisma.$transaction(
-        changed.map((one) => prisma.mailRule.update({ where: { id: one.id }, data: { position: one.position } }))
+        changed.map((one) =>
+            prisma.mailRule.update({ where: { id: one.id }, data: { position: one.position } })
+        )
     );
     await recordAudit({
         actorId: actor.id,
@@ -481,7 +527,10 @@ export async function runMailFilterOverInbox(actor: OrgActor, id: string): Promi
  *  written by name. Their own folders only: an organization's filter has none. */
 async function namesFor(userId: string): Promise<core.MailFilterNames> {
     const [folders, labels] = await Promise.all([
-        prisma.mailFolder.findMany({ where: { account: { userId } }, select: { id: true, name: true } }),
+        prisma.mailFolder.findMany({
+            where: { account: { userId } },
+            select: { id: true, name: true }
+        }),
         prisma.mailLabel.findMany({ where: { userId }, select: { id: true, name: true } })
     ]);
     const folderNames = new Map(folders.map((row) => [row.id, row.name]));
@@ -491,7 +540,10 @@ async function namesFor(userId: string): Promise<core.MailFilterNames> {
 
 /** The chosen filters as a file, in the order they run. Only filters this
  *  person can see. */
-export async function exportMailFilters(actor: OrgActor, ids: readonly string[]): Promise<core.MailFilterFile> {
+export async function exportMailFilters(
+    actor: OrgActor,
+    ids: readonly string[]
+): Promise<core.MailFilterFile> {
     const page = await listMailFilters(actor);
     const wanted = new Set(ids);
     const chosen = page.filters.filter((filter) => wanted.has(filter.id));
@@ -525,14 +577,22 @@ export async function importMailFilters(
     const mailboxes = await scopeMailboxes(actor, owner, input.scope);
     await requireRoom(actor, owner, input.file.filters.length);
     const single =
-        input.scope.kind === "selected" && input.scope.mailboxes.length === 1 ? input.scope.mailboxes[0]! : null;
+        input.scope.kind === "selected" && input.scope.mailboxes.length === 1
+            ? input.scope.mailboxes[0]!
+            : null;
     const needs = core.mailFilterPortableNeeds(input.file.filters);
     const key = core.mailFilterNameKey;
 
     const [labels, folders] = await Promise.all([
-        prisma.mailLabel.findMany({ where: { userId: actor.id }, select: { id: true, name: true } }),
+        prisma.mailLabel.findMany({
+            where: { userId: actor.id },
+            select: { id: true, name: true }
+        }),
         single
-            ? prisma.mailFolder.findMany({ where: { accountId: single }, select: { id: true, name: true, path: true } })
+            ? prisma.mailFolder.findMany({
+                  where: { accountId: single },
+                  select: { id: true, name: true, path: true }
+              })
             : Promise.resolve([] as { id: string; name: string; path: string }[])
     ]);
 
@@ -544,7 +604,8 @@ export async function importMailFilters(
         const target = input.labels[key(name)] ?? { kind: "create" };
         if (target.kind === "skip") continue;
         if (target.kind === "existing") {
-            if (!labels.some((row) => row.id === target.id)) throw new MailRuleError("That label is not one of yours.");
+            if (!labels.some((row) => row.id === target.id))
+                throw new MailRuleError("That label is not one of yours.");
             labelIds.set(key(name), target.id);
             continue;
         }
@@ -570,7 +631,9 @@ export async function importMailFilters(
                 folderIds.set(key(name), target.id);
                 continue;
             }
-            const same = folders.find((row) => key(row.name) === key(name) || key(row.path) === key(name));
+            const same = folders.find(
+                (row) => key(row.name) === key(name) || key(row.path) === key(name)
+            );
             if (same) {
                 folderIds.set(key(name), same.id);
                 continue;
@@ -616,13 +679,18 @@ export async function importMailFilters(
         )
     );
     const made = new Map<string, string>();
+    const madeLabels: string[] = [];
     for (const [placeholder, name] of newLabels) {
-        if (used.has(placeholder)) made.set(placeholder, await createLabel(actor.id, name.trim(), "#6366f1"));
+        if (!used.has(placeholder)) continue;
+        const id = await createLabel(actor.id, name.trim(), "#6366f1");
+        made.set(placeholder, id);
+        madeLabels.push(id);
     }
     if (single && [...newFolders.keys()].some((placeholder) => used.has(placeholder))) {
         const { createFolderNamed } = await import("./messages");
         for (const [placeholder, name] of newFolders) {
-            if (used.has(placeholder)) made.set(placeholder, await createFolderNamed(actor.id, single, name));
+            if (used.has(placeholder))
+                made.set(placeholder, await createFolderNamed(actor.id, single, name));
         }
     }
     const resolved = kept.map(({ portable, definition }) => ({
@@ -640,30 +708,45 @@ export async function importMailFilters(
     }));
 
     const named = input.scope.kind === "selected" ? input.scope.mailboxes : [];
-    const rows = await prisma.$transaction(async (tx) => {
-        const last = await tx.mailRule.findFirst({
-            where: ownerWhere(actor, owner),
-            orderBy: { position: "desc" },
-            select: { position: true }
+    const rows = await prisma
+        .$transaction(
+            async (tx) => {
+                const last = await tx.mailRule.findFirst({
+                    where: ownerWhere(actor, owner),
+                    orderBy: { position: "desc" },
+                    select: { position: true }
+                });
+                const start = (last?.position ?? -1) + 1;
+                const out: { id: string }[] = [];
+                for (const [index, { portable, definition }] of resolved.entries()) {
+                    out.push(
+                        await tx.mailRule.create({
+                            data: {
+                                ...rowData(portable.name, portable.enabled, definition),
+                                ...scopeData(owner, input.scope),
+                                ownerId: actor.id,
+                                position: start + index,
+                                mailboxes: { create: named.map((accountId) => ({ accountId })) }
+                            },
+                            select: { id: true }
+                        })
+                    );
+                }
+                return out;
+            },
+            // A full file is a hundred filters with their mailboxes: more than
+            // the default five seconds on a busy database.
+            { timeout: 60_000, maxWait: 10_000 }
+        )
+        .catch(async (caught: unknown) => {
+            // Nothing was written, so the labels made for it go too. Folders
+            // made on the mail server stay, and a retry finds them by name.
+            if (madeLabels.length > 0)
+                await prisma.mailLabel
+                    .deleteMany({ where: { id: { in: madeLabels }, userId: actor.id } })
+                    .catch(() => undefined);
+            throw caught;
         });
-        const start = (last?.position ?? -1) + 1;
-        const out: { id: string }[] = [];
-        for (const [index, { portable, definition }] of resolved.entries()) {
-            out.push(
-                await tx.mailRule.create({
-                    data: {
-                        ...rowData(portable.name, portable.enabled, definition),
-                        ...scopeData(owner, input.scope),
-                        ownerId: actor.id,
-                        position: start + index,
-                        mailboxes: { create: named.map((accountId) => ({ accountId })) }
-                    },
-                    select: { id: true }
-                })
-            );
-        }
-        return out;
-    });
     for (const row of rows) {
         await recordAudit({
             actorId: actor.id,
@@ -697,7 +780,9 @@ type ShareRow = Parameters<typeof definitionOf>[0] & { name: string; enabled: bo
 
 /** What a copy of one person's filter is built against: their names and the
  *  addresses it must never quote. */
-async function shareContext(ownerId: string): Promise<{ names: core.MailFilterNames; addresses: string[] }> {
+async function shareContext(
+    ownerId: string
+): Promise<{ names: core.MailFilterNames; addresses: string[] }> {
     const [names, addresses] = await Promise.all([namesFor(ownerId), privateAddresses(ownerId)]);
     return { names, addresses };
 }
@@ -718,7 +803,10 @@ async function shareCopy(
 
 /** Whether a filter can be shared by this person: theirs, and still something
  *  once what is private to them is taken out. */
-export async function filterShareState(userId: string, id: string): Promise<"missing" | "empty" | "ok"> {
+export async function filterShareState(
+    userId: string,
+    id: string
+): Promise<"missing" | "empty" | "ok"> {
     if (!isUuid(id)) return "missing";
     const row = await prisma.mailRule.findFirst({
         where: { id, ownerId: userId, orgId: null },
@@ -742,11 +830,21 @@ export async function listSharedMailFilters(userId: string): Promise<SharedMailF
     const rows = await prisma.mailRule.findMany({
         where: { id: { in: ids }, ownerId: { not: null }, orgId: null },
         orderBy: { createdAt: "desc" },
-        select: { ...RULE_COLUMNS, ownerId: true, owner: { select: { name: true, username: true } } }
+        select: {
+            ...RULE_COLUMNS,
+            ownerId: true,
+            owner: { select: { name: true, username: true } }
+        }
     });
-    const owners = [...new Set(rows.flatMap((row) => (row.ownerId && row.ownerId !== userId ? [row.ownerId] : [])))];
+    const owners = [
+        ...new Set(
+            rows.flatMap((row) => (row.ownerId && row.ownerId !== userId ? [row.ownerId] : []))
+        )
+    ];
     const contexts = new Map(
-        await Promise.all(owners.map(async (ownerId) => [ownerId, await shareContext(ownerId)] as const))
+        await Promise.all(
+            owners.map(async (ownerId) => [ownerId, await shareContext(ownerId)] as const)
+        )
     );
     const out: SharedMailFilter[] = [];
     for (const row of rows) {
@@ -770,7 +868,8 @@ export async function acceptSharedMailFilter(
     choice: Omit<core.MailFilterImportInput, "file">
 ): Promise<MailFilterImportResult> {
     const capability = await grantedCapability(actor.id, "mail.filter", id);
-    if (!core.atLeast("mail.filter", capability, "view")) throw new MailRuleError("That rule is not on this mailbox.");
+    if (!core.atLeast("mail.filter", capability, "view"))
+        throw new MailRuleError("That rule is not on this mailbox.");
     const row = await prisma.mailRule.findFirst({
         where: { id, ownerId: { not: null }, orgId: null },
         select: { ...RULE_COLUMNS, ownerId: true }
@@ -778,7 +877,12 @@ export async function acceptSharedMailFilter(
     if (!row?.ownerId) throw new MailRuleError("That rule is not on this mailbox.");
     const filter = await shareCopy(row.ownerId, row);
     if (!filter) throw new MailRuleError("That rule is not on this mailbox.");
-    const result = await importMailFilters(actor, { ...choice, file: core.mailFilterFile([filter]) });
+    const result = await importMailFilters(actor, {
+        ...choice,
+        file: core.mailFilterFile([filter])
+    });
+    // Taken: it leaves "Shared with you", so it cannot be added twice.
+    if (result.created > 0) await letGoOfShare(actor.id, id);
     await recordAudit({
         actorId: actor.id,
         action: "mail.filter.accept",
@@ -786,4 +890,29 @@ export async function acceptSharedMailFilter(
         targetId: id
     });
     return result;
+}
+
+/** Drop what this person was handed of a shared filter. The sender's filter
+ *  and anybody else's share of it stay. */
+async function letGoOfShare(userId: string, id: string): Promise<void> {
+    await prisma.accessGrant.deleteMany({
+        where: {
+            subjectType: "mail.filter",
+            subjectId: id,
+            principalType: "user",
+            principalId: userId
+        }
+    });
+}
+
+/** Turn down a filter shared with this person: it leaves their list. */
+export async function dismissSharedMailFilter(actor: OrgActor, id: string): Promise<void> {
+    if (!isUuid(id)) return;
+    await letGoOfShare(actor.id, id);
+    await recordAudit({
+        actorId: actor.id,
+        action: "mail.filter.dismiss",
+        targetType: "mail-filter",
+        targetId: id
+    });
 }

@@ -112,7 +112,12 @@ export function appliesToMailbox(account: { id: string; userId: string; orgId: s
     return {
         OR: [
             { accountId: account.id },
-            { ownerId: account.userId, orgId: null, accountId: null, OR: [{ scope: "all" }, named] },
+            {
+                ownerId: account.userId,
+                orgId: null,
+                accountId: null,
+                OR: [{ scope: "all" }, named]
+            },
             ...(account.orgId ? [{ orgId: account.orgId, OR: [{ scope: "all" }, named] }] : [])
         ]
     };
@@ -126,7 +131,9 @@ async function mailboxOwner(
         where: { id: accountId },
         select: { id: true, userId: true, orgId: true }
     });
-    return account ? { id: account.id, userId: account.userId, orgId: account.orgId ?? null } : null;
+    return account
+        ? { id: account.id, userId: account.userId, orgId: account.orgId ?? null }
+        : null;
 }
 
 /**
@@ -146,10 +153,7 @@ async function rulesFor(accountId: string): Promise<core.MailRule[]> {
         orderBy: { position: "asc" },
         select: { ...RULE_COLUMNS, orgId: true }
     });
-    const ordered = [
-        ...rows.filter((row) => row.orgId),
-        ...rows.filter((row) => !row.orgId)
-    ];
+    const ordered = [...rows.filter((row) => row.orgId), ...rows.filter((row) => !row.orgId)];
     return ordered.map((row) => {
         const rule = toRule(row);
         if (!row.orgId) return rule;
@@ -739,6 +743,14 @@ export async function checkTargets(
 }
 
 /** What a filter is written as, in both the new column and the old ones. */
+/** A person's filters across all their mailboxes stay within what the
+ *  filters table can show. */
+async function requireOwnerRoom(userId: string): Promise<void> {
+    const held = await prisma.mailRule.count({ where: { ownerId: userId, orgId: null } });
+    if (held >= core.MAIL_FILTER_OWNER_LIMIT)
+        throw new MailRuleError("There are as many filters here as can be kept.");
+}
+
 export function rowData(name: string, enabled: boolean, definition: core.MailFilterDefinition) {
     const legacy = core.mailFilterLegacy(definition);
     return {
@@ -814,6 +826,7 @@ export async function saveFilter(
         ]);
         if (count >= core.MAIL_FILTER_LIMITS.filters)
             throw new MailRuleError("This mailbox has as many filters as it can hold.");
+        await requireOwnerRoom(userId);
         const created = await prisma.mailRule.create({
             data: {
                 accountId,
@@ -928,6 +941,7 @@ export async function duplicateRule(
     const count = await prisma.mailRule.count({ where: { accountId } });
     if (count >= core.MAIL_FILTER_LIMITS.filters)
         throw new MailRuleError("This mailbox has as many filters as it can hold.");
+    await requireOwnerRoom(userId);
     const id = await prisma.$transaction(async (tx) => {
         await tx.mailRule.updateMany({
             where: { ownerId: userId, orgId: null, position: { gt: row.position } },

@@ -22,6 +22,9 @@ export interface ScopeMailbox {
 
 const FIELDS: readonly SearchSpec<ScopeMailbox>[] = [{ text: (one) => one.address }, { text: (one) => one.hint }];
 
+/** At most this many rows are drawn; a search narrows the rest. */
+const SHOWN_AT_ONCE = 100;
+
 /** The list stays this short before it scrolls. */
 const LIST_HEIGHT = "max-h-56";
 
@@ -77,7 +80,7 @@ export function ScopePicker({
                         />
                     ) : null}
                     <ul className={cn(LIST_HEIGHT, "flex min-w-0 flex-col gap-1 overflow-y-auto")}>
-                        {shown.map((mailbox) => (
+                        {shown.slice(0, SHOWN_AT_ONCE).map((mailbox) => (
                             <li key={mailbox.id} className="min-w-0">
                                 <label className={cn(settingType.body, "flex min-w-0 items-center gap-2 py-0.5")}>
                                     <Checkbox
@@ -105,6 +108,11 @@ export function ScopePicker({
                             </li>
                         ) : null}
                     </ul>
+                    {shown.length > SHOWN_AT_ONCE ? (
+                        <p className={settingType.hint}>
+                            {t("rules.scope.more", { count: shown.length - SHOWN_AT_ONCE })}
+                        </p>
+                    ) : null}
                     <p className={settingType.hint}>{t("rules.scope.count", { count: chosen.length })}</p>
                 </div>
             ) : null}

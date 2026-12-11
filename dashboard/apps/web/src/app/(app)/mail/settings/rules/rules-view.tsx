@@ -63,6 +63,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { previewFilterAction } from "@/app/(app)/mail/actions";
 import {
     deleteFilterAction,
+    dismissSharedFilterAction,
     duplicateFilterAction,
     exportFiltersAction,
     reorderFiltersAction,
@@ -146,6 +147,7 @@ export function RulesView({
     labels,
     filters,
     orgs,
+    more = false,
     shared,
     forwardTargets
 }: {
@@ -154,11 +156,29 @@ export function RulesView({
     labels: MailLabelView[];
     filters: MailFilterView[];
     orgs: MailFilterOrg[];
+    /** The reader has more filters of their own than the table holds. */
+    more?: boolean;
     shared: SharedMailFilter[];
     forwardTargets: string[];
 }) {
     const router = useRouter();
     const toast = useToast();
+    // A shared filter turned down leaves at once and comes back if that fails.
+    const [dismissing, setDismissing] = useState<ReadonlySet<string>>(() => new Set());
+    const dismiss = async (id: string) => {
+        setDismissing((now) => new Set(now).add(id));
+        const answer = await dismissSharedFilterAction(id);
+        if (answer.error) {
+            setDismissing((now) => {
+                const next = new Set(now);
+                next.delete(id);
+                return next;
+            });
+            toast.show({ title: answer.error });
+            return;
+        }
+        router.refresh();
+    };
     const t = useTranslations("mailSettings");
     const [confirm, confirmDialog] = useConfirm();
     const params = useSearchParams();
@@ -700,6 +720,11 @@ export function RulesView({
                 <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="text-[13px] font-medium">{t("rules.tableTitle")}</h2>
                     <p className={settingType.hint}>{t("rules.hint")}</p>
+                    {more ? (
+                        <p className={cn(settingType.hint, "text-warning-ink")}>
+                            {t("rules.list.more", { count: core.MAIL_FILTER_OWNER_LIMIT })}
+                        </p>
+                    ) : null}
                 </div>
                 <div className="ms-auto flex flex-wrap items-center gap-2">
                     <input
@@ -763,44 +788,58 @@ export function RulesView({
                         {t("rules.shared.title")}
                     </h3>
                     <ul className="flex min-w-0 flex-col gap-2">
-                        {shared.map((one) => (
-                            <li key={one.id} className="flex min-w-0 flex-wrap items-start gap-2">
-                                <div className="min-w-0 flex-[1_1_16rem]">
-                                    <p
-                                        className={cn(settingType.body, "truncate font-medium")}
-                                        title={one.filter.name}
-                                    >
-                                        {one.filter.name}
-                                    </p>
-                                    <p
-                                        className={cn(
-                                            settingType.hint,
-                                            "break-words [overflow-wrap:anywhere]"
-                                        )}
-                                    >
-                                        {t("rules.shared.from", { from: one.from })}{" "}
-                                        {portableSentence(one.filter, t)}
-                                    </p>
-                                </div>
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="ms-auto shrink-0"
-                                    disabled={full}
-                                    title={full ? t("rules.list.full") : undefined}
-                                    onClick={() =>
-                                        setImporting({
-                                            kind: "shared",
-                                            id: one.id,
-                                            from: one.from,
-                                            filter: one.filter
-                                        })
-                                    }
+                        {shared
+                            .filter((one) => !dismissing.has(one.id))
+                            .map((one) => (
+                                <li
+                                    key={one.id}
+                                    className="flex min-w-0 flex-wrap items-start gap-2"
                                 >
-                                    {t("rules.shared.accept")}
-                                </Button>
-                            </li>
-                        ))}
+                                    <div className="min-w-0 flex-[1_1_16rem]">
+                                        <p
+                                            className={cn(settingType.body, "truncate font-medium")}
+                                            title={one.filter.name}
+                                        >
+                                            {one.filter.name}
+                                        </p>
+                                        <p
+                                            className={cn(
+                                                settingType.hint,
+                                                "break-words [overflow-wrap:anywhere]"
+                                            )}
+                                        >
+                                            {t("rules.shared.from", { from: one.from })}{" "}
+                                            {portableSentence(one.filter, t)}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        className="ms-auto shrink-0"
+                                        disabled={full}
+                                        title={full ? t("rules.list.full") : undefined}
+                                        onClick={() =>
+                                            setImporting({
+                                                kind: "shared",
+                                                id: one.id,
+                                                from: one.from,
+                                                filter: one.filter
+                                            })
+                                        }
+                                    >
+                                        {t("rules.shared.accept")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="shrink-0"
+                                        disabled={dismissing.has(one.id)}
+                                        onClick={() => void dismiss(one.id)}
+                                    >
+                                        {t("rules.shared.dismiss")}
+                                    </Button>
+                                </li>
+                            ))}
                     </ul>
                 </section>
             ) : null}
