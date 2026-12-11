@@ -1677,9 +1677,7 @@
             "cookie": "polaris.session_token=2pxeluQFFQd5epdRXzLUglKIVPoQoUSf.%2FNU6uVwclUqvfk7HjDXexPXn6DO6TeVLYPdRS6531Bs%3D; polaris.session_data.1=x; polaris.session_data.01=y; polaris.session_data.a=z",
             "answered": true,
             "rowDeleted": false,
-            "setCookies": [
-                "polaris.session_data.1=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
-            ]
+            "setCookies": ["polaris.session_data.1=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"]
         },
         {
             "label": "two session cookies, the real one first",

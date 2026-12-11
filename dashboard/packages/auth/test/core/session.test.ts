@@ -34,15 +34,36 @@ describe("renewal and expiry instants", () => {
 
 describe("readSession", () => {
     it("answers a live session without touching the cookie", async () => {
-        const { store } = fakeSessionStore([{ token: TOKEN, expiresAt: at(POLICY.expiresIn * 1000), updatedAt: NOW, userId: "u1" }]);
-        const result = await readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store, now: () => NOW });
-        expect(result).toMatchObject({ status: "active", renewed: false, setCookies: [], user: { id: "u1" } });
+        const { store } = fakeSessionStore([
+            { token: TOKEN, expiresAt: at(POLICY.expiresIn * 1000), updatedAt: NOW, userId: "u1" }
+        ]);
+        const result = await readSession({
+            cookieHeader: COOKIE,
+            secret: SECRET,
+            policy: POLICY,
+            store,
+            now: () => NOW
+        });
+        expect(result).toMatchObject({
+            status: "active",
+            renewed: false,
+            setCookies: [],
+            user: { id: "u1" }
+        });
     });
 
     it("signs a renewed session out cleanly when its row is gone before the write", async () => {
-        const { store, sessions } = fakeSessionStore([{ token: TOKEN, expiresAt: at(60_000), updatedAt: NOW, userId: "u1" }]);
+        const { store, sessions } = fakeSessionStore([
+            { token: TOKEN, expiresAt: at(60_000), updatedAt: NOW, userId: "u1" }
+        ]);
         const vanishing = { ...store, renew: async () => (sessions.clear(), null) };
-        const result = await readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store: vanishing, now: () => NOW });
+        const result = await readSession({
+            cookieHeader: COOKIE,
+            secret: SECRET,
+            policy: POLICY,
+            store: vanishing,
+            now: () => NOW
+        });
         expect(result.status).toBe("lost");
         expect(result.setCookies.map((line) => line.split(";")[0])).toEqual([
             "polaris.session_token=",
@@ -53,16 +74,33 @@ describe("readSession", () => {
 
     it("lets a store failure reach the caller instead of answering no session", async () => {
         const { store } = fakeSessionStore();
-        const failing = { ...store, find: async () => Promise.reject(new Error("database unavailable")) };
-        await expect(readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store: failing })).rejects.toThrow("database unavailable");
+        const failing = {
+            ...store,
+            find: async () => Promise.reject(new Error("database unavailable"))
+        };
+        await expect(
+            readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store: failing })
+        ).rejects.toThrow("database unavailable");
     });
 
     it("never asks the store about a cookie whose tag does not verify", async () => {
         const { store } = fakeSessionStore();
         let asked = false;
-        const watching = { ...store, find: async (token: string) => ((asked = true), store.find(token)) };
-        const forged = serializeSignedCookie("polaris.session_token", TOKEN, "another secret").split(";")[0]!;
-        const result = await readSession({ cookieHeader: forged, secret: SECRET, policy: POLICY, store: watching });
+        const watching = {
+            ...store,
+            find: async (token: string) => ((asked = true), store.find(token))
+        };
+        const forged = serializeSignedCookie(
+            "polaris.session_token",
+            TOKEN,
+            "another secret"
+        ).split(";")[0]!;
+        const result = await readSession({
+            cookieHeader: forged,
+            secret: SECRET,
+            policy: POLICY,
+            store: watching
+        });
         expect(result).toEqual({ status: "none", setCookies: [] });
         expect(asked).toBe(false);
     });
@@ -70,13 +108,23 @@ describe("readSession", () => {
     it("answers no session for an empty or absent Cookie header", async () => {
         const { store } = fakeSessionStore();
         for (const header of [null, "", ";", "polaris.session_token="]) {
-            expect(await readSession({ cookieHeader: header, secret: SECRET, policy: POLICY, store })).toEqual({ status: "none", setCookies: [] });
+            expect(
+                await readSession({ cookieHeader: header, secret: SECRET, policy: POLICY, store })
+            ).toEqual({ status: "none", setCookies: [] });
         }
     });
 
     it("renews a session read at its last valid instant for the full lifetime", async () => {
-        const { store, sessions } = fakeSessionStore([{ token: TOKEN, expiresAt: NOW, updatedAt: at(-POLICY.expiresIn * 1000), userId: "u1" }]);
-        const result = await readSession({ cookieHeader: COOKIE, secret: SECRET, policy: POLICY, store, now: () => NOW });
+        const { store, sessions } = fakeSessionStore([
+            { token: TOKEN, expiresAt: NOW, updatedAt: at(-POLICY.expiresIn * 1000), userId: "u1" }
+        ]);
+        const result = await readSession({
+            cookieHeader: COOKIE,
+            secret: SECRET,
+            policy: POLICY,
+            store,
+            now: () => NOW
+        });
         expect(result).toMatchObject({ status: "active", renewed: true });
         expect(sessions.get(TOKEN)!.expiresAt).toEqual(at(POLICY.expiresIn * 1000));
         expect(result.setCookies).toEqual([

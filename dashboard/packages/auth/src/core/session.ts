@@ -89,7 +89,12 @@ export type SessionReadResult<S, U> = {
     readonly setCookies: string[];
 } & (
     | { readonly status: "none" }
-    | { readonly status: "active"; readonly session: S; readonly user: U; readonly renewed: boolean }
+    | {
+          readonly status: "active";
+          readonly session: S;
+          readonly user: U;
+          readonly renewed: boolean;
+      }
     /** Renewal found the row gone between the read and the write. */
     | { readonly status: "lost" }
 );
@@ -103,11 +108,17 @@ function isChunkOf(cookie: string, name: string): boolean {
 
 /** The leftover `session_data` cookie and its chunks, in the order they were sent. */
 function sessionDataNames(header: string, name: string): string[] {
-    return [...parseCookieHeader(header).keys()].filter((cookie) => cookie === name || isChunkOf(cookie, name));
+    return [...parseCookieHeader(header).keys()].filter(
+        (cookie) => cookie === name || isChunkOf(cookie, name)
+    );
 }
 
 /** Whether the request holds a non-empty `session_data`, or any chunk of one. */
-function heldSessionData(header: string, request: ReadonlyMap<string, string>, name: string): boolean {
+function heldSessionData(
+    header: string,
+    request: ReadonlyMap<string, string>,
+    name: string
+): boolean {
     if (request.get(name)) return true;
     return [...parseCookieHeader(header).keys()].some((cookie) => isChunkOf(cookie, name));
 }
@@ -136,7 +147,8 @@ export async function readSession<S extends StoredSession, U>(
     if (heldSessionData(header, request, names.sessionData.name)) endSessionData();
     if (token.status !== "valid") return { status: "none", setCookies: out.lines };
 
-    const dontRemember = readSignedCookie(request, names.dontRemember.name, input.secret).status === "valid";
+    const dontRemember =
+        readSignedCookie(request, names.dontRemember.name, input.secret).status === "valid";
     const found = await input.store.find(token.value);
     if (!found || sessionEnded(found.session.expiresAt, now())) {
         endSession();
@@ -144,8 +156,18 @@ export async function readSession<S extends StoredSession, U>(
         return { status: "none", setCookies: out.lines };
     }
 
-    if (dontRemember || input.disableRefresh || !renewalDue(found.session.expiresAt, now(), input.policy)) {
-        return { status: "active", session: found.session, user: found.user, renewed: false, setCookies: out.lines };
+    if (
+        dontRemember ||
+        input.disableRefresh ||
+        !renewalDue(found.session.expiresAt, now(), input.policy)
+    ) {
+        return {
+            status: "active",
+            session: found.session,
+            user: found.user,
+            renewed: false,
+            setCookies: out.lines
+        };
     }
 
     const at = now();
@@ -161,5 +183,11 @@ export async function readSession<S extends StoredSession, U>(
         ...names.sessionToken.attributes,
         maxAge: input.policy.expiresIn
     });
-    return { status: "active", session: renewed, user: found.user, renewed: true, setCookies: out.lines };
+    return {
+        status: "active",
+        session: renewed,
+        user: found.user,
+        renewed: true,
+        setCookies: out.lines
+    };
 }

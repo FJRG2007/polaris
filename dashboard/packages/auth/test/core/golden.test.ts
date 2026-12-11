@@ -13,7 +13,13 @@ import { fakeSessionStore } from "../helpers/session-store.js";
 import { checkPassword, verifyPassword } from "../../src/core/password.js";
 import golden from "../fixtures/own-auth/golden.json" with { type: "json" };
 import { readSession, sessionCookies, type SessionPolicy } from "../../src/core/session.js";
-import { ALPHANUMERIC, newSessionToken, randomString, URL_SAFE, USER_CODE } from "../../src/core/random.js";
+import {
+    ALPHANUMERIC,
+    newSessionToken,
+    randomString,
+    URL_SAFE,
+    USER_CODE
+} from "../../src/core/random.js";
 import {
     hashOneTimeCode,
     newTrustDeviceId,
@@ -28,7 +34,10 @@ import {
 import * as cookies from "../../src/core/cookies.js";
 
 const SECRET = golden.secret;
-const POLICY: SessionPolicy = { expiresIn: golden.session.expiresIn, updateAge: golden.session.updateAge };
+const POLICY: SessionPolicy = {
+    expiresIn: golden.session.expiresIn,
+    updateAge: golden.session.updateAge
+};
 
 /** The library's answer for a signed read: the value, null for nothing, false for a bad tag. */
 function signedRead(header: string | null, name: string, secret: string): string | null | false {
@@ -43,12 +52,16 @@ function base32(text: string): string {
     let bits = "";
     for (const byte of Buffer.from(text, "utf8")) bits += byte.toString(2).padStart(8, "0");
     let out = "";
-    for (let i = 0; i < bits.length; i += 5) out += alphabet[parseInt(bits.slice(i, i + 5).padEnd(5, "0"), 2)];
+    for (let i = 0; i < bits.length; i += 5)
+        out += alphabet[parseInt(bits.slice(i, i + 5).padEnd(5, "0"), 2)];
     return out;
 }
 
 function withEpoch<T extends { expires?: unknown }>(value: T): T {
-    return { ...value, expires: value.expires instanceof Date ? String(value.expires.valueOf()) : value.expires };
+    return {
+        ...value,
+        expires: value.expires instanceof Date ? String(value.expires.valueOf()) : value.expires
+    };
 }
 
 describe("cookie definitions", () => {
@@ -62,75 +75,120 @@ describe("cookie definitions", () => {
     });
 
     it("names the second-factor cookies the same", () => {
-        expect(cookies.authCookie(TWO_FACTOR_COOKIE, { maxAge: TWO_FACTOR_COOKIE_MAX_AGE })).toEqual(golden.cookieDefinitions.twoFactor);
-        expect(cookies.authCookie(TRUST_DEVICE_COOKIE, { maxAge: TRUST_DEVICE_MAX_AGE })).toEqual(golden.cookieDefinitions.trustDevice);
+        expect(
+            cookies.authCookie(TWO_FACTOR_COOKIE, { maxAge: TWO_FACTOR_COOKIE_MAX_AGE })
+        ).toEqual(golden.cookieDefinitions.twoFactor);
+        expect(cookies.authCookie(TRUST_DEVICE_COOKIE, { maxAge: TRUST_DEVICE_MAX_AGE })).toEqual(
+            golden.cookieDefinitions.trustDevice
+        );
     });
 
     it("runs the session lifetime the instance reports", () => {
-        expect(golden.cookieDefinitions.sessionConfig).toMatchObject({ expiresIn: POLICY.expiresIn, updateAge: POLICY.updateAge, freshAge: 0 });
+        expect(golden.cookieDefinitions.sessionConfig).toMatchObject({
+            expiresIn: POLICY.expiresIn,
+            updateAge: POLICY.updateAge,
+            freshAge: 0
+        });
     });
 });
 
 describe("signing a cookie", () => {
-    it.each(golden.signing.map((entry) => [entry.value.slice(0, 24), entry.secret.slice(0, 12), entry] as const))(
-        "signs %j under %j byte for byte",
-        (_value, _secret, entry) => {
-            expect(cookies.signCookieValue(entry.value, entry.secret)).toBe(entry.wire);
-            expect(cookies.serializeSignedCookie("polaris.session_token", entry.value, entry.secret)).toBe(entry.setCookie);
-        }
-    );
+    it.each(
+        golden.signing.map(
+            (entry) => [entry.value.slice(0, 24), entry.secret.slice(0, 12), entry] as const
+        )
+    )("signs %j under %j byte for byte", (_value, _secret, entry) => {
+        expect(cookies.signCookieValue(entry.value, entry.secret)).toBe(entry.wire);
+        expect(
+            cookies.serializeSignedCookie("polaris.session_token", entry.value, entry.secret)
+        ).toBe(entry.setCookie);
+    });
 
-    it.each(golden.setCookieLines.map((line, index) => [index, line.kind, line.name, line] as const))(
-        "writes Set-Cookie line %i (%s %s) identically",
-        (_index, kind, name, line) => {
-            const write = () =>
-                kind === "signed"
-                    ? cookies.serializeSignedCookie(name, line.value, SECRET, line.options as cookies.CookieOptions)
-                    : cookies.serializeCookie(name, line.value, line.options as cookies.CookieOptions);
-            if ("throws" in line) expect(write).toThrow(line.throws);
-            else expect(write()).toBe(line.setCookie);
-        }
-    );
+    it.each(
+        golden.setCookieLines.map((line, index) => [index, line.kind, line.name, line] as const)
+    )("writes Set-Cookie line %i (%s %s) identically", (_index, kind, name, line) => {
+        const write = () =>
+            kind === "signed"
+                ? cookies.serializeSignedCookie(
+                      name,
+                      line.value,
+                      SECRET,
+                      line.options as cookies.CookieOptions
+                  )
+                : cookies.serializeCookie(name, line.value, line.options as cookies.CookieOptions);
+        if ("throws" in line) expect(write).toThrow(line.throws);
+        else expect(write()).toBe(line.setCookie);
+    });
 });
 
 describe("reading a signed cookie", () => {
-    it.each(golden.signedReads.map((read, index) => [index, read] as const))("answers read %i as recorded", (_index, read) => {
-        expect(signedRead(read.header, read.name, read.secret)).toBe(read.signed);
-        expect(cookies.readRequestCookies(read.header ?? "").get(read.name) || null).toBe(read.plain);
-    });
+    it.each(golden.signedReads.map((read, index) => [index, read] as const))(
+        "answers read %i as recorded",
+        (_index, read) => {
+            expect(signedRead(read.header, read.name, read.secret)).toBe(read.signed);
+            expect(cookies.readRequestCookies(read.header ?? "").get(read.name) || null).toBe(
+                read.plain
+            );
+        }
+    );
 
     it("covers valid, tampered, wrong-secret, malformed and respelled tags", () => {
-        const answers = new Set(golden.signedReads.map((read) => read.signed === null ? "null" : read.signed === false ? "false" : "value"));
+        const answers = new Set(
+            golden.signedReads.map((read) =>
+                read.signed === null ? "null" : read.signed === false ? "false" : "value"
+            )
+        );
         expect(answers).toEqual(new Set(["null", "false", "value"]));
     });
 });
 
 describe("the cookie helpers", () => {
-    it.each(golden.parsedHeaders.map((entry) => [entry.header, entry] as const))("parses %j as recorded", (_header, entry) => {
-        expect(Object.fromEntries(cookies.parseCookieHeader(entry.header))).toEqual(entry.cookies);
-    });
+    it.each(golden.parsedHeaders.map((entry) => [entry.header, entry] as const))(
+        "parses %j as recorded",
+        (_header, entry) => {
+            expect(Object.fromEntries(cookies.parseCookieHeader(entry.header))).toEqual(
+                entry.cookies
+            );
+        }
+    );
 
-    it.each(golden.parsedSetCookies.map((entry) => [entry.header, entry] as const))("parses Set-Cookie %j as recorded", (_header, entry) => {
-        const parsed = Array.from(cookies.parseSetCookieHeader(entry.header), ([name, attributes]) => ({
-            name,
-            attributes: withEpoch(attributes),
-            options: withEpoch(cookies.toCookieOptions(attributes))
-        }));
-        expect(JSON.parse(JSON.stringify(parsed))).toEqual(entry.cookies);
-    });
+    it.each(golden.parsedSetCookies.map((entry) => [entry.header, entry] as const))(
+        "parses Set-Cookie %j as recorded",
+        (_header, entry) => {
+            const parsed = Array.from(
+                cookies.parseSetCookieHeader(entry.header),
+                ([name, attributes]) => ({
+                    name,
+                    attributes: withEpoch(attributes),
+                    options: withEpoch(cookies.toCookieOptions(attributes))
+                })
+            );
+            expect(JSON.parse(JSON.stringify(parsed))).toEqual(entry.cookies);
+        }
+    );
 });
 
 describe("password hashes", () => {
-    it.each(golden.hashes.map((entry) => [entry.password.slice(0, 24), entry] as const))("opens the stored hash of %j", async (_password, entry) => {
-        expect(entry.verifies).toBe(true);
-        expect(await verifyPassword(entry.hash, entry.password)).toBe(true);
-        expect(await checkPassword(entry.hash, entry.password)).toEqual({ valid: true, outdated: false });
-    });
+    it.each(golden.hashes.map((entry) => [entry.password.slice(0, 24), entry] as const))(
+        "opens the stored hash of %j",
+        async (_password, entry) => {
+            expect(entry.verifies).toBe(true);
+            expect(await verifyPassword(entry.hash, entry.password)).toBe(true);
+            expect(await checkPassword(entry.hash, entry.password)).toEqual({
+                valid: true,
+                outdated: false
+            });
+        }
+    );
 
-    it.each(golden.hashes.map((entry) => [entry.password.slice(0, 24), entry] as const))("refuses a near miss of %j", async (_password, entry) => {
-        expect(await verifyPassword(entry.hash, `${entry.password}x`)).toBe(false);
-        if (entry.password) expect(await verifyPassword(entry.hash, entry.password.slice(1))).toBe(false);
-    });
+    it.each(golden.hashes.map((entry) => [entry.password.slice(0, 24), entry] as const))(
+        "refuses a near miss of %j",
+        async (_password, entry) => {
+            expect(await verifyPassword(entry.hash, `${entry.password}x`)).toBe(false);
+            if (entry.password)
+                expect(await verifyPassword(entry.hash, entry.password.slice(1))).toBe(false);
+        }
+    );
 
     it("treats NFKC-equivalent spellings as the same password, as before", async () => {
         const decomposed = golden.hashes.find((entry) => entry.password.startsWith("Å"));
@@ -139,25 +197,35 @@ describe("password hashes", () => {
         expect(await verifyPassword(ligature!.hash, "fi-ligature")).toBe(true);
     });
 
-    it.each(golden.malformedHashes.map((entry) => [entry.hash, entry] as const))("answers a malformed hash %j as before", async (_hash, entry) => {
-        if ("throws" in entry) await expect(verifyPassword(entry.hash, "x")).rejects.toThrow(entry.throws);
-        else expect(await verifyPassword(entry.hash, "x")).toBe(entry.verifies);
-    });
+    it.each(golden.malformedHashes.map((entry) => [entry.hash, entry] as const))(
+        "answers a malformed hash %j as before",
+        async (_hash, entry) => {
+            if ("throws" in entry)
+                await expect(verifyPassword(entry.hash, "x")).rejects.toThrow(entry.throws);
+            else expect(await verifyPassword(entry.hash, "x")).toBe(entry.verifies);
+        }
+    );
 });
 
 describe("sealed values", () => {
-    it.each(golden.ciphertexts.map((entry, index) => [index, entry] as const))("opens ciphertext %i", (_index, entry) => {
-        expect(unseal(entry.key, entry.cipher)).toBe(entry.data);
-    });
+    it.each(golden.ciphertexts.map((entry, index) => [index, entry] as const))(
+        "opens ciphertext %i",
+        (_index, entry) => {
+            expect(unseal(entry.key, entry.cipher)).toBe(entry.data);
+        }
+    );
 
-    it.each(golden.brokenCiphers.map((entry) => [entry.label, entry] as const))("answers a %s value as before", (_label, entry) => {
-        // The wording comes from the runtime's hex decoder (the native one where the
-        // runtime has it, the cipher library's own otherwise), so it differs between
-        // Node versions for both implementations alike. What has to hold is that a
-        // malformed value is refused, never opened.
-        if ("throws" in entry) expect(() => unseal(entry.key, entry.data)).toThrow();
-        else expect(unseal(entry.key, entry.data)).toBe(entry.decrypts);
-    });
+    it.each(golden.brokenCiphers.map((entry) => [entry.label, entry] as const))(
+        "answers a %s value as before",
+        (_label, entry) => {
+            // The wording comes from the runtime's hex decoder (the native one where the
+            // runtime has it, the cipher library's own otherwise), so it differs between
+            // Node versions for both implementations alike. What has to hold is that a
+            // malformed value is refused, never opened.
+            if ("throws" in entry) expect(() => unseal(entry.key, entry.data)).toThrow();
+            else expect(unseal(entry.key, entry.data)).toBe(entry.decrypts);
+        }
+    );
 
     it("opens a stored authenticator secret and keeps it the key the app was given", () => {
         const record = golden.twoFactor;
@@ -179,9 +247,16 @@ describe("second-factor records", () => {
         const trust = golden.trustDevice;
         const value = trustDeviceValue(SECRET, trust.userId, trust.identifier);
         expect(value).toBe(`${trust.token}!${trust.identifier}`);
-        const definition = cookies.authCookie(TRUST_DEVICE_COOKIE, { maxAge: TRUST_DEVICE_MAX_AGE });
-        expect(cookies.serializeSignedCookie(definition.name, value, SECRET, definition.attributes)).toBe(trust.setCookie);
-        expect(readTrustDeviceValue(SECRET, trust.userId, value)).toEqual({ trustId: trust.identifier, outdated: false });
+        const definition = cookies.authCookie(TRUST_DEVICE_COOKIE, {
+            maxAge: TRUST_DEVICE_MAX_AGE
+        });
+        expect(
+            cookies.serializeSignedCookie(definition.name, value, SECRET, definition.attributes)
+        ).toBe(trust.setCookie);
+        expect(readTrustDeviceValue(SECRET, trust.userId, value)).toEqual({
+            trustId: trust.identifier,
+            outdated: false
+        });
         expect(trust.verificationRow.value).toBe(trust.userId);
     });
 
@@ -190,7 +265,13 @@ describe("second-factor records", () => {
         const value = `${trust.token}!${trust.identifier}`;
         expect(readTrustDeviceValue(SECRET, "another-user", value)).toBeNull();
         expect(readTrustDeviceValue(golden.otherSecret, trust.userId, value)).toBeNull();
-        expect(readTrustDeviceValue(SECRET, trust.userId, `${trust.token}!trust-device-${"x".repeat(32)}`)).toBeNull();
+        expect(
+            readTrustDeviceValue(
+                SECRET,
+                trust.userId,
+                `${trust.token}!trust-device-${"x".repeat(32)}`
+            )
+        ).toBeNull();
         expect(readTrustDeviceValue(SECRET, trust.userId, trust.identifier)).toBeNull();
         expect(readTrustDeviceValue(SECRET, trust.userId, `!${trust.identifier}`)).toBeNull();
         expect(readTrustDeviceValue(SECRET, trust.userId, "")).toBeNull();
@@ -203,12 +284,26 @@ describe("second-factor records", () => {
     it("ends the session and leaves the challenge cookie the way a password sign-in does", () => {
         const [token, data, challenge] = golden.oneTimeCode.challengeSetCookies;
         const names = sessionCookies(POLICY);
-        expect(cookies.serializeCookie(names.sessionToken.name, "", { ...names.sessionToken.attributes, maxAge: 0 })).toBe(token);
-        expect(cookies.serializeCookie(names.sessionData.name, "", { ...names.sessionData.attributes, maxAge: 0 })).toBe(data);
-        const id = decodeURIComponent(golden.oneTimeCode.twoFactorCookie.split("=")[1]!).split(".")[0]!;
+        expect(
+            cookies.serializeCookie(names.sessionToken.name, "", {
+                ...names.sessionToken.attributes,
+                maxAge: 0
+            })
+        ).toBe(token);
+        expect(
+            cookies.serializeCookie(names.sessionData.name, "", {
+                ...names.sessionData.attributes,
+                maxAge: 0
+            })
+        ).toBe(data);
+        const id = decodeURIComponent(golden.oneTimeCode.twoFactorCookie.split("=")[1]!).split(
+            "."
+        )[0]!;
         expect(id).toMatch(/^2fa-[A-Za-z0-9_-]{20}$/);
         const cookie = cookies.authCookie(TWO_FACTOR_COOKIE, { maxAge: TWO_FACTOR_COOKIE_MAX_AGE });
-        expect(cookies.serializeSignedCookie(cookie.name, id, SECRET, cookie.attributes)).toBe(challenge);
+        expect(cookies.serializeSignedCookie(cookie.name, id, SECRET, cookie.attributes)).toBe(
+            challenge
+        );
     });
 
     it("mints ids in the recorded shapes", () => {
@@ -241,7 +336,14 @@ describe("tokens and codes", () => {
         const token = signed.slice(0, signed.lastIndexOf("."));
         expect(token).toMatch(/^[A-Za-z0-9]{32}$/);
         const names = sessionCookies(POLICY);
-        expect(cookies.serializeSignedCookie(names.sessionToken.name, token, SECRET, names.sessionToken.attributes)).toBe(line);
+        expect(
+            cookies.serializeSignedCookie(
+                names.sessionToken.name,
+                token,
+                SECRET,
+                names.sessionToken.attributes
+            )
+        ).toBe(line);
         expect(golden.session.token).toMatch(/^[A-Za-z0-9]{32}$/);
         for (let i = 0; i < 50; i += 1) expect(newSessionToken()).toMatch(/^[A-Za-z0-9]{32}$/);
     });
@@ -264,10 +366,22 @@ describe("reading a session", () => {
 
     async function replay(expiresInMs: number, cookie: string | null, disableRefresh = false) {
         const { store, sessions } = fakeSessionStore([
-            { token, expiresAt: new Date(NOW.valueOf() + expiresInMs), updatedAt: NOW, userId: "fixture-user" }
+            {
+                token,
+                expiresAt: new Date(NOW.valueOf() + expiresInMs),
+                updatedAt: NOW,
+                userId: "fixture-user"
+            }
         ]);
         const before = sessions.get(token)!.expiresAt.valueOf();
-        const result = await readSession({ cookieHeader: cookie, secret: SECRET, policy: POLICY, store, disableRefresh, now: () => NOW });
+        const result = await readSession({
+            cookieHeader: cookie,
+            secret: SECRET,
+            policy: POLICY,
+            store,
+            disableRefresh,
+            now: () => NOW
+        });
         const after = sessions.get(token);
         return {
             answered: result.status === "active",
@@ -281,19 +395,29 @@ describe("reading a session", () => {
     it.each(golden.sessionReads.map((read) => [read.scenario, String(read.extra), read] as const))(
         "answers a session %s (%s) as recorded",
         async (_scenario, _extra, read) => {
-            const outcome = await replay(read.expiresInMs, read.cookie, read.extra === "disableRefresh");
+            const outcome = await replay(
+                read.expiresInMs,
+                read.cookie,
+                read.extra === "disableRefresh"
+            );
             expect(outcome.answered).toBe(read.answered);
             expect(outcome.refreshed).toBe(read.refreshed);
             expect(outcome.rowDeleted).toBe(read.rowDeleted);
             expect(outcome.setCookies).toEqual(read.setCookies);
-            if (read.refreshed) expect(outcome.after!.expiresAt.valueOf()).toBe(NOW.valueOf() + POLICY.expiresIn * 1000);
+            if (read.refreshed)
+                expect(outcome.after!.expiresAt.valueOf()).toBe(
+                    NOW.valueOf() + POLICY.expiresIn * 1000
+                );
         }
     );
 
-    it.each(golden.tokenCases.map((entry) => [entry.label, entry] as const))("answers %s as recorded", async (_label, entry) => {
-        const outcome = await replay(POLICY.expiresIn * 1000, entry.cookie);
-        expect(outcome.answered).toBe(entry.answered);
-        expect(outcome.rowDeleted).toBe(entry.rowDeleted);
-        expect(outcome.setCookies).toEqual(entry.setCookies);
-    });
+    it.each(golden.tokenCases.map((entry) => [entry.label, entry] as const))(
+        "answers %s as recorded",
+        async (_label, entry) => {
+            const outcome = await replay(POLICY.expiresIn * 1000, entry.cookie);
+            expect(outcome.answered).toBe(entry.answered);
+            expect(outcome.rowDeleted).toBe(entry.rowDeleted);
+            expect(outcome.setCookies).toEqual(entry.setCookies);
+        }
+    );
 });

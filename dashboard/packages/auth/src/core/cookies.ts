@@ -67,7 +67,8 @@ export function readRequestCookies(header: string): Map<string, string> {
     return cookies;
 }
 
-const NAME_CHARACTERS = /^[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E\x5F\x60\x61-\x7A\x7C\x7E]+$/;
+const NAME_CHARACTERS =
+    /^[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E\x5F\x60\x61-\x7A\x7C\x7E]+$/;
 const VALUE_CHARACTERS = /^[\x20\x21\x23-\x3A\x3C-\x5B\x5D-\x7E]*$/;
 
 function unquote(value: string): string {
@@ -80,7 +81,8 @@ function trimSpaceAndTab(text: string): string {
     let start = 0;
     let end = text.length;
     while (start < end && (text.charCodeAt(start) === 32 || text.charCodeAt(start) === 9)) start++;
-    while (end > start && (text.charCodeAt(end - 1) === 32 || text.charCodeAt(end - 1) === 9)) end--;
+    while (end > start && (text.charCodeAt(end - 1) === 32 || text.charCodeAt(end - 1) === 9))
+        end--;
     return text.slice(start, end);
 }
 
@@ -93,7 +95,8 @@ export function parseCookieHeader(header: string): Map<string, string> {
         if (equals === -1) continue;
         const name = trimSpaceAndTab(chunk.slice(0, equals));
         const value = unquote(trimSpaceAndTab(chunk.slice(equals + 1)));
-        if (NAME_CHARACTERS.test(name) && VALUE_CHARACTERS.test(value)) cookies.set(name, decodeIfEscaped(value));
+        if (NAME_CHARACTERS.test(name) && VALUE_CHARACTERS.test(value))
+            cookies.set(name, decodeIfEscaped(value));
     }
     return cookies;
 }
@@ -108,7 +111,8 @@ export function splitSetCookieHeader(header: string): string[] {
         if (header[i] === ",") {
             let j = i + 1;
             while (j < header.length && header[j] === " ") j++;
-            while (j < header.length && header[j] !== "=" && header[j] !== ";" && header[j] !== ",") j++;
+            while (j < header.length && header[j] !== "=" && header[j] !== ";" && header[j] !== ",")
+                j++;
             if (j < header.length && header[j] === "=") {
                 const part = header.slice(start, i).trim();
                 if (part) lines.push(part);
@@ -145,7 +149,9 @@ export function parseSetCookieHeader(header: string): Map<string, SetCookieAttri
         const [pair, ...attributes] = line.split(";").map((part) => part.trim());
         const [name, ...valueParts] = (pair || "").split("=");
         if (!name) continue;
-        const parsed: SetCookieAttributes = { value: decodeIfEscaped(unquote(valueParts.join("="))) };
+        const parsed: SetCookieAttributes = {
+            value: decodeIfEscaped(unquote(valueParts.join("=")))
+        };
         for (const attribute of attributes) {
             const [rawName = "", ...rest] = attribute.split("=");
             const value = rest.join("=");
@@ -207,12 +213,15 @@ function serializeEncoded(name: string, value: string, options: CookieOptions): 
         resolved.path = "/";
         resolved.domain = undefined;
     } else if (lower.startsWith("__secure-")) resolved.secure = true;
-    if (resolved.partitioned === true || resolved.sameSite?.toLowerCase() === "none") resolved.secure = true;
+    if (resolved.partitioned === true || resolved.sameSite?.toLowerCase() === "none")
+        resolved.secure = true;
 
     let line = `${name}=${value}`;
     if (typeof resolved.maxAge === "number" && resolved.maxAge >= 0) {
         if (resolved.maxAge > MAX_COOKIE_SECONDS) {
-            throw new Error("Cookies Max-Age SHOULD NOT be greater than 400 days (34560000 seconds) in duration.");
+            throw new Error(
+                "Cookies Max-Age SHOULD NOT be greater than 400 days (34560000 seconds) in duration."
+            );
         }
         line += `; Max-Age=${Math.floor(resolved.maxAge)}`;
     }
@@ -220,7 +229,9 @@ function serializeEncoded(name: string, value: string, options: CookieOptions): 
     if (resolved.path) line += `; Path=${resolved.path}`;
     if (resolved.expires) {
         if (resolved.expires.getTime() - Date.now() > MAX_COOKIE_SECONDS * 1000) {
-            throw new Error("Cookies Expires SHOULD NOT be greater than 400 days (34560000 seconds) in the future.");
+            throw new Error(
+                "Cookies Expires SHOULD NOT be greater than 400 days (34560000 seconds) in the future."
+            );
         }
         line += `; Expires=${resolved.expires.toUTCString()}`;
     }
@@ -238,7 +249,11 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
 }
 
 /** `value.tag`, URI-encoded: the form a signed cookie travels in. */
-export function signCookieValue(value: string, secret: string, scheme: MacScheme = COOKIE_MAC_SCHEMES[0] as MacScheme): string {
+export function signCookieValue(
+    value: string,
+    secret: string,
+    scheme: MacScheme = COOKIE_MAC_SCHEMES[0] as MacScheme
+): string {
     return encodeURIComponent(`${value}.${scheme.sign(value, secret)}`);
 }
 
@@ -277,7 +292,9 @@ export function readSignedCookie(
     const tag = raw.slice(dot + 1);
     if (!schemes.some((scheme) => scheme.owns(tag))) return { status: "absent" };
     const check = verifyMac(schemes, value, tag, secret);
-    return check.valid ? { status: "valid", value, outdated: check.outdated } : { status: "invalid" };
+    return check.valid
+        ? { status: "valid", value, outdated: check.outdated }
+        : { status: "invalid" };
 }
 
 /** A cookie Polaris issues: its bare name and the attributes it is written with. */
@@ -313,7 +330,9 @@ export class SetCookieList {
     expire(cookie: AuthCookie): void {
         const exact = `${cookie.name}=`;
         const chunk = `${cookie.name}.`;
-        const kept = this.lines.filter((line) => !line.startsWith(exact) && !line.startsWith(chunk));
+        const kept = this.lines.filter(
+            (line) => !line.startsWith(exact) && !line.startsWith(chunk)
+        );
         this.lines.splice(0, this.lines.length, ...kept);
         this.set(cookie.name, "", { ...cookie.attributes, maxAge: 0 });
     }

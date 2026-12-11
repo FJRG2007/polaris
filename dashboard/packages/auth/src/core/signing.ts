@@ -80,7 +80,12 @@ export interface MacCheck {
  * Verify `tag` under whichever of `schemes` owns it. `schemes[0]` is the one new
  * tags are written in; the rest are still accepted.
  */
-export function verifyMac(schemes: readonly MacScheme[], value: string, tag: string, secret: string): MacCheck {
+export function verifyMac(
+    schemes: readonly MacScheme[],
+    value: string,
+    tag: string,
+    secret: string
+): MacCheck {
     const scheme = schemes.find((candidate) => candidate.owns(tag));
     if (!scheme) return { valid: false, outdated: false };
     const valid = scheme.verify(value, tag, secret);

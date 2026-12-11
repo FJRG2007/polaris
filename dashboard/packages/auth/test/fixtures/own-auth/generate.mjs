@@ -25,7 +25,12 @@ import { createAuthEndpoint } from "better-auth/api";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { parseCookies, parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
-import { hashPassword, symmetricDecrypt, symmetricEncrypt, verifyPassword } from "better-auth/crypto";
+import {
+    hashPassword,
+    symmetricDecrypt,
+    symmetricEncrypt,
+    verifyPassword
+} from "better-auth/crypto";
 
 const SECRET = "fixture-secret-not-a-real-instance-secret-0001";
 const OTHER_SECRET = "fixture-secret-not-a-real-instance-secret-0002";
@@ -41,7 +46,8 @@ const probe = {
         fixtureReadSigned: createAuthEndpoint(
             "/fixture/read-signed",
             { method: "POST", body: z.object({ name: z.string(), secret: z.string() }) },
-            async (ctx) => ctx.json({ value: await ctx.getSignedCookie(ctx.body.name, ctx.body.secret) })
+            async (ctx) =>
+                ctx.json({ value: await ctx.getSignedCookie(ctx.body.name, ctx.body.secret) })
         ),
         fixtureReadPlain: createAuthEndpoint(
             "/fixture/read-plain",
@@ -52,10 +58,19 @@ const probe = {
             "/fixture/set-signed",
             {
                 method: "POST",
-                body: z.object({ name: z.string(), value: z.string(), options: z.record(z.string(), z.any()) })
+                body: z.object({
+                    name: z.string(),
+                    value: z.string(),
+                    options: z.record(z.string(), z.any())
+                })
             },
             async (ctx) => {
-                await ctx.setSignedCookie(ctx.body.name, ctx.body.value, ctx.context.secret, ctx.body.options);
+                await ctx.setSignedCookie(
+                    ctx.body.name,
+                    ctx.body.value,
+                    ctx.context.secret,
+                    ctx.body.options
+                );
                 return ctx.json({ ok: true });
             }
         ),
@@ -63,7 +78,11 @@ const probe = {
             "/fixture/set-plain",
             {
                 method: "POST",
-                body: z.object({ name: z.string(), value: z.string(), options: z.record(z.string(), z.any()) })
+                body: z.object({
+                    name: z.string(),
+                    value: z.string(),
+                    options: z.record(z.string(), z.any())
+                })
             },
             async (ctx) => {
                 ctx.setCookie(ctx.body.name, ctx.body.value, ctx.body.options);
@@ -102,10 +121,18 @@ const auth = betterAuth({
                 }
             }
         }),
-        deviceAuthorization({ expiresIn: "120s", interval: "3s", validateClient: (id) => id === "polaris-dashboard" }),
+        deviceAuthorization({
+            expiresIn: "120s",
+            interval: "3s",
+            validateClient: (id) => id === "polaris-dashboard"
+        }),
         probe
     ],
-    advanced: { cookiePrefix: "polaris", useSecureCookies: false, database: { generateId: () => randomUUID() } }
+    advanced: {
+        cookiePrefix: "polaris",
+        useSecureCookies: false,
+        database: { generateId: () => randomUUID() }
+    }
 });
 
 const headersOf = (cookie) => (cookie === null ? new Headers() : new Headers({ cookie }));
@@ -113,7 +140,16 @@ const setCookies = (headers) => headers.getSetCookie();
 
 // ----- signed cookie values and Set-Cookie lines ---------------------------------
 
-const signValues = ["", "a", "token.with.dots", "ünïcödé ✓", "x".repeat(4000), "a!b", "%41", "space value"];
+const signValues = [
+    "",
+    "a",
+    "token.with.dots",
+    "ünïcödé ✓",
+    "x".repeat(4000),
+    "a!b",
+    "%41",
+    "space value"
+];
 const signing = [];
 for (const secret of [SECRET, "", "ü-secret", "s".repeat(300)]) {
     for (const value of signValues) {
@@ -131,14 +167,31 @@ for (const secret of [SECRET, "", "ü-secret", "s".repeat(300)]) {
             returnHeaders: true
         });
         const line = setCookies(headers)[0];
-        signing.push({ secret, value, setCookie: line, wire: line.slice("polaris.session_token=".length) });
+        signing.push({
+            secret,
+            value,
+            setCookie: line,
+            wire: line.slice("polaris.session_token=".length)
+        });
     }
 }
 
 const setCookieCases = [
-    { name: "polaris.session_token", value: "tok", options: { maxAge: EXPIRES_IN, path: "/", httpOnly: true, sameSite: "lax", secure: false } },
-    { name: "polaris.dont_remember", value: "true", options: { path: "/", httpOnly: true, sameSite: "lax", secure: false } },
-    { name: "__Host-polaris.session_token", value: "tok", options: { maxAge: 10, domain: "fixture.test", path: "/x" } },
+    {
+        name: "polaris.session_token",
+        value: "tok",
+        options: { maxAge: EXPIRES_IN, path: "/", httpOnly: true, sameSite: "lax", secure: false }
+    },
+    {
+        name: "polaris.dont_remember",
+        value: "true",
+        options: { path: "/", httpOnly: true, sameSite: "lax", secure: false }
+    },
+    {
+        name: "__Host-polaris.session_token",
+        value: "tok",
+        options: { maxAge: 10, domain: "fixture.test", path: "/x" }
+    },
     { name: "__Secure-polaris.session_token", value: "tok", options: { maxAge: 10 } },
     { name: "__HOST-polaris.x", value: "tok", options: {} },
     { name: "polaris.x", value: "tok", options: { sameSite: "none" } },
@@ -152,7 +205,10 @@ const setCookieCases = [
 ];
 const setCookieLines = [];
 for (const kind of ["signed", "plain"]) {
-    for (const cookie of [...setCookieCases, { name: "polaris.x", value: "a b;c=d ü", options: {} }]) {
+    for (const cookie of [
+        ...setCookieCases,
+        { name: "polaris.x", value: "a b;c=d ü", options: {} }
+    ]) {
         try {
             const call = kind === "signed" ? auth.api.fixtureSetSigned : auth.api.fixtureSetPlain;
             const { headers } = await call({ body: cookie, returnHeaders: true });
@@ -176,35 +232,72 @@ const readCases = [
     { header: `polaris.session_token=${good}`, name: "polaris.session_token" },
     { header: `polaris.session_token=${decodeURIComponent(good)}`, name: "polaris.session_token" },
     { header: `polaris.session_token="${good}"`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${good}`, name: "polaris.session_token", secret: OTHER_SECRET },
-    { header: `polaris.session_token=${goodValue}.${flip(goodSignature, 0)}`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${goodValue}.${flip(goodSignature, 42)}`, name: "polaris.session_token" },
+    {
+        header: `polaris.session_token=${good}`,
+        name: "polaris.session_token",
+        secret: OTHER_SECRET
+    },
+    {
+        header: `polaris.session_token=${goodValue}.${flip(goodSignature, 0)}`,
+        name: "polaris.session_token"
+    },
+    {
+        header: `polaris.session_token=${goodValue}.${flip(goodSignature, 42)}`,
+        name: "polaris.session_token"
+    },
     { header: `polaris.session_token=b.${goodSignature}`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${goodValue}.${goodSignature.slice(0, -1)}`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${goodValue}.${goodSignature.slice(0, -1)}A`, name: "polaris.session_token" },
+    {
+        header: `polaris.session_token=${goodValue}.${goodSignature.slice(0, -1)}`,
+        name: "polaris.session_token"
+    },
+    {
+        header: `polaris.session_token=${goodValue}.${goodSignature.slice(0, -1)}A`,
+        name: "polaris.session_token"
+    },
     { header: `polaris.session_token=.${goodSignature}`, name: "polaris.session_token" },
     { header: `polaris.session_token=${goodValue}`, name: "polaris.session_token" },
     { header: `polaris.session_token=${goodValue}.`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${goodValue}.${"*".repeat(43)}=`, name: "polaris.session_token" },
+    {
+        header: `polaris.session_token=${goodValue}.${"*".repeat(43)}=`,
+        name: "polaris.session_token"
+    },
     { header: "polaris.session_token=", name: "polaris.session_token" },
-    { header: `polaris.session_token=${good}; polaris.session_token=other.x`, name: "polaris.session_token" },
-    { header: `polaris.session_token=other.x; polaris.session_token=${good}`, name: "polaris.session_token" },
+    {
+        header: `polaris.session_token=${good}; polaris.session_token=other.x`,
+        name: "polaris.session_token"
+    },
+    {
+        header: `polaris.session_token=other.x; polaris.session_token=${good}`,
+        name: "polaris.session_token"
+    },
     { header: `__Secure-polaris.session_token=${good}`, name: "polaris.session_token" },
     { header: `__Secure-polaris.session_token=${good}`, name: "__Secure-polaris.session_token" },
     { header: `  polaris.session_token = ${good} ;x=1`, name: "polaris.session_token" },
     { header: `x;polaris.session_token=${good}`, name: "polaris.session_token" },
     { header: `a=1;b;polaris.session_token=${good}`, name: "polaris.session_token" },
-    { header: `polaris.session_token=${goodValue}.${discardedBits(goodSignature)}`, name: "polaris.session_token" },
+    {
+        header: `polaris.session_token=${goodValue}.${discardedBits(goodSignature)}`,
+        name: "polaris.session_token"
+    },
     { header: "polaris.session_token=%E0%A4%A", name: "polaris.session_token" }
 ];
 for (const entry of signing.filter((item) => item.secret === SECRET)) {
-    readCases.push({ header: `polaris.session_token=${entry.wire}`, name: "polaris.session_token" });
+    readCases.push({
+        header: `polaris.session_token=${entry.wire}`,
+        name: "polaris.session_token"
+    });
 }
 const signedReads = [];
 for (const read of readCases) {
     const secret = read.secret ?? SECRET;
-    const signed = await auth.api.fixtureReadSigned({ headers: headersOf(read.header), body: { name: read.name, secret } });
-    const plain = await auth.api.fixtureReadPlain({ headers: headersOf(read.header), body: { name: read.name } });
+    const signed = await auth.api.fixtureReadSigned({
+        headers: headersOf(read.header),
+        body: { name: read.name, secret }
+    });
+    const plain = await auth.api.fixtureReadPlain({
+        headers: headersOf(read.header),
+        body: { name: read.name }
+    });
     signedReads.push({ ...read, secret, signed: signed.value, plain: plain.value });
 }
 
@@ -224,7 +317,7 @@ const cookieHeaders = [
     "a=x y",
     "a=x,y",
     "a=x\\y",
-    "a=x\"y",
+    'a=x"y',
     "bad name=1; good=2",
     "a=1;;b=2",
     "=novalue; c=3",
@@ -232,7 +325,10 @@ const cookieHeaders = [
     "a=1\r\n",
     "__Host-polaris.session_token=v.s%3D; polaris.ended=d1"
 ];
-const parsedHeaders = cookieHeaders.map((header) => ({ header, cookies: Object.fromEntries(parseCookies(header)) }));
+const parsedHeaders = cookieHeaders.map((header) => ({
+    header,
+    cookies: Object.fromEntries(parseCookies(header))
+}));
 
 const setCookieHeaders = [
     "a=1",
@@ -249,10 +345,16 @@ const parsedSetCookies = setCookieHeaders.map((header) => ({
     header,
     cookies: Array.from(parseSetCookieHeader(header), ([name, attributes]) => ({
         name,
-        attributes: { ...attributes, expires: attributes.expires ? String(attributes.expires.valueOf()) : attributes.expires },
+        attributes: {
+            ...attributes,
+            expires: attributes.expires ? String(attributes.expires.valueOf()) : attributes.expires
+        },
         options: (() => {
             const options = toCookieOptions(attributes);
-            return { ...options, expires: options.expires ? String(options.expires.valueOf()) : options.expires };
+            return {
+                ...options,
+                expires: options.expires ? String(options.expires.valueOf()) : options.expires
+            };
         })()
     }))
 }));
@@ -290,12 +392,24 @@ for (const hash of ["", "nocolon", ":", "salt:", ":key", "a:b:c", "00:zz"]) {
 
 // ----- symmetric encryption ----------------------------------------------------
 
-const plaintexts = ["", "a", "JBSWY3DPEHPK3PXP", "ünïcödé ✓ 😀", JSON.stringify(["abcde-fghij"]), "z".repeat(5000)];
+const plaintexts = [
+    "",
+    "a",
+    "JBSWY3DPEHPK3PXP",
+    "ünïcödé ✓ 😀",
+    JSON.stringify(["abcde-fghij"]),
+    "z".repeat(5000)
+];
 const ciphertexts = [];
 for (const key of [SECRET, "ü-key", "k".repeat(300)]) {
     for (const data of plaintexts) {
         const cipher = await symmetricEncrypt({ key, data });
-        ciphertexts.push({ key, data, cipher, decrypts: await symmetricDecrypt({ key, data: cipher }) });
+        ciphertexts.push({
+            key,
+            data,
+            cipher,
+            decrypts: await symmetricDecrypt({ key, data: cipher })
+        });
     }
 }
 const sample = ciphertexts[2].cipher;
@@ -332,7 +446,11 @@ const sessionCookie = (lines) => {
 };
 let cookie = sessionCookie(signUpCookies);
 
-const enabled = await auth.api.enableTwoFactor({ headers: headersOf(cookie), body: { password: PASSWORD }, returnHeaders: true });
+const enabled = await auth.api.enableTwoFactor({
+    headers: headersOf(cookie),
+    body: { password: PASSWORD },
+    returnHeaders: true
+});
 const totpURI = new URL(enabled.response.totpURI);
 const twoFactorRow = db.twoFactor.find((row) => row.userId === userId);
 const twoFactorRecord = {
@@ -353,8 +471,14 @@ const challenged = await auth.api.signInEmail({
     returnHeaders: true
 });
 const challengeLines = setCookies(challenged.headers);
-const twoFactorCookie = challengeLines.find((line) => line.startsWith("polaris.two_factor=")).split(";")[0];
-const sent = await auth.api.sendTwoFactorOTP({ headers: headersOf(twoFactorCookie), body: {}, returnHeaders: true });
+const twoFactorCookie = challengeLines
+    .find((line) => line.startsWith("polaris.two_factor="))
+    .split(";")[0];
+const sent = await auth.api.sendTwoFactorOTP({
+    headers: headersOf(twoFactorCookie),
+    body: {},
+    returnHeaders: true
+});
 const otp = otps.at(-1);
 const otpRow = db.verification.find((row) => row.identifier.startsWith("2fa-otp-"));
 const verified = await auth.api.verifyTwoFactorOTP({
@@ -364,14 +488,19 @@ const verified = await auth.api.verifyTwoFactorOTP({
 });
 const verifiedLines = setCookies(verified.headers);
 const trustLine = verifiedLines.find((line) => line.startsWith("polaris.trust_device="));
-const trustValue = decodeURIComponent(trustLine.split(";")[0].slice("polaris.trust_device=".length));
+const trustValue = decodeURIComponent(
+    trustLine.split(";")[0].slice("polaris.trust_device=".length)
+);
 const trustSigned = trustValue.slice(0, trustValue.lastIndexOf("."));
 const [trustToken, trustIdentifier] = trustSigned.split("!");
 const trustDevice = {
     userId,
     identifier: trustIdentifier,
     token: trustToken,
-    expected: await createHMAC("SHA-256", "base64urlnopad").sign(SECRET, `${userId}!${trustIdentifier}`),
+    expected: await createHMAC("SHA-256", "base64urlnopad").sign(
+        SECRET,
+        `${userId}!${trustIdentifier}`
+    ),
     setCookie: trustLine,
     verificationRow: db.verification.find((row) => row.identifier === trustIdentifier)
 };
@@ -397,15 +526,26 @@ const definitions = await auth.api.fixtureCookies({});
 const signedSession = decodeURIComponent(cookie.slice("polaris.session_token=".length));
 const sessionToken = signedSession.slice(0, signedSession.lastIndexOf("."));
 const row = () => db.session.find((entry) => entry.token === sessionToken);
-const elsewhere = betterAuth({ secret: OTHER_SECRET, baseURL: BASE_URL, database: memoryAdapter({}), plugins: [probe] });
+const elsewhere = betterAuth({
+    secret: OTHER_SECRET,
+    baseURL: BASE_URL,
+    database: memoryAdapter({}),
+    plugins: [probe]
+});
 const foreign = await elsewhere.api.fixtureSetSigned({
     body: { name: "polaris.session_token", value: sessionToken, options: {} },
     returnHeaders: true
 });
 const scenarios = [
     { label: "fresh", expiresInMs: EXPIRES_IN * 1000 },
-    { label: "renewed a moment short of a day ago", expiresInMs: EXPIRES_IN * 1000 - UPDATE_AGE * 1000 + 60_000 },
-    { label: "renewed just over a day ago", expiresInMs: EXPIRES_IN * 1000 - UPDATE_AGE * 1000 - 60_000 },
+    {
+        label: "renewed a moment short of a day ago",
+        expiresInMs: EXPIRES_IN * 1000 - UPDATE_AGE * 1000 + 60_000
+    },
+    {
+        label: "renewed just over a day ago",
+        expiresInMs: EXPIRES_IN * 1000 - UPDATE_AGE * 1000 - 60_000
+    },
     { label: "a minute from running out", expiresInMs: 60_000 },
     { label: "ran out a minute ago", expiresInMs: -60_000 },
     { label: "ran out a long time ago", expiresInMs: -400 * DAY }
@@ -420,10 +560,14 @@ for (const scenario of scenarios) {
         const before = target.expiresAt.valueOf();
         let header = cookie;
         if (extra === "dont_remember") {
-            const { headers } = await auth.api.fixtureSetSigned({ body: { name: "polaris.dont_remember", value: "true", options: {} }, returnHeaders: true });
+            const { headers } = await auth.api.fixtureSetSigned({
+                body: { name: "polaris.dont_remember", value: "true", options: {} },
+                returnHeaders: true
+            });
             header += `; ${setCookies(headers)[0].split(";")[0]}`;
         }
-        if (extra === "session_data") header += "; polaris.session_data=stale; polaris.session_data.0=chunk";
+        if (extra === "session_data")
+            header += "; polaris.session_data=stale; polaris.session_data.0=chunk";
         const { headers, response } = await auth.api.getSession({
             headers: headersOf(header),
             query: extra === "disableRefresh" ? { disableRefresh: true } : undefined,
@@ -445,20 +589,44 @@ for (const scenario of scenarios) {
 const tokenCases = [];
 for (const [label, header] of [
     ["no cookie", null],
-    ["unknown token", `polaris.session_token=${signing.find((entry) => entry.secret === SECRET && entry.value === "a").wire}`],
-    ["tampered signature", cookie.replace(/.(%3D)$/, (match, tail) => (match.startsWith("A") ? "B" : "A") + tail)],
+    [
+        "unknown token",
+        `polaris.session_token=${signing.find((entry) => entry.secret === SECRET && entry.value === "a").wire}`
+    ],
+    [
+        "tampered signature",
+        cookie.replace(/.(%3D)$/, (match, tail) => (match.startsWith("A") ? "B" : "A") + tail)
+    ],
     ["signed with another secret", setCookies(foreign.headers)[0].split(";")[0]],
     ["session data without a token", "polaris.session_data=x; polaris.session_data.0=y"],
     ["empty session data", `${cookie}; polaris.session_data=`],
-    ["odd chunk names", `${cookie}; polaris.session_data.1=x; polaris.session_data.01=y; polaris.session_data.a=z`],
+    [
+        "odd chunk names",
+        `${cookie}; polaris.session_data.1=x; polaris.session_data.01=y; polaris.session_data.a=z`
+    ],
     ["two session cookies, the real one first", `${cookie}; polaris.session_token=zz.x`],
     ["two session cookies, a stray one first", `polaris.session_token=zz.x; ${cookie}`],
-    ["the real token with its tag respelled", cookie.replace(/(.)(%3D)$/, (match, last, tail) => discardedBits(`${"A".repeat(42)}${last}=`).slice(42, 43) + tail)]
+    [
+        "the real token with its tag respelled",
+        cookie.replace(
+            /(.)(%3D)$/,
+            (match, last, tail) => discardedBits(`${"A".repeat(42)}${last}=`).slice(42, 43) + tail
+        )
+    ]
 ]) {
     if (!row()) db.session.push({ ...db.session[0], token: sessionToken, id: randomUUID() });
     row().expiresAt = new Date(Date.now() + EXPIRES_IN * 1000);
-    const { headers, response } = await auth.api.getSession({ headers: headersOf(header), returnHeaders: true });
-    tokenCases.push({ label, cookie: header, answered: response !== null, rowDeleted: !row(), setCookies: setCookies(headers) });
+    const { headers, response } = await auth.api.getSession({
+        headers: headersOf(header),
+        returnHeaders: true
+    });
+    tokenCases.push({
+        label,
+        cookie: header,
+        answered: response !== null,
+        rowDeleted: !row(),
+        setCookies: setCookies(headers)
+    });
 }
 
 const golden = {

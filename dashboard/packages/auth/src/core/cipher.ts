@@ -45,7 +45,11 @@ export const XCHACHA20POLY1305_HEX: SealScheme = {
     id: "xchacha20poly1305-sha256-hex",
     owns: (sealed) => !sealed.startsWith("$"),
     seal: (secret, plaintext) =>
-        bytesToHex(managedNonce(xchacha20poly1305)(SHA256_KEY.derive(secret)).encrypt(utf8ToBytes(plaintext))),
+        bytesToHex(
+            managedNonce(xchacha20poly1305)(SHA256_KEY.derive(secret)).encrypt(
+                utf8ToBytes(plaintext)
+            )
+        ),
     open: (secret, sealed) =>
         new TextDecoder().decode(
             managedNonce(xchacha20poly1305)(SHA256_KEY.derive(secret)).decrypt(hexToBytes(sealed))
@@ -55,7 +59,11 @@ export const XCHACHA20POLY1305_HEX: SealScheme = {
 /** Schemes a value opens in; the first is the one new values are sealed in. */
 export const SEAL_SCHEMES: readonly SealScheme[] = [XCHACHA20POLY1305_HEX];
 
-export function seal(secret: string, plaintext: string, schemes: readonly SealScheme[] = SEAL_SCHEMES): string {
+export function seal(
+    secret: string,
+    plaintext: string,
+    schemes: readonly SealScheme[] = SEAL_SCHEMES
+): string {
     return (schemes[0] as SealScheme).seal(secret, plaintext);
 }
 
@@ -66,7 +74,11 @@ export interface Opened {
 }
 
 /** Opens a sealed value; throws on a wrong secret, a tampered value or bad hex. */
-export function openSealed(secret: string, sealed: string, schemes: readonly SealScheme[] = SEAL_SCHEMES): Opened {
+export function openSealed(
+    secret: string,
+    sealed: string,
+    schemes: readonly SealScheme[] = SEAL_SCHEMES
+): Opened {
     const scheme = schemes.find((candidate) => candidate.owns(sealed));
     if (!scheme) throw new Error("Unrecognized sealed value");
     return { plaintext: scheme.open(secret, sealed), outdated: scheme !== schemes[0] };

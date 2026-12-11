@@ -29,8 +29,10 @@ export const USER_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** `length` characters drawn uniformly from `alphabet` (2 to 256 characters). */
 export function randomString(length: number, alphabet: string): string {
-    if (!Number.isInteger(length) || length <= 0) throw new Error("Length must be a positive integer.");
-    if (alphabet.length < 2 || alphabet.length > 256) throw new Error("The alphabet needs 2 to 256 characters.");
+    if (!Number.isInteger(length) || length <= 0)
+        throw new Error("Length must be a positive integer.");
+    if (alphabet.length < 2 || alphabet.length > 256)
+        throw new Error("The alphabet needs 2 to 256 characters.");
     const ceiling = Math.floor(256 / alphabet.length) * alphabet.length;
     const pool = new Uint8Array(length * 2);
     let at = pool.length;

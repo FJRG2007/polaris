@@ -58,7 +58,10 @@ export const SCRYPT_LEGACY: PasswordScheme = {
 /** Schemes a hash is accepted in; the first is the one new hashes are written in. */
 export const PASSWORD_SCHEMES: readonly PasswordScheme[] = [SCRYPT_LEGACY];
 
-export function hashPassword(password: string, schemes: readonly PasswordScheme[] = PASSWORD_SCHEMES): Promise<string> {
+export function hashPassword(
+    password: string,
+    schemes: readonly PasswordScheme[] = PASSWORD_SCHEMES
+): Promise<string> {
     return (schemes[0] as PasswordScheme).hash(password);
 }
 
