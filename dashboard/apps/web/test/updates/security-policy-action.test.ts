@@ -8,7 +8,11 @@
 import * as core from "@polaris/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const stored = vi.hoisted(() => ({ policy: null as unknown, auto: { mode: "quiet", at: "04:00" } as unknown, proven: true }));
+const stored = vi.hoisted(() => ({
+    policy: null as unknown,
+    auto: { mode: "quiet", at: "04:00" } as unknown,
+    proven: true
+}));
 const saveAutoUpdatePolicy = vi.hoisted(() => vi.fn(async (_policy: unknown) => undefined));
 const recordAudit = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/session", () => ({ requireAdmin: async () => ({ id: "admin-1", isAdmin: true }) }));
@@ -16,7 +20,8 @@ vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/update-changelog", () => ({
     DEFAULT_QUIET_HOUR: 4,
-    getSecurityUpdatePolicy: async () => (stored.policy ?? core.DEFAULT_SECURITY_UPDATE) as core.SecurityUpdatePolicy,
+    getSecurityUpdatePolicy: async () =>
+        (stored.policy ?? core.DEFAULT_SECURITY_UPDATE) as core.SecurityUpdatePolicy,
     saveSecurityUpdatePolicy: async (policy: unknown) => {
         stored.policy = policy;
     },
@@ -38,9 +43,8 @@ vi.mock("@/lib/update-report", () => ({ collectUpdateReport: vi.fn(), issueUrl: 
 vi.mock("@/lib/security/own-images", () => ({ ownVulnerabilities: vi.fn() }));
 vi.mock("@/lib/legal/service", () => ({ setLegalContact: vi.fn() }));
 
-const { saveAutoUpdateAction, saveSecurityUpdateAction, securityUpdatePolicyAction } = await import(
-    "@/app/(app)/admin/updates/actions"
-);
+const { saveAutoUpdateAction, saveSecurityUpdateAction, securityUpdatePolicyAction } =
+    await import("@/app/(app)/admin/updates/actions");
 
 const SAFE = { critical: "immediate", high: "immediate", medium: "off", low: "off" } as const;
 
@@ -56,13 +60,19 @@ describe("saving how security fixes install", () => {
     it("saves every severity at the quiet hour only with the authorization, recorded with who", async () => {
         const quiet = { critical: "quiet", high: "quiet", medium: "quiet", low: "quiet" } as const;
         // Without the authorization it is refused, like any other wait.
-        expect((await saveSecurityUpdateAction(quiet)).error).toBe("settings.security.errors.riskNotAccepted");
+        expect((await saveSecurityUpdateAction(quiet)).error).toBe(
+            "settings.security.errors.riskNotAccepted"
+        );
         const result = await saveSecurityUpdateAction({ ...quiet, acceptRisk: true });
         expect(result.policy).toMatchObject({ ...quiet, riskAccepted: { by: "admin-1" } });
         // What was stored reads back as saved, rather than as the default.
         expect(core.parseSecurityUpdatePolicy(JSON.stringify(stored.policy))).toMatchObject(quiet);
         // Going back to "immediately" never asks for anything.
-        const back = await saveSecurityUpdateAction({ ...quiet, critical: "immediate", high: "immediate" });
+        const back = await saveSecurityUpdateAction({
+            ...quiet,
+            critical: "immediate",
+            high: "immediate"
+        });
         expect(back.policy).toMatchObject({ critical: "immediate", riskAccepted: null });
     });
 
@@ -101,21 +111,35 @@ describe("saving how security fixes install", () => {
     });
 
     it("saves a daily time per severity, and keeps it when switched away and back", async () => {
-        const daily = await saveSecurityUpdateAction({ ...SAFE, low: "daily", times: { low: "23:15" } });
+        const daily = await saveSecurityUpdateAction({
+            ...SAFE,
+            low: "daily",
+            times: { low: "23:15" }
+        });
         expect(daily.policy).toMatchObject({ low: "daily", times: { low: "23:15" } });
         const away = await saveSecurityUpdateAction({ ...SAFE, low: "quiet" });
         expect(away.policy).toMatchObject({ low: "quiet", times: { low: "23:15" } });
-        expect((await saveSecurityUpdateAction({ ...SAFE, low: "daily" })).policy?.times.low).toBe("23:15");
+        expect((await saveSecurityUpdateAction({ ...SAFE, low: "daily" })).policy?.times.low).toBe(
+            "23:15"
+        );
     });
 
     it("refuses a time that is not one", async () => {
-        const result = await saveSecurityUpdateAction({ ...SAFE, low: "daily", times: { low: "7pm" } });
+        const result = await saveSecurityUpdateAction({
+            ...SAFE,
+            low: "daily",
+            times: { low: "7pm" }
+        });
         expect(result.error).toBe("settings.security.errors.invalid");
         expect(stored.policy).toBeNull();
     });
 
     it("asks for the risk to be accepted for a critical fix set to a daily time", async () => {
-        const refused = await saveSecurityUpdateAction({ ...SAFE, critical: "daily", times: { critical: "03:00" } });
+        const refused = await saveSecurityUpdateAction({
+            ...SAFE,
+            critical: "daily",
+            times: { critical: "03:00" }
+        });
         expect(refused.error).toBe("settings.security.errors.riskNotAccepted");
     });
 
@@ -123,7 +147,9 @@ describe("saving how security fixes install", () => {
         expect((await saveSecurityUpdateAction({ ...SAFE, critical: "later" })).error).toBe(
             "settings.security.errors.invalid"
         );
-        expect((await saveSecurityUpdateAction(null)).error).toBe("settings.security.errors.invalid");
+        expect((await saveSecurityUpdateAction(null)).error).toBe(
+            "settings.security.errors.invalid"
+        );
     });
 
     it("reads back the policy with the quiet hour", async () => {
@@ -137,7 +163,11 @@ describe("saving how security fixes install", () => {
 describe("lowering how updates install asks for a second factor", () => {
     it("refuses to leave a critical fix waiting until the administrator proves it is them", async () => {
         stored.proven = false;
-        const result = await saveSecurityUpdateAction({ ...SAFE, critical: "off", acceptRisk: true });
+        const result = await saveSecurityUpdateAction({
+            ...SAFE,
+            critical: "off",
+            acceptRisk: true
+        });
         expect(result).toEqual({ error: "confirm:lower-security", stepUp: true });
         expect(stored.policy).toBeNull();
     });

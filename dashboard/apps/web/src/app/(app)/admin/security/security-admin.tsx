@@ -49,9 +49,13 @@ export function SecurityAdmin({
     const router = useRouter();
     const [required, setRequired] = useState(policy.requireSecondFactor);
     const [accepted, setAccepted] = useState<SecondFactorEnrollment[]>(policy.acceptedFactors);
-    const [connectionChallenge, setConnectionChallenge] = useState(policy.challengeConnectionSignIn);
+    const [connectionChallenge, setConnectionChallenge] = useState(
+        policy.challengeConnectionSignIn
+    );
     const [approval, setApproval] = useState(policy.requireLoginApproval);
-    const [phishing, setPhishing] = useState<PhishingResistantScope>(policy.requirePhishingResistant);
+    const [phishing, setPhishing] = useState<PhishingResistantScope>(
+        policy.requirePhishingResistant
+    );
     const [phone, setPhone] = useState(policy.requirePhone);
     // Turning the second step off waits on the administrator accepting the risk.
     const [askingRisk, setAskingRisk] = useState(false);
@@ -91,15 +95,19 @@ export function SecurityAdmin({
         const requireSecondFactor = acceptRisk ? keepSecondFactor : required;
         setBusy(true);
         setResult(null);
-        const response: { error?: string; ok?: string } | null = await lowering.run(() => saveInstanceSecurityAction({
-            requireSecondFactor,
-            acceptedFactors: accepted,
-            challengeConnectionSignIn: connectionChallenge,
-            requireLoginApproval: approval,
-            requirePhishingResistant: phishing,
-            requirePhone: phone,
-            acceptRisk
-        }).catch((): { error?: string; ok?: string } => ({ error: t("security.errors.saveFailed") })));
+        const response: { error?: string; ok?: string } | null = await lowering.run(() =>
+            saveInstanceSecurityAction({
+                requireSecondFactor,
+                acceptedFactors: accepted,
+                challengeConnectionSignIn: connectionChallenge,
+                requireLoginApproval: approval,
+                requirePhishingResistant: phishing,
+                requirePhone: phone,
+                acceptRisk
+            }).catch((): { error?: string; ok?: string } => ({
+                error: t("security.errors.saveFailed")
+            }))
+        );
         setBusy(false);
         setResult(response);
         // Null: the administrator backed out of their second factor.
@@ -140,7 +148,12 @@ export function SecurityAdmin({
                         <p className={settingType.hint}>{t("security.require.off")}</p>
                     ) : null}
                     {!policy.requireSecondFactor ? (
-                        <p className={cn(settingType.small, "flex items-center gap-1.5 text-warning-ink")}>
+                        <p
+                            className={cn(
+                                settingType.small,
+                                "flex items-center gap-1.5 text-warning-ink"
+                            )}
+                        >
                             <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
                             {t("security.require.riskStanding")}
                         </p>
@@ -159,15 +172,24 @@ export function SecurityAdmin({
                         const fixed = factor === "totp";
                         const unavailable = factor === "email" && !mailReady;
                         return (
-                            <div key={factor} className="flex items-start justify-between gap-4 border-t border-border pt-3 first:border-0 first:pt-0">
+                            <div
+                                key={factor}
+                                className="flex items-start justify-between gap-4 border-t border-border pt-3 first:border-0 first:pt-0"
+                            >
                                 <div className="min-w-0">
                                     <p className={settingType.body}>{label}</p>
-                                    <p className={settingType.hint}>{t(`security.factors.${factor}.description`)}</p>
+                                    <p className={settingType.hint}>
+                                        {t(`security.factors.${factor}.description`)}
+                                    </p>
                                     {fixed ? (
-                                        <p className={cn(settingType.hint, "mt-1")}>{t("security.factors.fixed")}</p>
+                                        <p className={cn(settingType.hint, "mt-1")}>
+                                            {t("security.factors.fixed")}
+                                        </p>
                                     ) : null}
                                     {unavailable ? (
-                                        <p className={cn(settingType.error, "mt-1")}>{t("security.factors.noMail")}</p>
+                                        <p className={cn(settingType.error, "mt-1")}>
+                                            {t("security.factors.noMail")}
+                                        </p>
                                     ) : null}
                                 </div>
                                 <Switch
@@ -186,7 +208,9 @@ export function SecurityAdmin({
                 <CardBody className="flex flex-col gap-3">
                     <div className="flex items-start justify-between gap-4">
                         <div>
-                            <h2 className="text-sm font-medium">{t("security.connection.title")}</h2>
+                            <h2 className="text-sm font-medium">
+                                {t("security.connection.title")}
+                            </h2>
                             <p className={settingType.hint}>{t("security.connection.hint")}</p>
                         </div>
                         <Switch
@@ -245,7 +269,9 @@ export function SecurityAdmin({
                     </div>
                     {!phoneReady ? (
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                            <p className={cn(settingType.error, "min-w-0")}>{t("security.phone.noChannel")}</p>
+                            <p className={cn(settingType.error, "min-w-0")}>
+                                {t("security.phone.noChannel")}
+                            </p>
                             <Button asChild variant="outline" size="sm" className="w-fit shrink-0">
                                 <Link href={MESSAGING_PATH}>{t("security.phone.fix")}</Link>
                             </Button>

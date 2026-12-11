@@ -24,7 +24,9 @@ vi.mock("@/lib/step-up-gate", () => ({
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: state.recordAudit }));
 vi.mock("@polaris/db", () => ({ prisma: { passkey: { count: vi.fn(async () => 1) } } }));
-vi.mock("@/lib/messaging/code-senders", () => ({ phoneSenderReady: async () => state.senderReady }));
+vi.mock("@/lib/messaging/code-senders", () => ({
+    phoneSenderReady: async () => state.senderReady
+}));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: async () => state.stored,
     setInstanceSecurity: state.setInstanceSecurity
@@ -54,7 +56,9 @@ describe("turning the second step off", () => {
     });
 
     it("records who accepted it and when, in the policy and the audit log", async () => {
-        const result = await saveInstanceSecurityAction(form({ requireSecondFactor: false, acceptRisk: true }));
+        const result = await saveInstanceSecurityAction(
+            form({ requireSecondFactor: false, acceptRisk: true })
+        );
         expect(result).toEqual({ ok: "security.saved" });
         const saved = state.setInstanceSecurity.mock.calls[0]![0] as InstanceSecurityPolicy;
         expect(saved.requireSecondFactor).toBe(false);
@@ -63,7 +67,10 @@ describe("turning the second step off", () => {
         expect(state.recordAudit).toHaveBeenCalledWith(
             expect.objectContaining({
                 actorId: "admin-1",
-                metadata: expect.objectContaining({ requireSecondFactor: false, secondFactorRiskAccepted: true })
+                metadata: expect.objectContaining({
+                    requireSecondFactor: false,
+                    secondFactorRiskAccepted: true
+                })
             })
         );
     });
@@ -79,8 +86,14 @@ describe("turning the second step off", () => {
 
     it("keeps the acceptance on record when something else is saved while it is off", async () => {
         const accepted = { by: "admin-0", at: "2026-11-01T00:00:00.000Z" };
-        state.stored = { ...INSTANCE_SECURITY_DEFAULTS, requireSecondFactor: false, secondFactorRiskAccepted: accepted };
-        expect(await saveInstanceSecurityAction(form({ requireLoginApproval: true }))).toEqual({ ok: "security.saved" });
+        state.stored = {
+            ...INSTANCE_SECURITY_DEFAULTS,
+            requireSecondFactor: false,
+            secondFactorRiskAccepted: accepted
+        };
+        expect(await saveInstanceSecurityAction(form({ requireLoginApproval: true }))).toEqual({
+            ok: "security.saved"
+        });
         const saved = state.setInstanceSecurity.mock.calls[0]![0] as InstanceSecurityPolicy;
         expect(saved.secondFactorRiskAccepted).toEqual(accepted);
     });
@@ -99,7 +112,9 @@ describe("turning the second step off", () => {
 
 describe("requiring a phone", () => {
     it("saves and audits the requirement", async () => {
-        expect(await saveInstanceSecurityAction(form({ requirePhone: true }))).toEqual({ ok: "security.saved" });
+        expect(await saveInstanceSecurityAction(form({ requirePhone: true }))).toEqual({
+            ok: "security.saved"
+        });
         const saved = state.setInstanceSecurity.mock.calls[0]![0] as InstanceSecurityPolicy;
         expect(saved.requirePhone).toBe(true);
         expect(state.recordAudit).toHaveBeenCalledWith(
@@ -118,9 +133,13 @@ describe("requiring a phone", () => {
     it("can still be turned off, or kept on, while the sender is down", async () => {
         state.senderReady = false;
         state.stored = { ...INSTANCE_SECURITY_DEFAULTS, requirePhone: true };
-        expect(await saveInstanceSecurityAction(form({ requireLoginApproval: true }))).toEqual({ ok: "security.saved" });
+        expect(await saveInstanceSecurityAction(form({ requireLoginApproval: true }))).toEqual({
+            ok: "security.saved"
+        });
         // Turning it off lowers a protection, so it asks for the risk like any other.
-        expect(await saveInstanceSecurityAction(form({ requirePhone: false, acceptRisk: true }))).toEqual({ ok: "security.saved" });
+        expect(
+            await saveInstanceSecurityAction(form({ requirePhone: false, acceptRisk: true }))
+        ).toEqual({ ok: "security.saved" });
     });
 });
 
@@ -140,7 +159,9 @@ describe("lowering any security default", () => {
             { requirePhishingResistant: "admins" }
         ]) {
             state.stored = raised();
-            expect(await saveInstanceSecurityAction(form(change))).toEqual({ error: "security.errors.riskNotAccepted" });
+            expect(await saveInstanceSecurityAction(form(change))).toEqual({
+                error: "security.errors.riskNotAccepted"
+            });
         }
         expect(state.setInstanceSecurity).not.toHaveBeenCalled();
     });
@@ -148,7 +169,11 @@ describe("lowering any security default", () => {
     it("then asks for the administrator's second factor before saving", async () => {
         state.stored = raised();
         state.proven = false;
-        expect(await saveInstanceSecurityAction(form({ requireLoginApproval: false, acceptRisk: true }))).toEqual({
+        expect(
+            await saveInstanceSecurityAction(
+                form({ requireLoginApproval: false, acceptRisk: true })
+            )
+        ).toEqual({
             error: "confirm:lower-security",
             stepUp: true
         });
@@ -157,11 +182,15 @@ describe("lowering any security default", () => {
 
     it("saves with both, and the audit entry says the risk was accepted", async () => {
         state.stored = raised();
-        const result = await saveInstanceSecurityAction(form({ requireLoginApproval: false, acceptRisk: true }));
+        const result = await saveInstanceSecurityAction(
+            form({ requireLoginApproval: false, acceptRisk: true })
+        );
         expect(result.error).toBeUndefined();
         expect(state.setInstanceSecurity).toHaveBeenCalledTimes(1);
         expect(state.recordAudit).toHaveBeenCalledWith(
-            expect.objectContaining({ metadata: expect.objectContaining({ lowered: true, riskAccepted: true }) })
+            expect.objectContaining({
+                metadata: expect.objectContaining({ lowered: true, riskAccepted: true })
+            })
         );
     });
 

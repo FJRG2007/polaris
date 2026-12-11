@@ -16,7 +16,10 @@ export default async function UpdatesPage() {
 
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-col">
-            <PageHeader title={t("updates.page.title")} description={t("updates.page.description")} />
+            <PageHeader
+                title={t("updates.page.title")}
+                description={t("updates.page.description")}
+            />
             <ResponsibilityNote className="mb-4" />
             {/* The update this page shows is one the reader now knows about. */}
             <SeenOnVisit screen="/admin/updates" />

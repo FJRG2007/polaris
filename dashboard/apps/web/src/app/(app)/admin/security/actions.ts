@@ -34,7 +34,8 @@ export async function saveInstanceSecurityAction(
     const admin = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = saveInstanceSecurityInput.safeParse(input);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("security.errors.checkForm") };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? t("security.errors.checkForm") };
     const { acceptRisk, ...chosen } = parsed.data;
     const previous = await getInstanceSecurity();
 

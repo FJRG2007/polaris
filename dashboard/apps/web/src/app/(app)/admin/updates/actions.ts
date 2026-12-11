@@ -112,7 +112,10 @@ export async function saveAutoUpdateAction(
     const previous = await getAutoUpdatePolicy();
     const turningOff = previous.mode !== "off" && policy.mode === "off";
     if (turningOff) {
-        if (!acceptRisk) return { error: (await getTranslations("admin"))("settings.autoUpdate.riskNotAccepted") };
+        if (!acceptRisk)
+            return {
+                error: (await getTranslations("admin"))("settings.autoUpdate.riskNotAccepted")
+            };
         const unproved = await stepUpRefusal(user, "lower-security");
         if (unproved) return unproved;
     }
@@ -121,7 +124,11 @@ export async function saveAutoUpdateAction(
         await recordAudit({
             actorId: user.id,
             action: "system.auto-updates",
-            metadata: { from: previous.mode, to: policy.mode, ...(turningOff ? { riskAccepted: true } : {}) }
+            metadata: {
+                from: previous.mode,
+                to: policy.mode,
+                ...(turningOff ? { riskAccepted: true } : {})
+            }
         });
     }
     return { policy };
@@ -160,7 +167,10 @@ export async function securityUpdatePolicyAction(): Promise<{
     quietHour: number;
 }> {
     await requireAdmin();
-    const [policy, hour] = await Promise.all([getSecurityUpdatePolicy(), quietHour().catch(() => DEFAULT_QUIET_HOUR)]);
+    const [policy, hour] = await Promise.all([
+        getSecurityUpdatePolicy(),
+        quietHour().catch(() => DEFAULT_QUIET_HOUR)
+    ]);
     return { policy, quietHour: hour };
 }
 

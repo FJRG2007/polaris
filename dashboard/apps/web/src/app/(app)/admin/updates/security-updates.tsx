@@ -81,7 +81,9 @@ export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
         // (a null answer) leaves the policy as it was, with nothing to report.
         const result = await lowering.run(() =>
             saveSecurityUpdateAction({ ...next, acceptRisk }).catch(
-                (): { policy?: SecurityUpdatePolicy; error?: string } => ({ error: t("settings.security.errors.save") })
+                (): { policy?: SecurityUpdatePolicy; error?: string } => ({
+                    error: t("settings.security.errors.save")
+                })
             )
         );
         setSaving(false);
@@ -139,32 +141,36 @@ export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
                         </span>
                         {policy ? (
                             <>
-                            <Select
-                                aria-label={t("settings.security.ariaLabel", {
-                                    severity: t(`settings.security.severity.${severity}`)
-                                })}
-                                value={policy[severity]}
-                                onValueChange={(value) => change(severity, value as SecurityUpdateTiming)}
-                                options={choices}
-                                className="w-60 max-w-full shrink-0"
-                                disabled={disabled || saving}
-                            />
-                            {policy[severity] === "daily" ? (
-                                <DateInput
-                                    mode="time"
-                                    aria-label={t("settings.security.timeLabel", {
+                                <Select
+                                    aria-label={t("settings.security.ariaLabel", {
                                         severity: t(`settings.security.severity.${severity}`)
                                     })}
-                                    className="w-32"
-                                    value={
-                                        drafts[severity] ??
-                                        policy.times[severity] ??
-                                        DEFAULT_SECURITY_DAILY_AT
+                                    value={policy[severity]}
+                                    onValueChange={(value) =>
+                                        change(severity, value as SecurityUpdateTiming)
                                     }
-                                    disabled={disabled}
-                                    onChange={(event) => changeTime(severity, event.target.value)}
+                                    options={choices}
+                                    className="w-60 max-w-full shrink-0"
+                                    disabled={disabled || saving}
                                 />
-                            ) : null}
+                                {policy[severity] === "daily" ? (
+                                    <DateInput
+                                        mode="time"
+                                        aria-label={t("settings.security.timeLabel", {
+                                            severity: t(`settings.security.severity.${severity}`)
+                                        })}
+                                        className="w-32"
+                                        value={
+                                            drafts[severity] ??
+                                            policy.times[severity] ??
+                                            DEFAULT_SECURITY_DAILY_AT
+                                        }
+                                        disabled={disabled}
+                                        onChange={(event) =>
+                                            changeTime(severity, event.target.value)
+                                        }
+                                    />
+                                ) : null}
                             </>
                         ) : (
                             <Skeleton className="h-8 w-60 max-w-full shrink-0" />

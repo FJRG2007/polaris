@@ -11,7 +11,14 @@ import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const DEFAULT = { critical: "immediate", high: "immediate", medium: "quiet", low: "quiet", times: {}, riskAccepted: null };
+const DEFAULT = {
+    critical: "immediate",
+    high: "immediate",
+    medium: "quiet",
+    low: "quiet",
+    times: {},
+    riskAccepted: null
+};
 const ALL_QUIET = {
     critical: "quiet",
     high: "quiet",

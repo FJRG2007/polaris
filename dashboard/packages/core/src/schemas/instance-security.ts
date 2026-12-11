@@ -49,7 +49,8 @@ export const SECOND_FACTOR_ENROLLMENT_INFO: Record<
     },
     email: {
         label: "Email code",
-        description: "A code sent to the address on the account, which confirms the address as it goes.",
+        description:
+            "A code sent to the address on the account, which confirms the address as it goes.",
         requirement: "An email channel Polaris can send from."
     }
 };
@@ -80,11 +81,18 @@ export function instanceSecurityLowers(
     previous: LowerableSecurity,
     next: LowerableSecurity
 ): boolean {
-    const turnedOff = (["requireSecondFactor", "challengeConnectionSignIn", "requireLoginApproval", "requirePhone"] as const).some(
-        (key) => previous[key] && !next[key]
-    );
+    const turnedOff = (
+        [
+            "requireSecondFactor",
+            "challengeConnectionSignIn",
+            "requireLoginApproval",
+            "requirePhone"
+        ] as const
+    ).some((key) => previous[key] && !next[key]);
     const rank = (scope: PhishingResistantScope) => PHISHING_RESISTANT_SCOPES.indexOf(scope);
-    return turnedOff || rank(next.requirePhishingResistant) < rank(previous.requirePhishingResistant);
+    return (
+        turnedOff || rank(next.requirePhishingResistant) < rank(previous.requirePhishingResistant)
+    );
 }
 
 export const instanceSecuritySchema = z.object({

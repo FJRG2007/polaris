@@ -15,7 +15,10 @@ export function ResponsibilityNote({ className }: { className?: string }) {
     return (
         <section
             aria-labelledby="admin-responsibility"
-            className={cn("flex min-w-0 gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2", className)}
+            className={cn(
+                "flex min-w-0 gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2",
+                className
+            )}
         >
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-col gap-1">

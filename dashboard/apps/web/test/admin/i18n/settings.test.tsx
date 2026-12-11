@@ -14,7 +14,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
-        policy: { critical: "immediate", high: "immediate", medium: "off", low: "off", riskAccepted: null },
+        policy: {
+            critical: "immediate",
+            high: "immediate",
+            medium: "off",
+            low: "off",
+            riskAccepted: null
+        },
         quietHour: 4
     }),
     saveSecurityUpdateAction: async () => ({}),
@@ -60,7 +66,11 @@ function settings(locale: "en-US" | "es-ES", kind: "updates" | "both" = "both") 
                             privacy: "https://polaris.example.com/legal/privacy",
                             terms: "https://polaris.example.com/legal/terms"
                         }}
-                        deployment={{ hostname: "polaris", repo: "example/polaris", branch: "main" }}
+                        deployment={{
+                            hostname: "polaris",
+                            repo: "example/polaris",
+                            branch: "main"
+                        }}
                     />
                 )}
             </>,
@@ -75,7 +85,9 @@ describe("the settings screen in Spanish", () => {
     it("labels the update card and its choices in Spanish", () => {
         expect(markup).toContain("Buscar actualizaciones");
         expect(markup).toContain("Versión en uso");
-        expect(markup).toContain("Se instala a las 04:00 siguientes a que aparezca una compilación.");
+        expect(markup).toContain(
+            "Se instala a las 04:00 siguientes a que aparezca una compilación."
+        );
         expect(markup).toContain("Descarga la compilación que GitHub ya ha hecho.");
         expect(markup).not.toContain("Check for updates");
     });
@@ -100,7 +112,9 @@ describe("the settings screen in English", () => {
 });
 
 describe("the transfer card in Spanish", () => {
-    const markup = renderToStaticMarkup(withMessages(<TransferCard identity={["ada@example.com"]} />, "es-ES"));
+    const markup = renderToStaticMarkup(
+        withMessages(<TransferCard identity={["ada@example.com"]} />, "es-ES")
+    );
 
     it("explains the export and import in Spanish", () => {
         expect(markup).toContain("Mover a otra máquina");
