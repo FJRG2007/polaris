@@ -55,11 +55,19 @@ export function rowLabel(dimension: core.VisitDimension, key: string): string {
 }
 
 /** A row's key as the screen shows it: a country with its flag, drawn rather than an emoji. */
-export function RowLabel({ dimension, value }: { dimension: core.VisitDimension; value: string }) {
+export function RowLabel({
+    dimension,
+    value,
+    eager
+}: {
+    dimension: core.VisitDimension;
+    value: string;
+    eager?: boolean;
+}) {
     if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
     return (
         <>
-            <CountryFlag code={value} className="me-1.5 align-middle" />
+            <CountryFlag code={value} eager={eager} className="me-1.5 align-middle" />
             {core.countryName(value)}
         </>
     );

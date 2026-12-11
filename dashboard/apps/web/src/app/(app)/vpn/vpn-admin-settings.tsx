@@ -148,7 +148,11 @@ export function VpnAdminSettings() {
                                         disabled={!mine.has(node.hostId)}
                                         onClick={() => setPlacing(node)}
                                     >
-                                        <MapPin />
+                                        {node.country ? (
+                                            <ui.CountryFlag code={node.country} />
+                                        ) : (
+                                            <MapPin />
+                                        )}
                                         <span className="min-w-0 truncate">
                                             {node.country
                                                 ? [node.city, countryName(node.country, locale)]

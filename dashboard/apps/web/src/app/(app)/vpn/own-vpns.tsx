@@ -111,6 +111,12 @@ export function OwnVpns(props: OwnVpnsProps) {
                                 </span>
                                 {where(profile) ? (
                                     <span className="truncate text-xs text-muted-foreground">
+                                        {profile.country ? (
+                                            <ui.CountryFlag
+                                                code={profile.country}
+                                                className="me-1.5 align-middle"
+                                            />
+                                        ) : null}
                                         {where(profile)}
                                     </span>
                                 ) : null}

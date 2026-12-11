@@ -247,6 +247,12 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                         </span>
                                         {where(node) ? (
                                             <span className="truncate text-xs text-muted-foreground">
+                                                {node.country ? (
+                                                    <ui.CountryFlag
+                                                        code={node.country}
+                                                        className="me-1.5 align-middle"
+                                                    />
+                                                ) : null}
                                                 {where(node)}
                                             </span>
                                         ) : null}

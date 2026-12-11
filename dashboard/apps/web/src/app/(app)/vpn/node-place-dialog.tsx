@@ -164,6 +164,7 @@ export function NodePlaceDialog({
                                 })
                             }
                         >
+                            <ui.CountryFlag code={spot.country} />
                             <span className="min-w-0 truncate">
                                 {t("place.anywhere", {
                                     country: countryName(spot.country, locale)
@@ -190,6 +191,10 @@ export function NodePlaceDialog({
                                             title={label}
                                             onClick={() => pick(match)}
                                         >
+                                            <ui.CountryFlag
+                                                code={match.country}
+                                                className="me-1.5 align-middle"
+                                            />
                                             {label}
                                         </button>
                                     </li>

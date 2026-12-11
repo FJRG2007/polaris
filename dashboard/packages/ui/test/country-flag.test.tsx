@@ -56,6 +56,28 @@ describe("CountryFlag", () => {
         expect(flag.className).toContain("shrink-0");
         expect(flag.className).toContain("extra");
     });
+
+    it("fetches an eager flag at once, without waiting to be scrolled near", async () => {
+        const previous = globalThis.IntersectionObserver;
+        globalThis.IntersectionObserver = class {
+            observe() {}
+            disconnect() {}
+        } as unknown as typeof IntersectionObserver;
+        try {
+            const { container } = render(
+                <>
+                    <CountryFlag code="IE" />
+                    <CountryFlag code="IS" eager />
+                </>
+            );
+            const lazy = container.querySelector("[data-flag='ie']") as HTMLElement;
+            const eager = container.querySelector("[data-flag='is']") as HTMLElement;
+            await waitFor(() => expect(eager.style.backgroundImage).toContain("data:image/svg+xml"));
+            expect(lazy.style.backgroundImage).toBe("");
+        } finally {
+            globalThis.IntersectionObserver = previous;
+        }
+    });
 });
 
 describe("Select with flags", () => {
