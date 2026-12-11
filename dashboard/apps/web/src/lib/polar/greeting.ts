@@ -24,6 +24,10 @@ export interface PhraseContext {
 type Moment = "night" | "morning" | "afternoon" | "evening";
 type Occasion = "christmas" | "newYearsEve" | "newYear";
 type Day = "monday" | "friday" | "weekend";
+/** The instance's seasonal events (`SEASONS` in core) that have words of their
+ *  own. Its New Year is already said by the dates around it. */
+type Event = "halloween" | "winter" | "lunarNewYear";
+const EVENTS: readonly string[] = ["halloween", "winter", "lunarNewYear"];
 
 /** The part of the day an hour falls in. */
 export function momentOf(hour: number): Moment {
@@ -53,7 +57,7 @@ export function dayOf(now: Date): Day | null {
 }
 
 /** How many templates each group has in the messages: plain, then with a name. */
-export const GREETINGS: Readonly<Record<"any" | Moment | Day | Occasion, { plain: number; named: number }>> = {
+export const GREETINGS: Readonly<Record<"any" | Moment | Day | Occasion | Event, { plain: number; named: number }>> = {
     any: { plain: 5, named: 3 },
     night: { plain: 2, named: 1 },
     morning: { plain: 2, named: 2 },
@@ -62,9 +66,12 @@ export const GREETINGS: Readonly<Record<"any" | Moment | Day | Occasion, { plain
     monday: { plain: 1, named: 1 },
     friday: { plain: 1, named: 1 },
     weekend: { plain: 1, named: 1 },
-    christmas: { plain: 1, named: 1 },
+    christmas: { plain: 3, named: 2 },
     newYearsEve: { plain: 1, named: 1 },
-    newYear: { plain: 1, named: 1 }
+    newYear: { plain: 1, named: 1 },
+    halloween: { plain: 3, named: 2 },
+    winter: { plain: 3, named: 2 },
+    lunarNewYear: { plain: 2, named: 1 }
 };
 
 function keysOf(group: keyof typeof GREETINGS, named: boolean): string[] {
@@ -79,19 +86,26 @@ export function firstNameOf(name: string | null | undefined): string {
     return name?.trim().split(/\s+/)[0] ?? "";
 }
 
-/** Every greeting that fits this moment, in a fixed order. */
-export function greetingCandidates(now: Date, name: string | null): string[] {
+/**
+ * Every greeting that fits this moment, in a fixed order. `season` is the
+ * seasonal event decorating the reader's screen (`useDecorationSeason`): null
+ * when there is none or the reader turned the decorations off, and then the
+ * words are the everyday ones.
+ */
+export function greetingCandidates(now: Date, name: string | null, season: string | null = null): string[] {
     const named = firstNameOf(name).length > 0;
     const occasion = occasionOf(now);
     // A holiday is the one thing worth saying on it.
     if (occasion) return keysOf(occasion, named);
+    // So is an event while it runs: its own lines, several to pick among.
+    if (season && EVENTS.includes(season)) return keysOf(season as Event, named);
     const day = dayOf(now);
     return [...keysOf(momentOf(now.getHours()), named), ...(day ? keysOf(day, named) : []), ...keysOf("any", named)];
 }
 
 /** The greeting for this page load. */
-export function pickGreeting(context: PhraseContext & { name: string | null }): Greeting {
-    const candidates = greetingCandidates(context.now, context.name);
+export function pickGreeting(context: PhraseContext & { name: string | null; season?: string | null }): Greeting {
+    const candidates = greetingCandidates(context.now, context.name, context.season ?? null);
     const key = candidates[Math.abs(Math.floor(context.seed)) % candidates.length] ?? "any.plain1";
     return { key, values: key.includes(".named") ? { name: firstNameOf(context.name) } : {} };
 }

@@ -166,6 +166,7 @@ import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
 import { orbForActivity } from "@/components/polar/motion/orb-activity";
 import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion";
 import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
+import { useDecorationSeason } from "@/components/seasonal/season-context";
 import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
@@ -640,6 +641,8 @@ export function PolarChat({
     const codeOpening = useRef<string | null>(null);
     const [input, setInput] = useState("");
     const moment = usePhraseMoment();
+    // The seasonal event on the reader's screen, for the greeting's words.
+    const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
     // Elements picked in a page an answer previews, carried ahead of the next
     // message the way a quote is.
@@ -2301,7 +2304,7 @@ export function PolarChat({
     const promptKeys = moment
         ? greeting.pickChatPrompts({ ...moment, reach })
         : [...(reach.page ? ["page"] : []), "tools", "explain"];
-    const greetingNow = moment ? greeting.pickGreeting({ ...moment, name: userName }) : null;
+    const greetingNow = moment ? greeting.pickGreeting({ ...moment, name: userName, season }) : null;
     const suggestions = (
         <Suggestions>
             {promptKeys.map((key) => (
