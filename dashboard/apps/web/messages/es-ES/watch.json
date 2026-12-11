@@ -411,6 +411,42 @@
             },
             "automate": "Recibe un aviso, llama a un webhook o lanza una acción de Places cuando cambie la línea:",
             "automations": "Reglas"
+        },
+        "speed": {
+            "title": "Velocidad",
+            "description": "Bajada, subida y latencia, medidas varias veces al día frente a lo habitual en la línea.",
+            "testNow": "Probar ya",
+            "testing": "Probando...",
+            "error": "No se pudieron cargar las pruebas.",
+            "empty": "Aún no hay pruebas. La primera se hace sola, o prueba ya.",
+            "mbps": "{value} Mbps",
+            "signals": {
+                "down": "Bajada",
+                "up": "Subida",
+                "latency": "Latencia",
+                "bufferbloat": "Latencia con carga"
+            },
+            "belowNormal": "Bajo lo normal",
+            "learning": "Aprendiendo: {count} de {min}",
+            "usual": "Habitual {median} ({low}-{high})",
+            "noBaseline": "Sin valor habitual aún",
+            "lastTest": "Anterior",
+            "lastFailed": "falló",
+            "nextTest": "Siguiente",
+            "scheduleOff": "Pruebas programadas apagadas",
+            "soon": "Pronto",
+            "month": "Este mes",
+            "monthUsage": "{used} de {budget} MB",
+            "outcome": {
+                "done": "Prueba terminada.",
+                "busy": "La línea está ocupada. Vuelve a probar en unos minutos.",
+                "limited": "Hubo una prueba hace poco. Prueba en {minutes} min.",
+                "budget": "Los datos de prueba del mes se agotaron.",
+                "lineDown": "La línea está caída; no hay nada que medir."
+            },
+            "errors": {
+                "run": "No se pudo hacer la prueba. Inténtalo de nuevo."
+            }
         }
     }
 }

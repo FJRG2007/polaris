@@ -80,16 +80,45 @@
     "blocked": {
         "noMailboxTitle": "No mailbox yet",
         "noMailboxBody": "Connect one and you can start refusing senders on it.",
-        "explain": "Mail cannot be refused before it arrives. A message is delivered to your mailbox by the sending server long before Polaris sees it, and no mail client can stop that - only your provider can. So a block here means the next best thing: everything from that address goes straight to the trash and never reaches your inbox. It still arrives and it still counts against your mailbox, but you never see it, and it goes somewhere you can get it back from rather than somewhere you cannot.",
+        "explain": "Mail from these senders skips your inbox and goes to the trash or spam, where you can still recover it.",
         "title": "Blocked senders",
-        "empty": "Nobody. Blocking one from a message adds them here.",
+        "empty": "Nobody yet. Block someone here or from any message.",
         "toSpam": "Straight to spam",
         "toTrash": "Straight to the trash",
         "caught": "{count, plural, =0 { - nothing yet} one { - # message so far} other { - # messages so far}}",
-        "off": " - switched off",
         "unblocked": "{address} is no longer blocked.",
         "unblock": "Unblock",
-        "filters": "Each of these is an ordinary filter, so you can open one in <link>Filters</link> to change what happens instead of throwing the mail away."
+        "count": "{count, plural, =0 {none} one {# blocked} other {# blocked}}",
+        "search": "Search blocked senders",
+        "searchPlaceholder": "Search by address, domain or name",
+        "noMatches": "Nothing starts with \"{query}\".",
+        "selectAll": "Select all shown",
+        "selectOne": "Select {value}",
+        "selectHint": "Select several to unblock them at once.",
+        "unblockSelected": "{count, plural, one {Unblock #} other {Unblock #}}",
+        "unblockOneTitle": "Unblock {value}?",
+        "unblockManyTitle": "{count, plural, one {Unblock # sender?} other {Unblock # senders?}}",
+        "unblockBody": "Their next messages reach your inbox. Mail already in the trash stays there.",
+        "unblockedMany": "{count, plural, one {# sender unblocked.} other {# senders unblocked.}}",
+        "more": "Show more",
+        "loading": "Loading...",
+        "retry": "Try again",
+        "unreachable": "Polaris could not be reached. Try again.",
+        "addLabel": "Block an address or domain",
+        "addPlaceholder": "name@example.com or example.com",
+        "valueLabel": "Address or domain",
+        "cancel": "Cancel",
+        "actionLabel": "Where their mail goes",
+        "add": "Block",
+        "added": "{value} is blocked.",
+        "notBlockable": "Enter an email address or a domain like example.com.",
+        "domainValue": "Anyone at {domain}",
+        "export": "Export",
+        "import": "Import",
+        "importing": "Importing...",
+        "imported": "Added {added}. Skipped {skipped} already blocked or not valid.",
+        "importTooBig": "That file is over 20 MB.",
+        "importFailed": "That file could not be read."
     },
     "shortcuts": {
         "saving": "Saving...",
@@ -412,7 +441,10 @@
             "age": "Age",
             "read": "Read",
             "starred": "Starred",
-            "spamScore": "Spam score"
+            "spamScore": "Spam score",
+            "fromName": "Sender's name",
+            "fromAddress": "Sender's address",
+            "fromDomain": "Sender's domain"
         },
         "steps": {
             "move": "Move to a folder",
@@ -600,8 +632,22 @@
             "emptyInbox": "The inbox is empty.",
             "countAll": "{matched, plural, =0 {None of the {scanned} messages match.} one {# of {scanned} messages matches.} other {# of {scanned} messages match.}}",
             "countNewest": "{matched, plural, =0 {None of the newest {scanned} messages match.} one {# of the newest {scanned} messages matches.} other {# of the newest {scanned} messages match.}}",
-            "noSubject": "(no subject)"
+            "noSubject": "(no subject)",
+            "more": "Show more",
+            "loadingMore": "Loading..."
         },
-        "fromName": "Messages from {name}"
+        "fromName": "Messages from {name}",
+        "apply": {
+            "label": "Also apply to messages already in the inbox",
+            "hint": "Finish the conditions to see how many match.",
+            "count": "{count, plural, =0 {No message there matches now.} one {# message there matches now.} other {# messages there match now.}}",
+            "countAtLeast": "{count, plural, one {At least # message matches now.} other {At least # messages match now.}}",
+            "confirmTitle": "{count, plural, one {Apply to # message in the inbox?} other {Apply to # messages in the inbox?}}",
+            "confirmTitleAtLeast": "{count, plural, one {Apply to # or more messages in the inbox?} other {Apply to # or more messages in the inbox?}}",
+            "confirmTitleUnknown": "Apply to matching messages in the inbox?",
+            "confirmBody": "Its steps run on each of them now, up to the newest 5,000.",
+            "confirm": "Apply",
+            "nothing": "Nothing in the inbox matches {name}."
+        }
     }
 }

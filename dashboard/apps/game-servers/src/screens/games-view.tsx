@@ -102,6 +102,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { relativeTime } = hostUi.relativeTime;
 const { CopyButton } = hostUi.copyButton;
@@ -1045,7 +1046,7 @@ function ServerRow({
                         </ContextMenuItem>
                     ))}
                 {known && address && (
-                    <ContextMenuItem onSelect={() => void navigator.clipboard?.writeText(address)}>
+                    <ContextMenuItem onSelect={() => void writeClipboardText(address)}>
                         <Copy className="size-4" /> {t("list.copyAddress")}
                     </ContextMenuItem>
                 )}

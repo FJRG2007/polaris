@@ -32,6 +32,7 @@
 
 import { runAction } from "@/lib/run-action";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
+import { nameIsTaken, nextFreeName, signinLabelDefault } from "@/lib/agents/next-free-name";
 import type { SigninIdentity, SigninView } from "@/lib/agents/signin-runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, CornerDownLeft, ExternalLink, Loader2, Terminal } from "lucide-react";
@@ -47,6 +48,8 @@ import {
     Input,
     useCopied
 } from "@polaris/ui";
+
+const CHATGPT_SECURITY_URL = "https://chatgpt.com/settings/security";
 
 /** How often the terminal is re-read. Fast enough that a code appearing feels
  *  immediate, slow enough that a dialog left open is not a call a second. */
@@ -84,11 +87,16 @@ export function SigninDialog({
     signin,
     actions,
     mode = "login",
+    takenNames,
     onClose,
     onDone
 }: {
     signin: AgentSignin;
     actions: SigninDialogActions;
+    /** Names already in use (lowercased, trimmed). The label opens on the next
+     *  free one and a taken one is refused as it is typed; the server still
+     *  decides. */
+    takenNames?: ReadonlySet<string>;
     /** A sign-out runs the same machine and screen, and stores nothing. */
     mode?: SigninDialogMode;
     onClose: () => void;
@@ -107,7 +115,8 @@ export function SigninDialog({
     // What to call this one. Asked because an account may hold several - a
     // personal subscription and a work one - and "Claude subscription token"
     // twice is a list nobody can choose from.
-    const [name, setName] = useState("");
+    const [name, setName] = useState(() => signinLabelDefault(signin.label, takenNames));
+    const nameTaken = nameIsTaken(name, takenNames);
     const [busy, setBusy] = useState(false);
     const [linked, setLinked] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -131,6 +140,12 @@ export function SigninDialog({
     const code = view?.code ?? null;
     const finished = view?.finished ?? false;
     const stopped = view !== null && view.exitCode !== null && !finished;
+    // The vendor refused to start: a switch on the account is off. Said in
+    // words with the page that flips it, never as the tool's own sentence.
+    const refused = !finished ? (view?.refusal ?? null) : null;
+    // Codex device sign-in is off by default on a ChatGPT account, so the
+    // switch is named before the code is requested, not only after a refusal.
+    const needsDeviceSwitch = signin.env === "CODEX_CHATGPT_AUTH" && mode === "login" && !refused;
     // Whether this run ends in a stored row. A sign-out and a login kept in the
     // home store nothing: they are over when the tool says it is done.
     const keeps = mode === "login" && !signin.home;
@@ -238,6 +253,8 @@ export function SigninDialog({
     // not there yet is a retry on the next read, not an error on the screen.
     const link = useCallback(
         (quiet: boolean) => {
+            // The label field says why; the login is kept once it is changed.
+            if (nameTaken) return;
             setBusy(true);
             // The identity is read before the container goes, because after
             // that there is nothing left to ask. A tool that will not answer
@@ -266,8 +283,11 @@ export function SigninDialog({
                     }
                     value = captured.value;
                 }
-                const label =
+                const picked =
                     name.trim() || shortName(view?.signedInAs ?? "") || shortName(identity.email ?? identity.organization ?? "");
+                // A name taken since the dialog opened, or derived from the
+                // account, still lands on a free one.
+                const label = takenNames && picked ? nextFreeName(picked, takenNames) : picked;
                 const result = await runAction(() => actions.save(value, identity, label || "account"), setError);
                 setBusy(false);
                 if (result?.error) {
@@ -280,7 +300,7 @@ export function SigninDialog({
             })();
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [id, secret, name, capture, view?.signedInAs, signin.env, signin.onScreen, finished]
+        [id, secret, name, nameTaken, capture, view?.signedInAs, signin.env, signin.onScreen, finished]
     );
 
     // Kept the moment the CLI says it worked, with no button to find. Only for
@@ -380,7 +400,7 @@ export function SigninDialog({
                             finished={finished}
                             signedInAs={view?.signedInAs ?? null}
                         />
-                    ) : ready && mode === "login" && !device && !stopped && !expired ? (
+                    ) : refused ? null : ready && mode === "login" && !device && !stopped && !expired ? (
                         <PasteSteps
                             code={view?.flow !== "open"}
                             url={url}
@@ -395,12 +415,46 @@ export function SigninDialog({
                         />
                     ) : null}
 
-                    {(stopped || expired) && !done ? (
+                    {needsDeviceSwitch && !done && !linked ? (
                         <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-danger min-w-0 flex-1 text-sm">
+                            <p className="text-muted-foreground min-w-0 flex-[1_1_16rem] text-xs">
+                                {t("signinDialog.deviceSwitch.notice")}
+                            </p>
+                            <Button className="ms-auto" size="sm" variant="outline" asChild>
+                                <a href={CHATGPT_SECURITY_URL} target="_blank" rel="noreferrer">
+                                    <ExternalLink className="size-4 shrink-0" />
+                                    {t("signinDialog.deviceSwitch.open")}
+                                </a>
+                            </Button>
+                        </div>
+                    ) : null}
+
+                    {refused === "device-code-disabled" && !done ? (
+                        <div className="flex flex-col gap-2" role="alert">
+                            <p className="text-danger text-sm font-medium">{t("signinDialog.deviceSwitch.offTitle")}</p>
+                            <p className="text-muted-foreground min-w-0 break-words text-xs">
+                                {t("signinDialog.deviceSwitch.offBody")}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button size="sm" variant="outline" asChild>
+                                    <a href={CHATGPT_SECURITY_URL} target="_blank" rel="noreferrer">
+                                        <ExternalLink className="size-4 shrink-0" />
+                                        {t("signinDialog.deviceSwitch.open")}
+                                    </a>
+                                </Button>
+                                <Button size="sm" onClick={restart}>
+                                    {t("signinDialog.deviceSwitch.retry")}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null}
+
+                    {(stopped || expired) && !done && !refused ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-danger min-w-0 flex-[1_1_16rem] text-sm">
                                 {expired ? t("signinDialog.expired") : t("signinDialog.ended")}
                             </p>
-                            <Button size="sm" variant="outline" onClick={restart}>
+                            <Button className="ms-auto" size="sm" variant="outline" onClick={restart}>
                                 {t("signinDialog.restart")}
                             </Button>
                         </div>
@@ -408,10 +462,10 @@ export function SigninDialog({
 
                     {view?.input && actions.type && !typedInput && !done && ready ? (
                         <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-muted-foreground min-w-0 flex-1 text-xs">
+                            <p className="text-muted-foreground min-w-0 flex-[1_1_16rem] text-xs">
                                 {t("signinDialog.typeLoginHint", { command: view.input })}
                             </p>
-                            <Button size="sm" variant="outline" onClick={typeInput}>
+                            <Button className="ms-auto" size="sm" variant="outline" onClick={typeInput}>
                                 <CornerDownLeft className="size-4 shrink-0" />
                                 {t("signinDialog.typeLogin", { command: view.input })}
                             </Button>
@@ -427,7 +481,7 @@ export function SigninDialog({
                     {/* Only the CLI rung has a terminal. The direct rung is the
                         vendor's endpoints called from the server, with nothing
                         to type and nothing to show. */}
-                    {ready && !done && view?.rung !== "direct" ? (
+                    {ready && !done && !refused && view?.rung !== "direct" ? (
                         <div className="flex flex-col gap-2">
                             <Button
                                 size="sm"
@@ -487,7 +541,11 @@ export function SigninDialog({
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
                                 placeholder={t("signinDialog.namePlaceholder")}
+                                aria-invalid={nameTaken || undefined}
                             />
+                            {nameTaken ? (
+                                <span className="text-xs text-danger">{t("signinDialog.nameTaken")}</span>
+                            ) : null}
                         </label>
                     ) : null}
 
@@ -527,7 +585,7 @@ export function SigninDialog({
                             {showLink ? (
                                 <Button
                                     onClick={() => link(false)}
-                                    disabled={busy || (capture ? !ready : secret.trim().length === 0)}
+                                    disabled={busy || nameTaken || (capture ? !ready : secret.trim().length === 0)}
                                 >
                                     {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                                     {t("signinDialog.link")}

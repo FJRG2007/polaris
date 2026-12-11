@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const say = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key);
 
@@ -16,7 +16,9 @@ const state = vi.hoisted(() => ({
     saved: [] as Array<Record<string, unknown>>,
     toasts: [] as Array<{ title: string; body?: string }>,
     venues: 1,
-    pathname: "/hospitality/settings"
+    pathname: "/hospitality/settings",
+    /** What the menu read waits on, so a test can see the page before the venue arrives. */
+    held: Promise.resolve() as Promise<void>
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname, useSearchParams: () => new URLSearchParams("venue=venue-1") }));
@@ -51,6 +53,7 @@ vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospital
 // The panels that save on their own, each with reads of its own: not what is under test.
 vi.mock("@polaris-app/hospitality/src/screens/managers-panel", () => ({ ManagersPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/printers-panel", () => ({ PrintersPanel: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/gift-cards-panel", () => ({ GiftCardsPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/menu-link-panel", () => ({ MenuLinkPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/self-order-settings", () => ({ SelfOrderPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/staff-panel", () => ({ StaffPanel: () => null }));
@@ -82,7 +85,9 @@ const venue = (id: string, name: string) => ({
 });
 
 vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({
-    readMenuAction: async () => ({
+    readMenuAction: async () => {
+        await state.held;
+        return {
         ok: true,
         menu: {
             venues: [venue("venue-1", "Mi local"), venue("venue-2", "Terraza")].slice(0, state.venues),
@@ -90,7 +95,8 @@ vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({
             categories: [],
             products: []
         }
-    }),
+    };
+    },
     saveVenueAction: async (input: Record<string, unknown>) => {
         state.saved.push(input);
         return { ok: true, id: input.id };
@@ -98,7 +104,7 @@ vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({
 }));
 
 const { SettingsScreen } = await import("@polaris-app/hospitality/src/screens/settings-screen");
-const { SETTINGS_PAGES, settingsHref, settingsPageAt } = await import("@polaris-app/hospitality/src/model/settings-sections");
+const { SETTINGS_PAGES, settingsPageAt } = await import("@polaris-app/hospitality/src/model/settings-sections");
 const { hospitalityScreen } = await import("@polaris-app/hospitality/src/screens/sections");
 
 beforeEach(() => {
@@ -106,6 +112,7 @@ beforeEach(() => {
     state.toasts = [];
     state.venues = 1;
     state.pathname = "/hospitality/settings";
+    state.held = Promise.resolve();
 });
 afterEach(cleanup);
 
@@ -135,6 +142,17 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
         await waitFor(() => expect(state.toasts).toEqual([{ title: "venue.saved" }]));
         // Saved: nothing differs any more.
         expect(save().getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("asks the country and its tax region apart, and the currency from Polaris' list", async () => {
+        render(<SettingsScreen />);
+        await screen.findByDisplayValue("Mi local");
+        expect(screen.getByLabelText("venue.country", { selector: "button" }).textContent).toContain("venue.countries.ES");
+        // Spain has three tax territories: the region is its own choice, the Peninsula's IVA by default.
+        expect(screen.getByLabelText("venue.taxRegion", { selector: "button" }).textContent).toContain("venue.regions.ES:IVA");
+        // Chosen, never typed: the currency is a picker named in the reader's language.
+        expect(screen.getByLabelText("venue.currency", { selector: "button" }).textContent).toContain("EUR - Euro");
+        expect(screen.queryByRole("textbox", { name: /venue\.currency/ })).toBeNull();
     });
 
     it("will not save without a name", async () => {
@@ -168,18 +186,15 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
 
 /**
  * BUG-0241: every setting was on one long page. Each part is a page of its own
- * at its own address, with the list of pages beside it.
+ * at its own address. BUG-0255: their list is Polaris' rail while Settings is
+ * open (sidebar-sections.test.tsx), so the page draws no second one.
  */
-describe("venue settings in pages (BUG-0241)", () => {
-    const nav = () => screen.getByRole("navigation", { name: "tabs.settings" });
-
-    it("lists every page, marks the open one, and draws only that page", async () => {
+describe("venue settings in pages (BUG-0241, BUG-0255)", () => {
+    it("draws only the page at its address, with no list of pages of its own", async () => {
         render(<SettingsScreen />);
         await screen.findByDisplayValue("Mi local");
-        const links = within(nav()).getAllByRole("link");
-        expect(links.map((a) => a.textContent)).toEqual(SETTINGS_PAGES.map((page) => `settingsPages.${page}`));
-        expect(links.map((a) => a.getAttribute("href"))).toEqual(SETTINGS_PAGES.map((page) => `${settingsHref(page)}?venue=venue-1`));
-        expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("settingsPages.venue");
+        expect(screen.queryByRole("navigation")).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText("venue.rates")).toBeNull();
     });
 
@@ -188,8 +203,36 @@ describe("venue settings in pages (BUG-0241)", () => {
         render(<SettingsScreen />);
         await screen.findByText("venue.rates");
         expect(screen.queryByDisplayValue("Mi local")).toBeNull();
-        expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("settingsPages.taxes");
+        expect(screen.queryByRole("navigation")).toBeNull();
         expect(save().getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("sketches the open page's own fields while the venue is on its way, not grey blocks", async () => {
+        let release = () => {};
+        state.held = new Promise<void>((resolve) => (release = resolve));
+        state.pathname = "/hospitality/settings/taxes";
+        const { container } = render(<SettingsScreen />);
+        const sketch = container.querySelector("[data-settings-skeleton]")!;
+        expect(sketch.getAttribute("data-settings-skeleton")).toBe("taxes");
+        // Taxes: its rates as a grid of three labeled inputs, and the prices-include switch.
+        expect(sketch.querySelector("[class~='sm:grid-cols-3']")).not.toBeNull();
+        expect(sketch.querySelectorAll(".rounded-full")).toHaveLength(1);
+        // Every bone is the size of a label, an input or a switch - none is a guessed block.
+        for (const bone of sketch.querySelectorAll(".animate-pulse")) expect(bone.className).not.toMatch(/h-(1[2-9]|[2-9]\d)/);
+        release();
+        await screen.findByText("venue.rates");
+        expect(container.querySelector("[data-settings-skeleton]")).toBeNull();
+    });
+
+    it("sketches each page differently, the way each is laid out", async () => {
+        const { SettingsSkeleton } = await import("@polaris-app/hospitality/src/screens/settings-skeleton");
+        const shapes = SETTINGS_PAGES.map((page) => {
+            const { container, unmount } = render(<SettingsSkeleton page={page} />);
+            const html = container.innerHTML;
+            unmount();
+            return html.replace(/data-settings-skeleton="[a-z]+"/, "");
+        });
+        expect(new Set(shapes).size).toBe(SETTINGS_PAGES.length);
     });
 
     it("keeps what was typed on one page while another is open, and Save sends it", async () => {

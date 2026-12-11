@@ -161,10 +161,10 @@ export function DnsOverviewSection({ brands }: { brands: RouterBrandOption[] }) 
                     ) : null}
                     {status?.stale && state === "blocking" ? (
                         <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft p-2">
-                            <p className="min-w-0 flex-1 text-sm text-warning-ink">
+                            <p className="min-w-0 flex-[1_1_16rem] text-sm text-warning-ink">
                                 {t("status.stale")}
                             </p>
-                            <Button size="sm" onClick={() => switchTo(true)} disabled={switching}>
+                            <Button className="ms-auto" size="sm" onClick={() => switchTo(true)} disabled={switching}>
                                 {switching ? <Loader2 className="animate-spin" /> : null}
                                 {t("status.apply")}
                             </Button>

@@ -77,9 +77,9 @@ describe("pluginEntries", () => {
     it("lists each group of settings, leading to its section, and finds a setting by its group", () => {
         const entries = pluginEntries({ installed: [installed], catalog, locale: "es-ES" }, words);
         const group = entries.find((entry) => entry.id === "plugin-group:fixture-mixer:pads");
-        expect(group).toMatchObject({ label: "Fixture Mixer 100 - Botones", href: "/account/plugins/fixture-mixer#group-pads", context: "Settings of Fixture Mixer 100" });
+        expect(group).toMatchObject({ label: "Fixture Mixer 100 - Botones", href: "/account/plugins/fixture-mixer/settings/pads#group-pads", context: "Settings of Fixture Mixer 100" });
         const pad = entries.find((entry) => entry.id === "plugin-setting:fixture-mixer:pad1");
-        expect(pad).toMatchObject({ label: "Fixture Mixer 100 - Botones - Pad 1", href: "/account/plugins/fixture-mixer#setting-pad1" });
+        expect(pad).toMatchObject({ label: "Fixture Mixer 100 - Botones - Pad 1", href: "/account/plugins/fixture-mixer/settings/pads#setting-pad1" });
         // A group is found by its hint and by the settings in it.
         expect(find(entries, "square buttons").map((entry) => entry.id)).toContain("plugin-group:fixture-mixer:pads");
         expect(find(entries, "botones").map((entry) => entry.id)).toContain("plugin-setting:fixture-mixer:pad1");

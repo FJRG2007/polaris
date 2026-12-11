@@ -5,8 +5,8 @@
  *
  * Three things live here because they belong to the project rather than to any
  * one of its screens: the project and environment switchers (portalled into the
- * app header, where there is room beside the app switcher), the section rail,
- * and the changeset banner.
+ * app header, inline beside the app switcher or behind one button on a narrow
+ * bar), the section rail, and the changeset banner.
  *
  * The selected environment is held in the URL rather than in state, so it
  * survives moving between sections, reloading, and being sent to somebody else -
@@ -154,32 +154,25 @@ export function ProjectShell({
             aria-label={t("shell.sync")}
         >
             <ArrowLeftRight className="size-4 shrink-0" />
-            {/* One element in the bar and on the page: it follows the bar's width, never the screen's. */}
-            <span className="under-tb-sm:hidden">{t("shell.sync")}</span>
+            {/* Always in the bar: the label follows the bar's width, never the screen's. */}
+            <span className="hidden tb-sm:inline">{t("shell.sync")}</span>
         </Button>
     ) : null;
 
     return (
         <StagedChangesProvider projectId={project.id} initial={staged}>
         <div className="flex w-full flex-col gap-4">
-            {/* The switchers sit in the top bar where there is room for them beside
-                the app switcher, and at the top of the page where there is not -
-                the same controls, never both visible at once. */}
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden items-center gap-2 tb-md:flex">
-                    {projectSelect}
-                    <span className="text-muted-foreground/40">/</span>
-                    {environmentSelect}
-                    {syncButton}
-                </span>
-            </HeaderPortal>
-
-            <div className="flex items-center gap-2 md:hidden under-tb-md:flex">
-                {projectSelect}
-                {environmentSelect}
-                {syncButton}
-            </div>
+            {/* The switchers sit in the top bar: inline where there is room beside
+                the app switcher, behind one button that opens them where there is
+                not. Sync stays in the bar at every width, so its dialog never opens
+                over the switchers' own sheet. */}
+            <HeaderPortal
+                scopes={[
+                    { key: "project", label: t("shell.project"), control: projectSelect, value: project.name },
+                    { key: "environment", label: t("shell.environment"), control: environmentSelect, value: active?.name ?? "" }
+                ]}
+                actions={syncButton}
+            />
 
             <SyncDialog
                 environments={syncable}

@@ -118,15 +118,26 @@ jobs:
             # them in.
             if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
               shared=true
+              lock=false
               if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
                  && git fetch --no-tags --quiet --depth=1 origin "$BEFORE" \
                  && changed=$(git diff --name-only "$BEFORE" HEAD); then
-                grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml' <<< "$changed" || shared=false
+                grep -qxE 'Cargo\.toml|rust-toolchain\.toml' <<< "$changed" || shared=false
+                grep -qx 'Cargo\.lock' <<< "$changed" && lock=true
               fi
               if [ "$shared" = false ]; then
-                skip="$skip --exclude polaris-hostd --exclude polaris-tunnel"
+                # Cargo.lock records every member's own version, so a device plugin's
+                # bump changes it too. A daemon is checked here for it only when the
+                # entries that daemon reaches changed (lock-reaches.py).
+                for daemon in polaris-hostd polaris-tunnel; do
+                  if [ "$lock" = true ] && [ "$(python3 .github/scripts/lock-reaches.py "$daemon" "$BEFORE" HEAD || echo true)" = true ]; then
+                    echo "Cargo.lock changed what $daemon reaches: it is checked here too."
+                  else
+                    skip="$skip --exclude $daemon"
+                  fi
+                done
               else
-                echo "The toolchain or the workspace manifest or lock changed (or the push base is unknown): the daemons are checked here too."
+                echo "The toolchain or the workspace manifest changed (or the push base is unknown): the daemons are checked here too."
               fi
             fi
             { echo "fmt=--all"; echo "clippy=--workspace $skip"; echo "test=--workspace $skip"; } >> "$GITHUB_OUTPUT"

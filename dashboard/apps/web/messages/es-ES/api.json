@@ -186,6 +186,7 @@
             "cannotPreview": "Esta sesión no puede previsualizar un rol."
         },
         "aiKeys": {
+            "cloudForm": "Añade esta conexión desde su propio formulario de acceso, con el método y la región que necesita.",
             "catalogUnreachable": "No se pudo contactar con el catálogo.",
             "catalogEmpty": "El catálogo no incluía ningún modelo utilizable.",
             "checkKey": "Revisa la clave",
@@ -350,6 +351,18 @@
                 "notInCall": "Ahora mismo no estás en una llamada.",
                 "mayNotRecord": "Solo el anfitrión graba esta llamada."
             }
+        }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Demasiados pasos de Polaris en un minuto. Espera un momento.",
+            "badRequest": "No se pudo leer este paso. Abre la acción y guárdala de nuevo.",
+            "unknownAction": "La acción de este paso ya no está disponible. Edita la acción y elige otra.",
+            "notAllowed": "No puedes hacer esto en Polaris. Pide acceso a un administrador.",
+            "badOptions": "Este paso no está configurado del todo. Edita la acción.",
+            "notRunnable": "Esta acción solo muestra un valor y no puede ser un paso.",
+            "refused": "Polaris no pudo hacerlo ahora mismo.",
+            "reconnect": "Necesitas acceso a: {what}."
         }
     },
     "mobile": {

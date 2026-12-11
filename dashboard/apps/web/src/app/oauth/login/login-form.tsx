@@ -13,7 +13,7 @@ import { landAfterSignIn, postLoginTarget } from "./post-login-target";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
 import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -32,6 +32,7 @@ import { pendingEnrollmentAction, type PendingEnrollment } from "@/app/oauth/enr
 import { AccountChooser } from "./account-chooser";
 import type { PhoneCountry } from "@polaris/core";
 import { SignedInNotice, useSignedInMatch, type SignedInHere } from "./signed-in-match";
+import type { EndedAccount } from "@/lib/ended-sessions";
 import { prepareAddAccountAction, type DeviceAccountView } from "@/app/device-account-actions";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark, cn } from "@polaris/ui";
 
@@ -110,6 +111,7 @@ export function LoginForm({
     providers,
     add = null,
     chooser = [],
+    ended = [],
     signedIn = [],
     phoneCountry = null,
     opaqueSignIn = false,
@@ -131,6 +133,9 @@ export function LoginForm({
     add?: AddingAccount | null;
     /** Accounts still signed in on this browser, none of them active. */
     chooser?: DeviceAccountView[];
+    /** Accounts Polaris signed out of this browser, and why, until dismissed or
+     *  signed in to again. */
+    ended?: EndedAccount[];
     /** Every account signed in on this browser, active or not: a typed
      *  identifier that names one is offered the switch instead of a sign-in. */
     signedIn?: SignedInHere[];
@@ -145,9 +150,11 @@ export function LoginForm({
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
+    const passwordRef = useRef<HTMLInputElement>(null);
     // Whether this submit is running the password key stretching right now:
     // it picks the line a slow submit shows (components/slow-submit-label.tsx).
     const [protecting, setProtecting] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [canEmailLink, setCanEmailLink] = useState(false);
     const [linkSent, setLinkSent] = useState(false);
     const [hasPasskey, setHasPasskey] = useState(false);
@@ -166,8 +173,20 @@ export function LoginForm({
         // Not when adding an account: the one used last is the one already in.
         const remembered = add ? null : window.localStorage.getItem(LAST_IDENTIFIER_KEY);
         if (remembered) setValues((prev) => ({ ...prev, identifier: remembered }));
-        setNotice(sessionNotice());
+        // The address carries the reason only when the request that ended the
+        // session was a page load. Any other request - a stream, a poll, a
+        // prefetch - lost it, and the record the browser's own cookies still
+        // name is what says it then.
+        setNotice(sessionNotice() ?? (ended[0] ? SESSION_NOTICES[ended[0].reason]! : null));
     }, []);
+
+    /** Start signing in again to an account Polaris signed out, its address
+     *  already typed. */
+    function signInAgain(account: EndedAccount) {
+        setValues((prev) => ({ ...prev, identifier: account.email, password: "" }));
+        setError(null);
+        passwordRef.current?.focus();
+    }
 
     // However this screen was reached, the account already signed in keeps its
     // own cookie, so the sign-in about to happen adds to it instead of replacing it.
@@ -374,6 +393,7 @@ export function LoginForm({
         if (!parsed) return;
         setPending(true);
         setProtecting(false);
+        setSecuring(false);
         setError(null);
         // An identifier may be an email or a username; resolve it to the email.
         const email = await resolveIdentifier(parsed.identifier);
@@ -436,8 +456,8 @@ export function LoginForm({
             return;
         }
         // The password was just accepted the old way: move the account onto
-        // OPAQUE while this tab still holds it. Queued in the background and
-        // never awaited, so the page moves on at once; it never fails the
+        // OPAQUE while this tab still holds it. Queued behind the sign-in and
+        // waited for below before the page moves on; it never fails the
         // sign-in, and an adoption cut short is retried at the next one.
         if (opaqueSignIn && e2ee && !viaOpaque) {
             const challenged = (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
@@ -466,6 +486,15 @@ export function LoginForm({
         // way, and a form that goes live again for half a second invites a
         // second sign-in nobody meant to make.
         setPending(true);
+        // The account key is opened (or the account moved onto OPAQUE) on this
+        // page, with the password it holds: leaving before that finished cut
+        // off its last request, and the phone app's move is a whole page load,
+        // so a new phone never received the key (BUG-0257). Bounded, and a
+        // wait that runs out still signs in.
+        if (e2ee) {
+            setSecuring(true);
+            await e2ee.settledWithin();
+        }
         const owed = await pendingEnrollmentAction().catch(() => null);
         if (owed) {
             setEnrollment(owed);
@@ -504,7 +533,9 @@ export function LoginForm({
                     left out below it - a phone cannot scan its own screen. */}
                 <CardBody className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <div className="min-w-0">
-                        {chooser.length > 0 ? <AccountChooser accounts={chooser} /> : null}
+                        {chooser.length > 0 || ended.length > 0 ? (
+                            <AccountChooser accounts={chooser} ended={ended} onSignInAgain={signInAgain} />
+                        ) : null}
                         {add?.full ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                                 {t("login.addFull", { max: add.max })}
@@ -540,6 +571,7 @@ export function LoginForm({
                             ) : null}
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={passwordRef}
                                     type="password"
                                     placeholder={t("login.password")}
                                     autoComplete="current-password"
@@ -562,7 +594,7 @@ export function LoginForm({
                                 className={pending ? "disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
-                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} />
+                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} securing={securing} />
                                 ) : (
                                     t("login.submit")
                                 )}

@@ -18,8 +18,11 @@
 import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
 import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
+import type { CapturedKey } from "./keyboard-capture";
+import type { OpenResult, ProbeResult, RemoteDesktopTarget } from "./remote-desktop";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
+import type { ReleaseInstallProgress, ReleaseInstallRequest, ReleaseInstallResult } from "./release-install";
 import type { Relaunch } from "./relaunch";
 import type { UpdateReady } from "./update-ready";
 import type { UpdateCheck } from "./update-check";
@@ -98,6 +101,15 @@ export type PickedFolder =
     | { readonly ok: false; readonly error: string; }
     | null;
 
+export interface KeyboardCaptureBridge {
+    /** Ask for the capture (`true`) or end it. Answers whether this system can. */
+    set(on: boolean): Promise<boolean>;
+    /** A key taken from the system, to send to the remote computer. */
+    onKey(listener: (key: CapturedKey) => void): () => void;
+    /** Ctrl+Alt+Home, or the capture ended on its own. */
+    onRelease(listener: () => void): () => void;
+}
+
 export interface PolarisDesktop {
     /** This app's version. */
     readonly version: string;
@@ -113,6 +125,11 @@ export interface PolarisDesktop {
     /** Keep this window out of screenshots and recordings while `on`, where the
      *  system allows it: a view-once file is on screen. */
     protectFromCapture(on: boolean): Promise<void>;
+    /** Take the system shortcuts (Windows key, Alt+Tab, Alt+F4, Print Screen)
+     *  away from the system while this window is in front, for a remote desktop
+     *  session. Absent on builds before it; `set` answers false where the
+     *  system does not allow it. */
+    readonly keyboardCapture?: KeyboardCaptureBridge;
     /** Hear what is written in a notice's answer field. Answers the way to stop. */
     onNoticeReply(listener: (reply: NoticeReply) => void): () => void;
     /** Hear a press on one of a notice's buttons. Answers the way to stop. */
@@ -131,6 +148,13 @@ export interface PolarisDesktop {
     /** Hear the game start, stop, and - every minute while it runs - that it is
      *  still running. Only the main window hears it. Answers the way to stop. */
     onGameActivity(listener: (game: GameActivity | null) => void): () => void;
+    /** The song the Spotify app on this computer is playing now, read from the
+     *  computer rather than a linked account, and whether this window is the one
+     *  that reports it. */
+    musicActivity(): Promise<{ readonly track: MusicActivity | null; readonly reporter: boolean; }>;
+    /** Hear the song start, stop or pause, and - every minute while it plays -
+     *  that it still plays. Only the main window hears it. Answers the way to stop. */
+    onMusicActivity(listener: (track: MusicActivity | null) => void): () => void;
     /** The programs somebody added as games in the dashboard. */
     setCustomGames(games: readonly CustomGameInput[]): Promise<boolean>;
     /** The names of the programs running now, for picking one to add as a game.
@@ -139,6 +163,12 @@ export interface PolarisDesktop {
     /** Install a tool on this computer, after the app has asked in a dialog of
      *  its own. A canceled confirmation is a failure with no sentence. */
     installTool(input: InstallRequest): Promise<InstallResult>;
+    /** Download a file from one of Polaris's own releases, check it and start
+     *  it (`release-install.ts`). Absent from an app older than it: the page
+     *  feature-detects it and shows the browser's install guide instead. */
+    installRelease?(input: ReleaseInstallRequest): Promise<ReleaseInstallResult>;
+    /** Hear where an `installRelease` asked from this page has got to. Answers the way to stop. */
+    onReleaseInstall?(listener: (progress: ReleaseInstallProgress) => void): () => void;
     /** Opens the window that installs Polaris TV on a set on this network. */
     openTvInstall(): Promise<boolean>;
     /** Brings up the launcher (the Alt+Space window) with `query` typed in it.
@@ -278,6 +308,8 @@ export interface PolarisDesktop {
         onOpen(listener: (id: string) => void): () => void;
         /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */
         live?(id: string): Promise<unknown>;
+        /** Each named program's icon (a PNG data URL) by its name, for the ones running now that have one. Absent from an app older than them. */
+        programIcons?(names: readonly string[]): Promise<unknown>;
         /** Called with a plugin's id and its live values each time they change. Absent from an app older than them. */
         onLive?(listener: (id: string, live: unknown) => void): () => void;
         /** Whether this page watches a plugin's live values now (open and seen): its channels are metered only meanwhile. Absent from an app older than them. */
@@ -307,6 +339,14 @@ export interface PolarisDesktop {
          * `{ ok, value }` or `{ ok: false, error }`. Absent from an app older than them.
          */
         actions?(request: unknown): Promise<unknown>;
+        /**
+         * Discord through its local RPC (`discordRequestSchema` in shared/discord.ts):
+         * the connection's status, Connect and Disconnect, its voice channels and
+         * soundboard sounds, and running one action. Absent from an app older than it.
+         */
+        discord?(request: unknown): Promise<unknown>;
+        /** Hears the Discord connection's status each time it changes; answers the unsubscribe. */
+        onDiscord?(listener: (status: unknown) => void): () => void;
     };
     /** @deprecated `plugins` by its name before the rename, the same object, for hosts that predate it. Removable once no supported desktop app or host predates the rename (desktop 0.1.124). */
     addons?: PolarisDesktop["plugins"];
@@ -371,6 +411,10 @@ export interface PolarisDesktop {
     /** Ask for a newer version of this app now and say what was found. Newer
      *  than `installUpdate`: a page feature-detects it. */
     checkForUpdates?(): Promise<UpdateCheck>;
+    /** The page has work a restart would lose (an upload, an unsaved draft),
+     *  or no longer does: an update never applies on its own meanwhile.
+     *  Forgotten when the page is replaced. Absent from older apps. */
+    reportBusy?(busy: boolean): Promise<void>;
     /** The operating system's key store for the chat account key's device
      *  lock: one base64url envelope in, one sealed value out, bound to this
      *  server; null for anything it cannot do. Absent from older apps, whose
@@ -382,6 +426,12 @@ export interface PolarisDesktop {
         list(): Promise<{ name: string; isDefault: boolean }[]>;
         raw(printer: string, base64: string): Promise<{ ok: boolean; error?: string }>;
         page(printer: string, html: string): Promise<{ ok: boolean; error?: string }>;
+    };
+    /** A remote desktop dialed from this computer, through the person's own
+     *  network, when the Polaris server cannot reach it. Absent from older apps. */
+    readonly remoteDesktop?: {
+        probe(target: RemoteDesktopTarget): Promise<ProbeResult>;
+        open(target: RemoteDesktopTarget): Promise<OpenResult>;
     };
     readonly keyWrap?: {
         seal(data: string): Promise<string | null>;
@@ -490,6 +540,18 @@ export interface GameActivity {
     readonly store?: string;
 }
 
+/** The song the Spotify app on this computer is playing, as the dashboard is
+ *  told it. Only what the computer could read: a window title has no album. */
+export interface MusicActivity {
+    readonly title: string;
+    readonly artist: string;
+    readonly album?: string;
+    /** How far into the song, when the app says. */
+    readonly positionMs?: number;
+    readonly durationMs?: number;
+    readonly app: "spotify";
+}
+
 /** A program somebody said is a game. */
 export interface CustomGameInput {
     readonly executable: string;
@@ -546,6 +608,8 @@ export interface Preferences {
     readonly launcherClipboardPersists: boolean;
     /** Where a web search from the launcher goes. */
     readonly launcherEngine: SearchEngine;
+    /** A newer version installs itself: at launch, and once the app is left alone. */
+    readonly updateAutomatically: boolean;
     readonly version: string;
 }
 
@@ -573,7 +637,8 @@ export const PREFERENCE_TOGGLES = [
     "launcherGameMode",
     "overlayQuickActions",
     "overlayClickable",
-    "voiceWidgetPinned"
+    "voiceWidgetPinned",
+    "updateAutomatically"
 ] as const;
 
 export type PreferenceToggle = (typeof PREFERENCE_TOGGLES)[number];
@@ -831,14 +896,21 @@ export const CHANNELS = {
     noticeAction: "desktop:notice-action",
     closeNotice: "desktop:close-notice",
     protectFromCapture: "desktop:protect-from-capture",
+    keyboardCaptureSet: "desktop:keyboard-capture",
+    keyboardCaptureKey: "desktop:keyboard-capture-key",
+    keyboardCaptureRelease: "desktop:keyboard-capture-release",
     pickFolder: "desktop:pick-folder",
     pushLocal: "desktop:push-local",
     openWindow: "desktop:open-window",
     gameActivity: "desktop:game-activity",
     gameCurrent: "desktop:game-current",
     gameCustom: "desktop:game-custom",
+    musicActivity: "desktop:music-activity",
+    musicCurrent: "desktop:music-current",
     gamePrograms: "desktop:game-programs",
     installTool: "desktop:install-tool",
+    installRelease: "desktop:install-release",
+    releaseInstallEvent: "desktop:release-install-event",
     computerState: "desktop:computer-state",
     computerPair: "desktop:computer-pair",
     computerForget: "desktop:computer-forget",
@@ -852,6 +924,8 @@ export const CHANNELS = {
     receiptPrintersList: "desktop:receipt-printers-list",
     receiptPrintersRaw: "desktop:receipt-printers-raw",
     receiptPrintersPage: "desktop:receipt-printers-page",
+    remoteDesktopProbe: "desktop:remote-desktop-probe",
+    remoteDesktopOpen: "desktop:remote-desktop-open",
     keyWrapSeal: "desktop:key-wrap-seal",
     keyWrapOpen: "desktop:key-wrap-open",
     integrityCheck: "desktop:integrity-check",
@@ -913,6 +987,7 @@ export const CHANNELS = {
     pluginsOpen: "desktop:plugins-open",
     pluginsLive: "desktop:plugins-live",
     pluginsLiveGet: "desktop:plugins-live-get",
+    pluginsProgramIcons: "desktop:plugins-program-icons",
     pluginsLevels: "desktop:plugins-levels",
     pluginsFrame: "desktop:plugins-frame",
     pluginsWatch: "desktop:plugins-watch",
@@ -920,6 +995,8 @@ export const CHANNELS = {
     pluginsAction: "desktop:plugins-action",
     pluginsProfile: "desktop:plugins-profile",
     deviceActions: "desktop:device-actions",
+    discord: "desktop:discord",
+    discordChanged: "desktop:discord-changed",
     openMailDefaults: "desktop:open-mail-defaults",
     appBadge: "desktop:app-badge",
     appIcon: "desktop:app-icon",
@@ -947,6 +1024,7 @@ export const CHANNELS = {
     vpnStatus: "desktop:vpn-status",
     vpnJoin: "desktop:vpn-join",
     offerUpdate: "desktop:offer-update",
+    reportBusy: "desktop:report-busy",
     overlayStroke: "desktop:overlay-stroke",
     connectState: "local:connect-state",
     connectSubmit: "local:connect-submit",

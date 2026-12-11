@@ -24,6 +24,7 @@ import { Check, CheckCircle2, Copy, Globe, Loader2, Server } from "lucide-react"
 import { createExternalSiteAction, setTrackerEnabledAction, type HostedService } from "@/app/(app)/analytics/actions";
 import { TRACKER_FRAMEWORKS, TRACKER_LANGUAGE, externalSiteSchema, trackerSnippet, type TrackerFramework } from "@/app/(app)/analytics/site-input";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Select, Skeleton, Switch, cn } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Road = "hosted" | "external";
 
@@ -411,7 +412,7 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                                 size="sm"
                                 disabled={!snippet}
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(snippet).then(() => {
+                                    void writeClipboardText(snippet).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 1500);
                                     });

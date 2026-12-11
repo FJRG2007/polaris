@@ -107,6 +107,14 @@ export const ticketTotalsSchema = z.object({
     change: cents.optional()
 });
 
+/** A picture in printer dots: one bit per dot, rows top to bottom, the high bit leftmost, base64. */
+export const ticketRasterSchema = z.object({
+    width: z.number().int().min(8).max(832).multipleOf(8),
+    height: z.number().int().min(1).max(1200),
+    bits: z.string().max(200_000)
+});
+export type TicketRaster = z.infer<typeof ticketRasterSchema>;
+
 export const ticketDocumentSchema = z.object({
     version: z.literal(TICKET_CONTRACT_VERSION),
     kind: z.enum(TICKET_KINDS),
@@ -120,6 +128,13 @@ export const ticketDocumentSchema = z.object({
     meta: z.array(z.object({ label: text, value: text })).max(20).default([]),
     /** Optional logo, a PNG as base64, already sized for the paper. */
     logoPng: z.string().max(400_000).optional(),
+    /**
+     * Optional logo already in printer dots, one per paper width: the printer
+     * prints the one made for its paper and leaves the ticket bare without one.
+     */
+    logo: z
+        .object({ "58": ticketRasterSchema.optional(), "76": ticketRasterSchema.optional(), "80": ticketRasterSchema.optional() })
+        .optional(),
     lines: z.array(ticketLineSchema).max(500).default([]),
     /** Absent on a kitchen order, which carries no prices. */
     totals: ticketTotalsSchema.optional(),

@@ -49,13 +49,14 @@ vi.mock("@polaris/db", async (original) => {
     };
 });
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (db.cookie ? { value: db.cookie } : undefined) }) }));
-vi.mock("@polaris/app-host", () => ({ host: { session: { requirePermission: db.requirePermission } } }));
+vi.mock("@polaris/app-host", () => ({ host: { session: { requirePermission: db.requirePermission }, workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null, activeAccount: async () => null } } }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 
 const { readReport, readReports, readAllVenues, LIST_CAP } = await import("@polaris-app/hospitality/src/lib/reports");
 const { ALL_VENUES_CAP } = await import("@polaris-app/hospitality/src/model/report-venues");
 const { readReportAction } = await import("@polaris-app/hospitality/src/actions/reports");
 const { hospitalityMcpTools } = await import("@polaris-app/hospitality/src/lib/mcp-tools");
+const { BY_MANAGE } = await import("@polaris-app/hospitality/src/lib/own-permission");
 
 /**
  * One Friday at Bar Sol, as the database groups it: three paid checks
@@ -233,7 +234,7 @@ describe("the sales report", () => {
     it("is read only by a manager, and a linked device never reaches it", async () => {
         const answer = await readReportAction({ venueId: VENUE, preset: "yesterday" });
         expect(answer.ok).toBe(true);
-        expect(db.requirePermission).toHaveBeenCalledWith("hospitality.manage");
+        expect(db.requirePermission).toHaveBeenCalledWith("hospitality.reports.read");
 
         db.queries = [];
         db.cookie = "device-token";
@@ -254,7 +255,9 @@ describe("the sales report", () => {
         const sections = readFileSync(join(app, "screens", "sections.ts"), "utf8");
         expect(sections).toMatch(/path: "reports"[^\n]*manager: true/);
         const page = readFileSync(join(app, "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
-        expect(page).toContain(`sessionCan(user, own("hospitality.manage"))`);
+        // A manager is whoever holds hospitality.manage or a finer key it grants, the report one among them.
+        expect(page).toContain(`holdsAny(user, ["hospitality.manage", ...BY_MANAGE])`);
+        expect(BY_MANAGE).toContain("hospitality.reports.read");
         expect(page).toMatch(/if \(screen\.manager && !manager\) notFound\(\)/);
     });
 });
@@ -293,7 +296,7 @@ describe("the sales report across venues", () => {
         expect(london.values).toContain(LONDON);
         expect(london.values).toContain("Europe/London");
         expect(london.values).toContain(0);
-        expect(db.requirePermission).toHaveBeenCalledWith("hospitality.manage");
+        expect(db.requirePermission).toHaveBeenCalledWith("hospitality.reports.read");
     });
 
     it("is one venue's report when there is only one", async () => {
@@ -355,7 +358,7 @@ describe("the assistant's sales tool", () => {
     it("is declared for managers only, read only, in the manifest", () => {
         const manifest = JSON.parse(readFileSync(join(process.cwd(), "..", "hospitality", "package.json"), "utf8"));
         const tool = manifest.polaris.catalog.mcpTools.find((x: { name: string }) => x.name === "hospitality_sales");
-        expect(tool).toMatchObject({ permission: "hospitality.manage", readOnly: true });
+        expect(tool).toMatchObject({ permission: "hospitality.reports.read", readOnly: true });
         expect(Object.keys(tool.output)).toEqual(expect.arrayContaining(["sales", "net", "checks", "covers", "previousSales", "changePercent"]));
     });
 });

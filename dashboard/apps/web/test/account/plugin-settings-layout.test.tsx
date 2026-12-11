@@ -34,12 +34,13 @@ vi.mock("@/components/confirm-dialog", () => ({
 }));
 
 const { PluginPage } = await import("@/app/(app)/account/plugins/plugins-view");
+type PluginScreenPart = import("@/app/(app)/account/plugins/plugins-view").PluginScreenPart;
 const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/device-plugins-client");
 
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
 const manifest = readPluginManifest(raw)!;
 
-function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (id: string, action: string) => Promise<boolean>; live?: unknown } = {}) {
+function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (id: string, action: string) => Promise<boolean>; live?: unknown } = {}, part?: PluginScreenPart) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
@@ -58,8 +59,11 @@ function open(rawManifest: unknown, extra: { actions?: unknown[]; runAction?: (i
             ...(extra.live ? { live: async () => extra.live, onLive: () => () => undefined } : {})
         }
     };
-    return render(<PluginPage id={manifest.id} />);
+    return render(<PluginPage id={manifest.id} part={part} />);
 }
+
+/** A group's own screen, where its settings are drawn. */
+const groupScreen = (key: string): PluginScreenPart => ({ kind: "group", key });
 
 afterEach(() => {
     cleanup();
@@ -72,7 +76,7 @@ afterEach(() => {
 describe("a plugin's settings", () => {
     it("are sectioned in the declared order, loose ones first", () => {
         const sections = pluginSettingSections(manifest);
-        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "turning", "screen", "look", "page2", "deviceActions", "stream"]);
+        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "programs", "turning", "screen", "look", "deviceActions", "stream"]);
         expect(sections[0]!.settings.map((setting) => setting.key)).toEqual(["enabled"]);
         expect(pluginSettingSections({ settings: manifest.settings, groups: [] })).toEqual([{ group: null, settings: manifest.settings }]);
     });
@@ -83,7 +87,7 @@ describe("a plugin's settings", () => {
     });
 
     it("draw the knobs and buttons on the controller, in the reader's language, with no native control", async () => {
-        const view = open(raw);
+        const view = open(raw, {}, groupScreen("knobs"));
         const knobs = await screen.findByRole("region", { name: "Ruedas" });
         // Each knob turns (four) and is pressed (four more): a press runs an action of its own.
         expect(within(knobs).getAllByRole("button")).toHaveLength(8);
@@ -91,7 +95,8 @@ describe("a plugin's settings", () => {
         expect(within(screen.getByRole("region", { name: "Botones iluminados" })).getAllByRole("button")).toHaveLength(4);
         // The selected control's picker is Polaris's own select.
         expect(view.container.querySelectorAll("[role=combobox]").length).toBeGreaterThan(0);
-        expect(screen.getByRole("region", { name: "Pantalla" })).toBeTruthy();
+        // The other groups are screens of their own.
+        expect(screen.queryByRole("region", { name: "Pantalla" })).toBeNull();
         expect(view.container.querySelectorAll("select, option, input[type=range], input[type=checkbox], textarea")).toHaveLength(0);
     });
 
@@ -104,11 +109,25 @@ describe("a plugin's settings", () => {
         };
         window.history.replaceState(null, "", "#setting-knob2");
         try {
-            const view = open(raw);
-            await screen.findByRole("region", { name: "Ruedas" });
             const targets = pluginSettingTargets(manifest, "es-ES");
             expect(targets.some((target) => target.kind === "group")).toBe(true);
-            for (const target of targets) expect(view.container.querySelector(`[id="${target.anchor}"]`), target.anchor).not.toBeNull();
+            // Each result's place is on the screen it leads to: its group's, or General for one in none.
+            for (const group of [...new Set(targets.map((target) => target.group))]) {
+                if (group === "knobs") continue;
+                cleanup();
+                resetPluginsCache();
+                resetPluginSettingsCache();
+                const screenView = open(raw, {}, group ? groupScreen(group) : undefined);
+                const mine = targets.filter((target) => target.group === group);
+                await waitFor(() => expect(screenView.container.querySelector(`[id="${mine[0]!.anchor}"]`), mine[0]!.anchor).not.toBeNull());
+                for (const target of mine) expect(screenView.container.querySelector(`[id="${target.anchor}"]`), target.anchor).not.toBeNull();
+            }
+            cleanup();
+            resetPluginsCache();
+            resetPluginSettingsCache();
+            const view = open(raw, {}, groupScreen("knobs"));
+            await screen.findByRole("region", { name: "Ruedas" });
+            for (const target of targets.filter((item) => item.group === "knobs")) expect(view.container.querySelector(`[id="${target.anchor}"]`), target.anchor).not.toBeNull();
             // A knob is drawn on the device, not as a row: its own element carries the name.
             expect(view.container.querySelector("#setting-knob2")?.textContent).toContain("Rueda 2");
             await waitFor(() => expect(scrolled).toContain("setting-knob2"));
@@ -128,14 +147,14 @@ describe("a plugin's settings", () => {
     });
 
     it("show the running plugin's status line under its group, and none from a plugin that sends none", async () => {
-        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } });
+        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } }, groupScreen("stream"));
         const group = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
         // The note arrives with the live poll, after the group itself has drawn.
         await waitFor(() => expect(within(group).getByRole("status").textContent).toBe("OBS Studio rechazó la contraseña."));
         cleanup();
         resetPluginsCache();
         resetPluginSettingsCache();
-        open(raw, { live: { knobs: [] } });
+        open(raw, { live: { knobs: [] } }, groupScreen("stream"));
         const quiet = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
         expect(within(quiet).queryByRole("status")).toBeNull();
     });
@@ -166,7 +185,7 @@ describe("a plugin's settings", () => {
 
     it("offer no host action to an app that cannot run one", async () => {
         open(raw, { actions: [{ id: "driver", label: { "en-US": "Set up the driver", "es-ES": "Instalar el driver" } }] });
-        await screen.findByRole("region", { name: "Ruedas" });
+        await screen.findAllByText(manifest.name);
         expect(screen.queryByRole("button", { name: "Instalar el driver" })).toBeNull();
     });
 });

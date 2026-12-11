@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { getSetting, setSetting } from "./setting-store";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { usableOwnerDomains, type DomainOwner } from "./owner-domains";
 import {
     pickZone,
@@ -335,6 +336,23 @@ export function isBaseZoneKey(key: string | undefined): boolean {
 }
 
 /**
+ * The picker key for the instance's Polaris Cloud name, `<name>.onpolaris.app`.
+ *
+ * A zone like any other as far as minting goes - every name one label under it
+ * resolves here and is covered by the instance's own wildcard certificate, so a
+ * hostname needs no DNS work at all - but it is not in `domain.zones`: it exists
+ * exactly while the instance is linked, so it is read from the link instead of
+ * being written into the operator's layout and left behind after an unlink.
+ *
+ * `^` is legal in no DNS label and is neither of the keys above.
+ */
+export const CLOUD_ZONE_KEY = "^cloud";
+
+export function isCloudZoneKey(key: string | undefined): boolean {
+    return key === CLOUD_ZONE_KEY;
+}
+
+/**
  * The hostname a base yields for these options: a random label, the subdomain
  * that was picked, or one derived from the service name so a redeploy keeps the
  * URL.
@@ -381,6 +399,14 @@ export async function deployHostname(
     // a server action, so it is a claim like any other. `usableOwnerDomains` only
     // returns the ones proven owned AND seen resolving here, which is exactly the
     // pair that makes a minted hostname work.
+    // The cloud name has no verification gate of its own to pass: it is only
+    // offered, and only mints, while the link is good.
+    if (isCloudZoneKey(options.zoneLabel)) {
+        const cloud = await activeCloudHostname();
+        if (!cloud) return "unknown-zone";
+        const minted = mintUnder(cloud, name, options);
+        return minted === "bad-name" ? minted : { hostname: minted, zoneHost: cloud };
+    }
     const owned = ownerZoneDomain(options.zoneLabel);
     if (owned) {
         if (!options.owner) return "unknown-zone";
@@ -412,11 +438,11 @@ export async function deployHostname(
 }
 
 /**
- * Where a hostname would come from. `zone` and `owned` both ride a wildcard
- * record and need no DNS work; `base` is one record per name, so a picker has to
+ * Where a hostname would come from. `zone`, `owned` and `cloud` all ride a
+ * wildcard record and need no DNS work; `base` is one record per name, so a picker has to
  * say so and the caller has to write it.
  */
-export type DeployZoneKind = "zone" | "owned" | "base";
+export type DeployZoneKind = "zone" | "owned" | "base" | "cloud";
 
 export interface DeployZoneOption {
     /** What a picker sends back, and what `deployHostname` reads. */
@@ -462,12 +488,19 @@ export async function listDeployZones(owner?: DomainOwner): Promise<DeployZoneOp
             ? [{ label: BASE_ZONE_KEY, host: config.baseDomain, primary: false, kind: "base" }]
             : [];
 
-    if (!owner) return [...operator, ...base];
+    // The Polaris Cloud name, while the instance is linked. The default only when
+    // the operator has no zone of their own: a configured domain stays the default.
+    const cloudHost = await activeCloudHostname();
+    const cloud: DeployZoneOption[] = cloudHost
+        ? [{ label: CLOUD_ZONE_KEY, host: cloudHost, primary: operator.length === 0, kind: "cloud" }]
+        : [];
+
+    if (!owner) return [...operator, ...base, ...cloud];
     const brought: DeployZoneOption[] = (await usableOwnerDomains(owner)).map((domain) => ({
         label: ownerZoneKey(domain),
         host: domain,
         primary: false,
         kind: "owned"
     }));
-    return [...operator, ...base, ...brought];
+    return [...operator, ...base, ...cloud, ...brought];
 }

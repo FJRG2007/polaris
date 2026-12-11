@@ -124,13 +124,14 @@ describe("where a link is sent", () => {
         );
 
         const cookie = response.headers.get("set-cookie") ?? "";
-        expect(cookie).toContain("polaris_connection_state=");
-        // The registered address is https, so a cookie the browser would drop on it
-        // would lose the round trip.
+        // The registered address is https, so the cookie is host-only there
+        // (`__Host-`, Secure): one the browser would drop would lose the round
+        // trip, and one a sibling host could set would not be ours.
+        expect(cookie).toContain("__Host-polaris_connection_state=");
         expect(cookie).toContain("Secure");
         expect(
             JSON.parse(
-                decodeURIComponent(cookie.split("polaris_connection_state=")[1]!.split(";")[0]!)
+                decodeURIComponent(cookie.split("__Host-polaris_connection_state=")[1]!.split(";")[0]!)
             ).state
         ).toBe(sent.state);
     });
@@ -177,7 +178,7 @@ describe("where a link is sent", () => {
             JSON.parse(
                 decodeURIComponent(
                     (response.headers.get("set-cookie") ?? "")
-                        .split("polaris_connection_state=")[1]!
+                        .split("__Host-polaris_connection_state=")[1]!
                         .split(";")[0]!
                 )
             ).mode;
@@ -243,7 +244,7 @@ describe("the way back to the app that sent somebody to Connected accounts", () 
         JSON.parse(
             decodeURIComponent(
                 (response.headers.get("set-cookie") ?? "")
-                    .split("polaris_connection_state=")[1]!
+                    .split("__Host-polaris_connection_state=")[1]!
                     .split(";")[0]!
             )
         );

@@ -470,6 +470,14 @@
             "label": "Polaris no se ve desde fuera",
             "description": "El nombre público ya no apunta a tu conexión."
         },
+        "networkSpeedSlow": {
+            "label": "La conexión va lenta",
+            "description": "Las pruebas de velocidad salen muy por debajo de lo habitual en la línea."
+        },
+        "networkSpeedBack": {
+            "label": "La velocidad se recupera",
+            "description": "Las pruebas de velocidad vuelven a lo habitual en la línea."
+        },
         "integrationAttention": {
             "label": "Una integración necesita atención",
             "description": "Un servicio en el que alguien intentó conectar una cuenta ha rechazado la autorización."
@@ -649,6 +657,14 @@
         "chatJoinRequest": {
             "label": "Pedir entrar",
             "description": "Alguien pidió unirse a un espacio que llevas y que pregunta antes de dejar entrar."
+        },
+        "accountSessionSharedDevice": {
+            "label": "Perdieron un equipo que compartes",
+            "description": "Otra persona con sesión en un dispositivo que también usas lo ha dado por perdido, y se cerró tu sesión allí."
+        },
+        "orgMemberDeviceLost": {
+            "label": "Un miembro perdió un dispositivo",
+            "description": "Un miembro de una organización que diriges ha dado un dispositivo por perdido. Revisa las claves y secretos a su alcance."
         }
     },
     "groups": {

@@ -1,0 +1,1 @@
+An access link opens a Polaris reached on its public address, and offers to move to its domain once it has one.

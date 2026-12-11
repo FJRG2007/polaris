@@ -34,15 +34,23 @@ import { SuccessorCard, type SuccessorPerson } from "./successor-card";
 import type { TwoFactorMethodStatus } from "@/lib/two-factor-delivery";
 import { Feedback, SettingCard, type SettingLock } from "./setting-card";
 import { LockdownCard } from "./lockdown-card";
+import { AdvancedCard } from "./advanced-card";
+import { RecommendationsCard } from "./recommendations-card";
+import type { Recommendation } from "@/lib/security-recommendations";
 import { ChatRecoveryCard } from "./chat-recovery-card";
 import { KeyRotationCard } from "./key-rotation-card";
+import { DeviceTrustCard } from "./device-trust-card";
 import { SessionBindingCard } from "./session-binding-card";
 import type { AccountStanding } from "@/lib/account-lifecycle";
 import { setNewDeviceGraceAction, updateSessionLimitsAction } from "./actions";
 import { ChangePasswordDialog, RecoverPasswordDialog } from "./password-dialogs";
 import { ClearQuestionsDialog, SecurityQuestionsDialog } from "./questions-dialog";
 import { DisableTwoFactorDialog, EnableTwoFactorDialog } from "./two-factor-dialogs";
-import { ConnectedSignInCard, type ConnectedSignIn, type ConnectionChallenge } from "./connected-sign-in-card";
+import {
+    ConnectedSignInCard,
+    type ConnectedSignIn,
+    type ConnectionChallenge
+} from "./connected-sign-in-card";
 import {
     IDLE_LOCK_CHOICES,
     type AddressPinScope,
@@ -102,7 +110,9 @@ export function SecurityView({
     connections,
     connectionChallenge,
     otherSessions,
+    advanced,
     successor,
+    vaultHere,
     part
 }: {
     /** Which of the Security pages this is; each draws only its own cards. */
@@ -156,8 +166,19 @@ export function SecurityView({
     connectionChallenge: ConnectionChallenge;
     /** Open sessions other than this one, which is what a sign-in is approved from. */
     otherSessions: number;
+    /** Advanced protection and Polar's lockdown mode, both the owner's own choice. */
+    advanced: {
+        enrolled: boolean;
+        polarLockdown: boolean;
+        /** This session was opened with a passkey, which leaving advanced protection needs. */
+        passkeySession: boolean;
+        minPasskeys: number;
+        recommendations: Recommendation[];
+    };
     /** The account named to close this one's organizations if its owner dies. */
     successor: SuccessorPerson | null;
+    /** This account has a vault on this instance, which cannot hold its own second factor. */
+    vaultHere: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
@@ -169,7 +190,8 @@ export function SecurityView({
     const [limitsBusy, setLimitsBusy] = useState(false);
     const [limitsResult, setLimitsResult] = useState<{ error?: string; ok?: string } | null>(null);
     const limitsChanged =
-        limits.idleLockMinutes !== idleLockMinutes || limits.sessionMaxMinutes !== sessionMaxMinutes;
+        limits.idleLockMinutes !== idleLockMinutes ||
+        limits.sessionMaxMinutes !== sessionMaxMinutes;
 
     async function saveLimits() {
         setLimitsBusy(true);
@@ -204,6 +226,7 @@ export function SecurityView({
 
     return (
         <div className="flex flex-col gap-4">
+            {signIn ? <RecommendationsCard items={advanced.recommendations} /> : null}
             {lock ? (
                 <Card>
                     <CardBody className="flex items-start gap-3">
@@ -211,240 +234,309 @@ export function SecurityView({
                         <div>
                             <h2 className="text-sm font-medium">{t("view.newDevice.title")}</h2>
                             <p className={settingType.hint}>{lock.reason}</p>
-                            <p className={cn(settingType.hint, "mt-1")}>{t("view.newDevice.hint")}</p>
+                            <p className={cn(settingType.hint, "mt-1")}>
+                                {t("view.newDevice.hint")}
+                            </p>
                         </div>
                     </CardBody>
                 </Card>
             ) : null}
 
             {part === "passkeys" ? null : (
-            <div className={signIn ? "grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-start" : "flex flex-col gap-4"}>
-                <div className={column}>
-                    {signIn ? (
-                    <SettingCard
-                        title={t("view.password.title")}
-                        description={t("view.password.description")}
-                    >
-                        <Button variant="ghost" disabled={locked} onClick={() => setDialog("recover")}>
-                            {t("view.password.forgot")}
-                        </Button>
-                        <Button disabled={locked} onClick={() => setDialog("password")}>
-                            {t("view.change")}
-                        </Button>
-                    </SettingCard>
-                    ) : null}
-
-                    {part === "two-factor" ? (
-                    <>
-                    <SettingCard
-                        title={t("view.authenticator.title")}
-                        description={t("view.authenticator.description")}
-                        status={twoFactorEnabled ? t("status.on") : t("status.off")}
-                        statusTone={twoFactorEnabled ? "on" : "off"}
-                    >
-                        {twoFactorEnabled ? (
-                            <Button variant="outline" disabled={locked} onClick={() => setDialog("2fa-off")}>
-                                {t("view.turnOff")}
-                            </Button>
-                        ) : (
-                            <Button disabled={locked} onClick={() => setDialog("2fa-on")}>
-                                {t("view.setUp")}
-                            </Button>
-                        )}
-                    </SettingCard>
-
-                    <TwoFactorMethodsCard
-                        lock={lock}
-                        statuses={twoFactorMethods}
-                        preferred={twoFactorPreferred}
-                        twoFactorEnabled={twoFactorEnabled}
-                        trustedDevices={trustedDevices}
-                        approval={{
-                            enabled: requireLoginApproval,
-                            hasPin,
-                            otherSessions,
-                            enforced: loginApprovalEnforced
-                        }}
-                        policy={twoFactorPolicy}
-                    />
-
-                    <TelegramLinkCard
-                        status={twoFactorMethods.find((status) => status.method === "telegram")}
-                        locked={locked}
-                    />
-                    </>
-                    ) : null}
-
-                    {/* Ways in, next to the ones they stand beside: a link to the
-                        address, and the outside accounts that were connected. */}
-                    {signIn ? (
-                    <>
-                    <UsernameSignInCard
-                        enabled={usernameSignIn}
-                        username={username}
-                        lock={lock}
-                    />
-                    <EmailLinkCard enabled={emailLinkSignIn} canSend={canSendMail} lock={lock} />
-
-                    <ConnectedSignInCard
-                        accounts={connections}
-                        challenge={connectionChallenge}
-                        twoFactorEnabled={twoFactorEnabled}
-                        lock={lock}
-                    />
-                    </>
-                    ) : null}
-                </div>
-
-                <div className={column}>
-                    {part === "recovery" ? (
-                    <BackupCodesCard
-                        lock={lock}
-                        account={account}
-                        twoFactorEnabled={twoFactorEnabled}
-                        remaining={backupCodesRemaining}
-                    />
-                    ) : null}
-
-                    {signIn ? (
-                    <SettingCard
-                        title={t("view.pin.title")}
-                        // Not conditional on the approval gate any more: the PIN also
-                        // confirms a sign-in allowed by scanning the code on the sign-in
-                        // screen, which every account can do whether or not that gate is on.
-                        description={t("view.pin.description")}
-                        status={hasPin ? t("status.set") : t("status.notSet")}
-                        statusTone={hasPin ? "on" : "off"}
-                    >
-                        {hasPin ? (
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t("view.pin.remove")}
-                                disabled={locked}
-                                onClick={() => setDialog("pin-off")}
+                <div
+                    className={
+                        signIn
+                            ? "grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-start"
+                            : "flex flex-col gap-4"
+                    }
+                >
+                    <div className={column}>
+                        {signIn ? (
+                            <SettingCard
+                                title={t("view.password.title")}
+                                description={t("view.password.description")}
                             >
-                                <Trash2 className="size-4" />
-                            </Button>
-                        ) : null}
-                        <Button disabled={locked} onClick={() => setDialog("pin")}>
-                            {hasPin ? t("view.change") : t("view.pin.set")}
-                        </Button>
-                    </SettingCard>
-                    ) : null}
-
-                    {part === "recovery" ? (
-                    <SettingCard
-                        title={t("view.questions.title")}
-                        description={t("view.questions.description")}
-                        status={hasQuestions ? t("status.set") : t("status.notSet")}
-                        statusTone={hasQuestions ? "on" : "off"}
-                    >
-                        {hasQuestions ? (
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t("view.questions.remove")}
-                                disabled={locked}
-                                onClick={() => setDialog("questions-off")}
-                            >
-                                <Trash2 className="size-4" />
-                            </Button>
-                        ) : null}
-                        <Button disabled={locked} onClick={() => setDialog("questions")}>
-                            {hasQuestions ? t("view.update") : t("view.setUp")}
-                        </Button>
-                    </SettingCard>
-                    ) : null}
-
-                    {signIn ? (
-                    <>
-                    <Card>
-                        <CardBody className="flex flex-col gap-3">
-                            <div>
-                                <h2 className="text-sm font-medium">{t("view.grace.title")}</h2>
-                                <p className={settingType.hint}>{t("view.grace.description")}</p>
-                            </div>
-                            <label className={cn(settingType.body, "flex flex-col gap-1 sm:max-w-xs")}>
-                                {t("view.grace.label")}
-                                <Select
-                                    value={String(grace)}
-                                    disabled={locked || graceBusy}
-                                    onValueChange={(value) => void saveGrace(Number(value))}
-                                    options={NEW_DEVICE_GRACE_CHOICES.map((days) => ({
-                                        value: String(days),
-                                        label: describeDays(t, days)
-                                    }))}
-                                />
-                            </label>
-                            <p className={settingType.hint}>{t("view.grace.hint")}</p>
-                            <Feedback error={graceResult?.error} ok={graceResult?.ok} />
-                        </CardBody>
-                    </Card>
-
-                    <Card>
-                        <CardBody className="flex flex-col gap-3">
-                            <div>
-                                <h2 className="text-sm font-medium">{t("view.limits.title")}</h2>
-                                <p className={settingType.hint}>{t("view.limits.description")}</p>
-                            </div>
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <label className={cn(settingType.body, "flex flex-col gap-1")}>
-                                    {t("view.limits.idleLock")}
-                                    <Select
-                                        value={String(limits.idleLockMinutes)}
-                                        disabled={locked}
-                                        onValueChange={(value) =>
-                                            setLimits((prev) => ({ ...prev, idleLockMinutes: Number(value) }))
-                                        }
-                                        options={IDLE_LOCK_CHOICES.map((minutes) => ({
-                                            value: String(minutes),
-                                            label: describeMinutes(t, minutes, t("view.limits.never"))
-                                        }))}
-                                    />
-                                </label>
-                                <label className={cn(settingType.body, "flex flex-col gap-1")}>
-                                    {t("view.limits.signOutAfter")}
-                                    <Select
-                                        value={String(limits.sessionMaxMinutes)}
-                                        disabled={locked}
-                                        onValueChange={(value) =>
-                                            setLimits((prev) => ({ ...prev, sessionMaxMinutes: Number(value) }))
-                                        }
-                                        options={SESSION_MAX_CHOICES.map((minutes) => ({
-                                            value: String(minutes),
-                                            label: describeMinutes(t, minutes, t("view.limits.defaultMax"))
-                                        }))}
-                                    />
-                                </label>
-                            </div>
-                            <p className={settingType.hint}>{t("view.limits.hint")}</p>
-                            <div className="flex items-center justify-between gap-2">
-                                <Feedback error={limitsResult?.error} ok={limitsResult?.ok} />
                                 <Button
-                                    onClick={() => void saveLimits()}
-                                    disabled={locked || limitsBusy || !limitsChanged}
-                                    className="ms-auto"
+                                    variant="ghost"
+                                    disabled={locked}
+                                    onClick={() => setDialog("recover")}
                                 >
-                                    {limitsBusy ? tc("actions.saving") : tc("actions.save")}
+                                    {t("view.password.forgot")}
                                 </Button>
-                            </div>
-                        </CardBody>
-                    </Card>
-                    {/* In the column rather than across the page under it. Two
+                                <Button disabled={locked} onClick={() => setDialog("password")}>
+                                    {t("view.change")}
+                                </Button>
+                            </SettingCard>
+                        ) : null}
+
+                        {part === "two-factor" ? (
+                            <>
+                                <SettingCard
+                                    title={t("view.authenticator.title")}
+                                    description={t("view.authenticator.description")}
+                                    status={twoFactorEnabled ? t("status.on") : t("status.off")}
+                                    statusTone={twoFactorEnabled ? "on" : "off"}
+                                >
+                                    {twoFactorEnabled ? (
+                                        <Button
+                                            variant="outline"
+                                            disabled={locked}
+                                            onClick={() => setDialog("2fa-off")}
+                                        >
+                                            {t("view.turnOff")}
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            disabled={locked}
+                                            onClick={() => setDialog("2fa-on")}
+                                        >
+                                            {t("view.setUp")}
+                                        </Button>
+                                    )}
+                                </SettingCard>
+
+                                <TwoFactorMethodsCard
+                                    lock={lock}
+                                    statuses={twoFactorMethods}
+                                    preferred={twoFactorPreferred}
+                                    twoFactorEnabled={twoFactorEnabled}
+                                    trustedDevices={trustedDevices}
+                                    approval={{
+                                        enabled: requireLoginApproval,
+                                        hasPin,
+                                        otherSessions,
+                                        enforced: loginApprovalEnforced
+                                    }}
+                                    policy={twoFactorPolicy}
+                                />
+
+                                <TelegramLinkCard
+                                    status={twoFactorMethods.find(
+                                        (status) => status.method === "telegram"
+                                    )}
+                                    locked={locked}
+                                />
+                            </>
+                        ) : null}
+
+                        {/* Ways in, next to the ones they stand beside: a link to the
+                        address, and the outside accounts that were connected. */}
+                        {signIn ? (
+                            <>
+                                <UsernameSignInCard
+                                    enabled={usernameSignIn}
+                                    username={username}
+                                    lock={lock}
+                                />
+                                <EmailLinkCard
+                                    enabled={emailLinkSignIn}
+                                    canSend={canSendMail}
+                                    lock={lock}
+                                />
+
+                                <ConnectedSignInCard
+                                    accounts={connections}
+                                    challenge={connectionChallenge}
+                                    twoFactorEnabled={twoFactorEnabled}
+                                    lock={lock}
+                                />
+                            </>
+                        ) : null}
+                    </div>
+
+                    <div className={column}>
+                        {part === "recovery" ? (
+                            <BackupCodesCard
+                                lock={lock}
+                                account={account}
+                                twoFactorEnabled={twoFactorEnabled}
+                                remaining={backupCodesRemaining}
+                            />
+                        ) : null}
+
+                        {signIn ? (
+                            <SettingCard
+                                title={t("view.pin.title")}
+                                // Not conditional on the approval gate any more: the PIN also
+                                // confirms a sign-in allowed by scanning the code on the sign-in
+                                // screen, which every account can do whether or not that gate is on.
+                                description={t("view.pin.description")}
+                                status={hasPin ? t("status.set") : t("status.notSet")}
+                                statusTone={hasPin ? "on" : "off"}
+                            >
+                                {hasPin ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={t("view.pin.remove")}
+                                        disabled={locked}
+                                        onClick={() => setDialog("pin-off")}
+                                    >
+                                        <Trash2 className="size-4" />
+                                    </Button>
+                                ) : null}
+                                <Button disabled={locked} onClick={() => setDialog("pin")}>
+                                    {hasPin ? t("view.change") : t("view.pin.set")}
+                                </Button>
+                            </SettingCard>
+                        ) : null}
+
+                        {part === "recovery" ? (
+                            <SettingCard
+                                title={t("view.questions.title")}
+                                description={t("view.questions.description")}
+                                status={hasQuestions ? t("status.set") : t("status.notSet")}
+                                statusTone={hasQuestions ? "on" : "off"}
+                            >
+                                {hasQuestions ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={t("view.questions.remove")}
+                                        disabled={locked}
+                                        onClick={() => setDialog("questions-off")}
+                                    >
+                                        <Trash2 className="size-4" />
+                                    </Button>
+                                ) : null}
+                                <Button disabled={locked} onClick={() => setDialog("questions")}>
+                                    {hasQuestions ? t("view.update") : t("view.setUp")}
+                                </Button>
+                            </SettingCard>
+                        ) : null}
+
+                        {signIn ? (
+                            <>
+                                <Card>
+                                    <CardBody className="flex flex-col gap-3">
+                                        <div>
+                                            <h2 className="text-sm font-medium">
+                                                {t("view.grace.title")}
+                                            </h2>
+                                            <p className={settingType.hint}>
+                                                {t("view.grace.description")}
+                                            </p>
+                                        </div>
+                                        <label
+                                            className={cn(
+                                                settingType.body,
+                                                "flex flex-col gap-1 sm:max-w-xs"
+                                            )}
+                                        >
+                                            {t("view.grace.label")}
+                                            <Select
+                                                value={String(grace)}
+                                                disabled={locked || graceBusy}
+                                                onValueChange={(value) =>
+                                                    void saveGrace(Number(value))
+                                                }
+                                                options={NEW_DEVICE_GRACE_CHOICES.map((days) => ({
+                                                    value: String(days),
+                                                    label: describeDays(t, days)
+                                                }))}
+                                            />
+                                        </label>
+                                        <p className={settingType.hint}>{t("view.grace.hint")}</p>
+                                        <Feedback error={graceResult?.error} ok={graceResult?.ok} />
+                                    </CardBody>
+                                </Card>
+
+                                <Card>
+                                    <CardBody className="flex flex-col gap-3">
+                                        <div>
+                                            <h2 className="text-sm font-medium">
+                                                {t("view.limits.title")}
+                                            </h2>
+                                            <p className={settingType.hint}>
+                                                {t("view.limits.description")}
+                                            </p>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <label
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex flex-col gap-1"
+                                                )}
+                                            >
+                                                {t("view.limits.idleLock")}
+                                                <Select
+                                                    value={String(limits.idleLockMinutes)}
+                                                    disabled={locked}
+                                                    onValueChange={(value) =>
+                                                        setLimits((prev) => ({
+                                                            ...prev,
+                                                            idleLockMinutes: Number(value)
+                                                        }))
+                                                    }
+                                                    options={IDLE_LOCK_CHOICES.map((minutes) => ({
+                                                        value: String(minutes),
+                                                        label: describeMinutes(
+                                                            t,
+                                                            minutes,
+                                                            t("view.limits.never")
+                                                        )
+                                                    }))}
+                                                />
+                                            </label>
+                                            <label
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex flex-col gap-1"
+                                                )}
+                                            >
+                                                {t("view.limits.signOutAfter")}
+                                                <Select
+                                                    value={String(limits.sessionMaxMinutes)}
+                                                    disabled={locked}
+                                                    onValueChange={(value) =>
+                                                        setLimits((prev) => ({
+                                                            ...prev,
+                                                            sessionMaxMinutes: Number(value)
+                                                        }))
+                                                    }
+                                                    options={SESSION_MAX_CHOICES.map((minutes) => ({
+                                                        value: String(minutes),
+                                                        label: describeMinutes(
+                                                            t,
+                                                            minutes,
+                                                            t("view.limits.defaultMax")
+                                                        )
+                                                    }))}
+                                                />
+                                            </label>
+                                        </div>
+                                        <p className={settingType.hint}>{t("view.limits.hint")}</p>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <Feedback
+                                                error={limitsResult?.error}
+                                                ok={limitsResult?.ok}
+                                            />
+                                            <Button
+                                                onClick={() => void saveLimits()}
+                                                disabled={locked || limitsBusy || !limitsChanged}
+                                                className="ms-auto"
+                                            >
+                                                {limitsBusy
+                                                    ? tc("actions.saving")
+                                                    : tc("actions.save")}
+                                            </Button>
+                                        </div>
+                                    </CardBody>
+                                </Card>
+                                {/* In the column rather than across the page under it. Two
                         settings and a Save do not fill the width of this screen, and
                         a card that does not fill it leaves the empty half sitting
                         beside the one thing on the page about the hours AFTER
                         signing in. */}
-                    <SessionBindingCard
-                        bindSessionsToClient={bindSessionsToClient}
-                        pinSessionsToAddress={pinSessionsToAddress}
-                        lock={lock}
-                    />
-                    </>
-                    ) : null}
+                                <SessionBindingCard
+                                    bindSessionsToClient={bindSessionsToClient}
+                                    pinSessionsToAddress={pinSessionsToAddress}
+                                    lock={lock}
+                                />
+                            </>
+                        ) : null}
+                    </div>
                 </div>
-            </div>
             )}
 
             {part === "passkeys" ? (
@@ -456,12 +548,28 @@ export function SecurityView({
             {part === "recovery" ? <SuccessorCard successor={successor} lock={lock} /> : null}
             {/* Last, because it is the end of the page: the emergency switch and
                 the two ways out, with nothing under them. */}
-            {signIn ? <ChatRecoveryCard /> : null}
+            {signIn ? <ChatRecoveryCard username={username} /> : null}
             {signIn ? <KeyRotationCard /> : null}
+            {signIn ? <DeviceTrustCard /> : null}
 
+            {signIn ? (
+                <div id="advanced" className="scroll-mt-20">
+                    <AdvancedCard
+                        enrolled={advanced.enrolled}
+                        passkeys={passkeys.length}
+                        minPasskeys={advanced.minPasskeys}
+                        polarLockdown={advanced.polarLockdown}
+                        passkeySession={advanced.passkeySession}
+                        lock={lock}
+                    />
+                </div>
+            ) : null}
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}
 
-            <ChangePasswordDialog open={dialog === "password"} onOpenChange={(open) => !open && close()} />
+            <ChangePasswordDialog
+                open={dialog === "password"}
+                onOpenChange={(open) => !open && close()}
+            />
             <RecoverPasswordDialog
                 open={dialog === "recover"}
                 onOpenChange={(open) => !open && close()}
@@ -479,6 +587,7 @@ export function SecurityView({
             <EnableTwoFactorDialog
                 open={dialog === "2fa-on"}
                 account={account}
+                vaultHere={vaultHere}
                 onOpenChange={(open) => !open && close()}
                 onDone={() => router.refresh()}
             />
@@ -487,14 +596,24 @@ export function SecurityView({
                 onOpenChange={(open) => !open && close()}
                 onDone={() => router.refresh()}
             />
-            <SetPinDialog open={dialog === "pin"} onOpenChange={(open) => !open && close()} hasPin={hasPin} />
-            <RemovePinDialog open={dialog === "pin-off"} onOpenChange={(open) => !open && close()} />
+            <SetPinDialog
+                open={dialog === "pin"}
+                onOpenChange={(open) => !open && close()}
+                hasPin={hasPin}
+            />
+            <RemovePinDialog
+                open={dialog === "pin-off"}
+                onOpenChange={(open) => !open && close()}
+            />
             <SecurityQuestionsDialog
                 open={dialog === "questions"}
                 onOpenChange={(open) => !open && close()}
                 existing={questions}
             />
-            <ClearQuestionsDialog open={dialog === "questions-off"} onOpenChange={(open) => !open && close()} />
+            <ClearQuestionsDialog
+                open={dialog === "questions-off"}
+                onOpenChange={(open) => !open && close()}
+            />
         </div>
     );
 }

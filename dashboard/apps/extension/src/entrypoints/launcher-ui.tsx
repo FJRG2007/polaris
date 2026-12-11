@@ -13,7 +13,7 @@ import styles from "virtual:search-styles";
 import { createRoot } from "react-dom/client";
 import { House, Compass } from "lucide-react";
 import { ENGLISH_UI_STRINGS, UiStringsProvider } from "@polaris/ui/ui-strings";
-import { searchTerms, stepActive } from "@polaris/ui/search-match";
+import { byNameMatch, searchTerms, stepActive } from "@polaris/ui/search-match";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { LauncherEntry, LauncherWords, Reply, Request } from "@/lib/messages";
 import { SearchItem, SearchMessage, SearchOption, SearchSheet, SearchSkeleton } from "@polaris/ui/search-panel";
@@ -34,16 +34,16 @@ async function askBackground(request: Request): Promise<Reply> {
     }
 }
 
-/** Entries matching every word of `query`, in their order, capped. */
+/** Entries matching every word of `query`, a name that answers it before a
+ *  match in the context line (BUG-0288), capped. */
 function matching(entries: readonly LauncherEntry[], query: string): LauncherEntry[] {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return entries.slice(0, 8);
-    return entries
-        .filter((entry) => {
-            const text = `${entry.label} ${entry.context}`.toLowerCase();
-            return words.every((word) => text.includes(word));
-        })
-        .slice(0, 50);
+    const found = entries.filter((entry) => {
+        const text = `${entry.label} ${entry.context}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+    });
+    return byNameMatch(found, query, (entry) => entry.label).slice(0, 50);
 }
 
 const LIST_ID = "polaris-launcher-list";

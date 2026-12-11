@@ -9,13 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = {
     sources: new Map<string, "own" | "instance">(),
-    policy: null as string | null
+    policy: null as string | null,
+    /** The person's `pinnedFallsBack`: Zen stands in for a picked model only with it on. */
+    fallsBack: true
 };
 
 vi.mock("@/lib/api-session", () => ({ apiUser: async () => null }));
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/auth", () => ({ resolveGlobalStatements: async () => [] }));
-vi.mock("@/lib/polar/router/store", () => ({ polarRouting: async () => ({ fallbacks: [] }) }));
+vi.mock("@/lib/polar/router/store", () => ({ polarRouting: async () => ({ fallbacks: [], pinnedFallsBack: state.fallsBack }) }));
 vi.mock("@/lib/polar/usage", () => ({ polarLimitReached: async () => false }));
 vi.mock("@/lib/setting-store", () => ({
     getSetting: async () => state.policy,
@@ -220,5 +222,16 @@ describe("the plan", () => {
         state.sources = new Map([["openai", "own"]]);
         const steps = await plan({ ...ACCESS, zenStandInEveryone: true });
         expect(steps.at(-1)?.option.provider).toBe(ZEN_FREE_SLUG);
+    });
+
+    it("never ends on Zen for a picked model the person keeps to itself", async () => {
+        state.sources = new Map([["openai", "instance"]]);
+        state.fallsBack = false;
+        try {
+            const steps = await plan({ ...ACCESS, spend: true, zenStandInEveryone: true });
+            expect(steps.map((step) => step.option.provider)).toEqual(["openai"]);
+        } finally {
+            state.fallsBack = true;
+        }
     });
 });

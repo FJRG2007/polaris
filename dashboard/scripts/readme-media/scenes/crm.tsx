@@ -99,6 +99,7 @@ const COMPANIES = [
 
 export const crm = defineScene({
     id: "crm",
+    app: "crm",
     path: "/crm/companies",
     // The rail's pinned views: none yet.
     api: () => ({ "GET /api/apps/favorites": () => ({ favorites: [] }) }),

@@ -14,7 +14,7 @@
 
 import { z } from "zod";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { judgeCall, type PluginMethod } from "@/shared/plugin-protocol";
+import { judgeCall, type PluginLive, type PluginMethod } from "@/shared/plugin-protocol";
 import type { PluginPermission } from "@polaris/core/device-plugins";
 
 /**
@@ -84,6 +84,7 @@ const setSchema = z.object({ key: z.string().max(64), value: z.union([z.boolean(
 export type ViewVerdict =
     | { readonly ok: true; readonly kind: "set"; readonly key: string; readonly value: boolean | string | number | null; }
     | { readonly ok: true; readonly kind: "driver"; readonly action: "look"; }
+    | { readonly ok: true; readonly kind: "programs"; }
     | { readonly ok: true; readonly kind: "call"; readonly method: PluginMethod; readonly params: unknown; }
     | { readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params"; };
 
@@ -99,6 +100,44 @@ export function judgeViewCall(granted: readonly PluginPermission[], method: stri
         return parsed.success ? { ok: true, kind: "set", key: parsed.data.key, value: parsed.data.value } : { ok: false, error: "bad-params" };
     }
     if (method === "driver.look") return { ok: true, kind: "driver", action: "look" };
+    if (method === "programs.look") return { ok: true, kind: "programs" };
     const verdict = judgeCall(granted, method, params);
     return verdict.ok ? { ok: true, kind: "call", method: verdict.method, params: verdict.params } : verdict;
+}
+
+/** The most programs a view's list holds: the ones its device can move, then the rest of what runs. */
+const MAX_VIEW_PROGRAMS = 400;
+
+type ViewProgram = NonNullable<PluginLive["programs"]>[number];
+
+/** A program's name as a list shows it: no folder, no `.exe`. */
+function shownName(name: string): string {
+    return (name.trim().split(/[\\/]/).at(-1) ?? "").replace(/\.exe$/i, "").trim();
+}
+
+/**
+ * What a view's `programs.look` answers: the programs its plugin last said it
+ * can move (with whether each plays audio and its category), then every other
+ * running program once, playing nothing and in no category yet, so one that
+ * has not made a sound can still be sorted ahead of time.
+ */
+export function viewPrograms(live: PluginLive | null, running: readonly string[]): ViewProgram[] {
+    const seen = new Set<string>();
+    const found: ViewProgram[] = [];
+    for (const program of live?.programs ?? []) {
+        const name = shownName(program.name);
+        if (!name || seen.has(name.toLowerCase())) continue;
+        seen.add(name.toLowerCase());
+        found.push({ ...program, name });
+    }
+    const rest = running
+        .map(shownName)
+        .filter((name) => name.length > 0 && name.length <= 80)
+        .sort((a, b) => a.localeCompare(b));
+    for (const name of rest) {
+        if (seen.has(name.toLowerCase())) continue;
+        seen.add(name.toLowerCase());
+        found.push({ name, playing: false, category: null });
+    }
+    return found.slice(0, MAX_VIEW_PROGRAMS);
 }

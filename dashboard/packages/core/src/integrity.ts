@@ -107,8 +107,50 @@ export const MAX_FILES = 2_000;
 const TIMEOUT_MS = 10_000;
 /** A few servers, a few builds each, between restarts. */
 const CACHE_ENTRIES = 8;
+/**
+ * How long GitHub's "no manifest for this build" is believed before it is asked
+ * again. Not for good: a build's manifest can appear after a server already runs
+ * it, and an answer kept for the life of the checker held every page of that
+ * server to "changed" until the browser restarted (docs/bugs/BUG-0330).
+ */
+export const MISSING_MANIFEST_TTL_MS = 60_000;
+
+/** How many of a server's recent builds are remembered: the one it runs, the
+ *  one an update is replacing, and a little slack for a rollback. */
+const BUILDS_KEPT = 4;
 
 export type IntegrityFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * Where a checker remembers the builds each server has answered `/api/version`
+ * with, newest first. An update starts the new dashboard next to the old one and
+ * the edge serves both until the old one retires (scripts/update.sh), so one page
+ * can be handed files of both builds; remembering the old build is what lets its
+ * files be recognized as genuine. The extension keeps this in session storage,
+ * because its worker is stopped between pages (docs/bugs/BUG-0282).
+ */
+export interface BuildMemory {
+    read(origin: string): Promise<readonly string[]>;
+    write(origin: string, builds: readonly string[]): Promise<void>;
+}
+
+/** A {@link BuildMemory} that lives as long as the process does. */
+export function memoryBuilds(): BuildMemory {
+    const builds = new Map<string, readonly string[]>();
+    return {
+        read: async (origin) => builds.get(origin) ?? [],
+        write: async (origin, list) => {
+            builds.delete(origin);
+            builds.set(origin, list);
+            while (builds.size > CACHE_ENTRIES) builds.delete(builds.keys().next().value as string);
+        }
+    };
+}
+
+/** `builds` with `stamp` first, without repeats, cut to {@link BUILDS_KEPT}. */
+export function withBuild(builds: readonly string[], stamp: string): string[] {
+    return [stamp, ...builds.filter((build) => build !== stamp && readStamp(build))].slice(0, BUILDS_KEPT);
+}
 
 async function readCapped(response: Response, max: number): Promise<string | null> {
     const text = await response.text();
@@ -151,10 +193,17 @@ export interface IntegrityChecker {
  * or GitHub that cannot be reached is "cannot verify" rather than an error: a
  * page is not blocked for a network that failed, only for code that differs.
  */
-export function createIntegrityChecker(fetcher: IntegrityFetch = (url, init) => fetch(url, init)): IntegrityChecker {
-    /** A manifest per stamp; null is "GitHub has none for it", kept like an answer. */
+export function createIntegrityChecker(
+    fetcher: IntegrityFetch = (url, init) => fetch(url, init),
+    builds: BuildMemory = memoryBuilds(),
+    now: () => number = Date.now
+): IntegrityChecker {
+    /** A manifest per stamp, kept for good: a build never changes. */
     const manifests = new Map<string, IntegrityManifest | null>();
+    /** When GitHub last said it has no manifest for a stamp. */
+    const missing = new Map<string, number>();
     const remember = (stamp: string, manifest: IntegrityManifest | null): void => {
+        missing.delete(stamp);
         manifests.delete(stamp);
         manifests.set(stamp, manifest);
         while (manifests.size > CACHE_ENTRIES) manifests.delete(manifests.keys().next().value as string);
@@ -177,14 +226,19 @@ export function createIntegrityChecker(fetcher: IntegrityFetch = (url, init) => 
     };
     const manifest = async (build: string): Promise<IntegrityManifest | null> => {
         if (manifests.has(build)) return manifests.get(build) ?? null;
+        const askedAt = missing.get(build);
+        if (askedAt !== undefined && now() - askedAt < MISSING_MANIFEST_TTL_MS) return null;
         const response = await fetcher(manifestUrl(build), {
             credentials: "omit",
             referrerPolicy: "no-referrer",
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
-        // Only a definite "there is none" is remembered; a failure is asked again.
+        // A definite "there is none" is believed for a while; a failure is asked
+        // again at once.
         if (response.status === 404) {
-            remember(build, null);
+            missing.delete(build);
+            missing.set(build, now());
+            while (missing.size > CACHE_ENTRIES) missing.delete(missing.keys().next().value as string);
             return null;
         }
         if (!response.ok) throw new Error(`manifest answered ${response.status}`);
@@ -193,11 +247,51 @@ export function createIntegrityChecker(fetcher: IntegrityFetch = (url, init) => 
         remember(build, found);
         return found;
     };
+    /** The builds `origin` has answered lately, newest first, `current` included. */
+    const recentBuilds = async (origin: string, current: string | null): Promise<readonly string[]> => {
+        const known = await builds.read(origin).catch(() => []);
+        if (!current || known[0] === current) return known;
+        const updated = withBuild(known, current);
+        await builds.write(origin, updated).catch(() => undefined);
+        return updated;
+    };
+    /**
+     * A "changed" verdict whose every differing file is one the judged build does
+     * not list at all, and that another build this server answered lately lists
+     * with exactly that digest, is a page put together from two genuine builds:
+     * an update runs both behind the edge for a while (docs/bugs/BUG-0282). That
+     * page wants a reload, not a warning. A listed file that differs, or one no
+     * recent build has, keeps the warning.
+     */
+    const acrossBuilds = async (
+        verdict: IntegrityVerdict,
+        judged: IntegrityManifest | null,
+        files: readonly CheckedFile[],
+        recent: readonly string[]
+    ): Promise<PageVerdict> => {
+        if (verdict.kind !== "changed" || !judged) return verdict;
+        if (verdict.paths.some((path) => path in judged.files)) return verdict;
+        const others: IntegrityManifest[] = [];
+        for (const build of recent) {
+            if (build === verdict.build) continue;
+            const found = await manifest(build).catch(() => null);
+            if (found) others.push(found);
+        }
+        let from: string | null = null;
+        for (const path of verdict.paths) {
+            const digests = files.filter((file) => file.path === path).map((file) => file.digest);
+            const owner = others.find((other) => digests.every((digest) => other.files[path] === digest));
+            if (!owner) return verdict;
+            from ??= owner.build;
+        }
+        return from ? { kind: "outdated", build: from, current: verdict.build, checked: files.length } : verdict;
+    };
     return {
         stamp,
         manifest,
         async check(origin, files, pageBuild) {
             const current = await stamp(origin).catch(() => null);
+            const recent = await recentBuilds(origin, current);
             const own = readStamp(pageBuild);
             if (own && own !== current) {
                 let ownManifest: IntegrityManifest | null;
@@ -210,14 +304,15 @@ export function createIntegrityChecker(fetcher: IntegrityFetch = (url, init) => 
                 // judged against the build the server runs, as one that names
                 // none, so a made-up build is never a quieter verdict.
                 if (ownManifest) {
-                    const verdict = judge(own, ownManifest, files);
+                    const verdict = await acrossBuilds(judge(own, ownManifest, files), ownManifest, files, recent);
                     return verdict.kind === "verified" && current
                         ? { kind: "outdated", build: own, current, checked: verdict.checked }
                         : verdict;
                 }
             }
             if (!current) return judge(null, null, files);
-            return judge(current, await manifest(current).catch(() => null), files);
+            const currentManifest = await manifest(current).catch(() => null);
+            return acrossBuilds(judge(current, currentManifest, files), currentManifest, files, recent);
         },
         forget: () => manifests.clear()
     };

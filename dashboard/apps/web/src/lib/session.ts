@@ -14,6 +14,7 @@
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
+import { stemmedHeaders } from "@/lib/host-cookies";
 import { redirect } from "next/navigation";
 import { ENROLL_PATH, SECURITY_KEY_PATH, guardSession, type SessionVerdict } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
@@ -57,7 +58,9 @@ export interface SessionUser {
 export const getSession = cache(async function getSession() {
     try {
         return await auth.api.getSession({
-            headers: await headers(),
+            // Stemmed again for an API route, which the middleware does not
+            // reach (lib/host-cookies); a no-op for a screen it already did.
+            headers: stemmedHeaders(await headers()),
             query: { disableRefresh: true }
         });
     } catch {

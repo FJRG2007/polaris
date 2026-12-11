@@ -5,7 +5,8 @@
  * and get `{ lines: [{ text, box }] }`, `box` being `[x, y, width, height]`
  * as fractions of the picture, or null.
  *
- * Read by the model Polar uses for pictures, on Polar's keys and limits.
+ * Read by the host's document reader, which ends at the model Polar uses for
+ * pictures, on Polar's keys and limits.
  * Signed in, rate limited per person, size capped; never stored.
  */
 
@@ -28,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
             { status: 415 }
         );
     }
-    const read = await readImage(user.id, body, type);
+    const read = await readImage(user.id, body);
     if (!read.ok) return failureResponse(read.failure, user.isAdmin);
     return Response.json({ lines: read.lines });
 }

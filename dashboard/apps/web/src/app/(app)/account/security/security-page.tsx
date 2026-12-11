@@ -22,7 +22,9 @@ import { requireUser } from "@/lib/session";
 import { SecurityView, type SecurityPart } from "./security-view";
 import { listPasskeys } from "./passkey-actions";
 import { getAuthMailStatus } from "@/lib/auth-mail";
+import { getVault } from "@/lib/vault/account";
 import { getSuccessor } from "@/lib/successor-service";
+import { securityRecommendations } from "@/lib/security-recommendations";
 import { Messages } from "@/components/i18n/messages";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -35,10 +37,12 @@ import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
     backupCodesRemaining,
     countTrustedDevices,
     getUserSecurity,
     listSecurityQuestions,
+    sessionOpenedWithPasskey,
     twoFactorEnabled,
     type DeviceStanding
 } from "@polaris/auth";
@@ -73,18 +77,20 @@ async function connectedSignIns(userId: string): Promise<ConnectedSignIn[]> {
     );
     // A typed name is not an account anybody signed in to, so it is not offered
     // as a way in - a switch beside it would be one that can never turn on.
-    return linked.filter((account) => account.method !== "manual").map((account) => {
-        const provider = findConnectionProvider(account.provider);
-        return {
-            id: account.id,
-            provider: account.provider,
-            providerName: provider?.name ?? account.provider,
-            label: account.label,
-            signInEnabled: account.signInEnabled,
-            allowedHere: allowed.get(account.provider) ?? false,
-            warning: provider?.signInWarning
-        };
-    });
+    return linked
+        .filter((account) => account.method !== "manual")
+        .map((account) => {
+            const provider = findConnectionProvider(account.provider);
+            return {
+                id: account.id,
+                provider: account.provider,
+                providerName: provider?.name ?? account.provider,
+                label: account.label,
+                signInEnabled: account.signInEnabled,
+                allowedHere: allowed.get(account.provider) ?? false,
+                warning: provider?.signInWarning
+            };
+        });
 }
 
 /** Each page's heading, by the keys it reads in `accountSecurity`. */
@@ -114,7 +120,10 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         lifecycle,
         account,
         t,
-        twoFactorPolicy
+        twoFactorPolicy,
+        vault,
+        optIn,
+        passkeySession
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -146,20 +155,35 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         // about a concept.
         prisma.user.findUnique({ where: { id: user.id }, select: { username: true } }),
         getTranslations("accountSecurity"),
-        loadTwoFactorPolicy(user.id)
+        loadTwoFactorPolicy(user.id),
+        // Whether this account's own vault could hold the secret being created,
+        // which it must not: the vault is unlocked by the factor it would hold.
+        getVault(user.id),
+        // The two opt-in switches, read on their own: neither belongs to the
+        // settings object every other control is drawn from.
+        prisma.userSecurity.findUnique({
+            where: { userId: user.id },
+            select: { advancedProtectionAt: true, polarLockdown: true }
+        }),
+        sessionOpenedWithPasskey(user.sessionId)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t(HEADINGS[part].title)}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t(HEADINGS[part].intro)}</p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t(HEADINGS[part].title)}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t(HEADINGS[part].intro)}
+                </p>
             </div>
             <Messages namespaces={["accountSecurity", "validation"]}>
                 <SecurityView
                     part={part}
                     lock={lock}
+                    vaultHere={vault !== null}
                     account={user.email}
                     newDeviceGraceDays={settings.newDeviceGraceDays}
                     hasPin={settings.hasPin}
@@ -189,6 +213,21 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                         enforced: instancePolicy.challengeConnectionSignIn
                     }}
                     otherSessions={sessions.filter((session) => !session.current).length}
+                    advanced={{
+                        enrolled: Boolean(optIn?.advancedProtectionAt),
+                        polarLockdown: optIn?.polarLockdown === true,
+                        passkeySession,
+                        minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
+                        recommendations: securityRecommendations({
+                            sessions,
+                            passkeys: passkeys.length,
+                            twoFactorEnabled: hasTwoFactor,
+                            backupCodesRemaining: backupCodes ?? 0,
+                            hasSuccessor: successor !== null,
+                            advancedEnrolled: Boolean(optIn?.advancedProtectionAt),
+                            advancedMinPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS
+                        })
+                    }}
                     successor={
                         successor
                             ? {

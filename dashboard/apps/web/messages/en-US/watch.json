@@ -411,6 +411,42 @@
             },
             "automate": "Get told, call a webhook or run a Places action when the line changes:",
             "automations": "Automations"
+        },
+        "speed": {
+            "title": "Line speed",
+            "description": "Download, upload and latency, measured a few times a day against what the line usually gives.",
+            "testNow": "Test now",
+            "testing": "Testing...",
+            "error": "Could not load the speed tests.",
+            "empty": "No speed test yet. The first one runs on its own, or test now.",
+            "mbps": "{value} Mbps",
+            "signals": {
+                "down": "Download",
+                "up": "Upload",
+                "latency": "Latency",
+                "bufferbloat": "Lag under load"
+            },
+            "belowNormal": "Below normal",
+            "learning": "Learning: {count} of {min} tests",
+            "usual": "Usual {median} ({low}-{high})",
+            "noBaseline": "No usual value yet",
+            "lastTest": "Last test",
+            "lastFailed": "it failed",
+            "nextTest": "Next test",
+            "scheduleOff": "Scheduled tests are off",
+            "soon": "Soon",
+            "month": "This month",
+            "monthUsage": "{used} of {budget} MB",
+            "outcome": {
+                "done": "Test finished.",
+                "busy": "The line is busy right now. Try again in a few minutes.",
+                "limited": "A test ran recently. Try again in {minutes} min.",
+                "budget": "This month's test data is used up.",
+                "lineDown": "The line is down, so there is nothing to measure."
+            },
+            "errors": {
+                "run": "The speed test could not run. Try again."
+            }
         }
     }
 }

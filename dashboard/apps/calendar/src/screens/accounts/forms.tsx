@@ -160,13 +160,13 @@ export function FeedForm({
             {note ? <StatusNote tone={note.tone}>{note.text}</StatusNote> : null}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {withProton ? (
-                    <p className="min-w-0 flex-1 text-xs text-foreground-subtle">
+                    <p className="min-w-0 flex-[1_1_16rem] text-xs text-foreground-subtle">
                         {t("accounts.feed.proton")}
                     </p>
                 ) : (
                     <span />
                 )}
-                <Button type="submit" disabled={busy} aria-disabled={!result.success}>
+                <Button className="ms-auto" type="submit" disabled={busy} aria-disabled={!result.success}>
                     {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
                     {t("accounts.feed.add")}
                 </Button>

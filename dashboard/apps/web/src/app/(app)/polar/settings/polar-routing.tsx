@@ -150,10 +150,11 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
                 <>
                     {screen.own ? (
                         <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2">
-                            <p className={cn(settingType.hint, "min-w-0 flex-1")}>
+                            <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>
                                 {t("routing.own.body")}
                             </p>
                             <Button
+                                className="ms-auto"
                                 type="button"
                                 size="sm"
                                 variant="outline"
@@ -164,7 +165,7 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
                         </div>
                     ) : (
                         <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-3 py-2">
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className={cn(settingType.body, "text-foreground")}>
                                     {t("routing.following.title")}
                                 </p>
@@ -172,7 +173,7 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
                                     {t("routing.following.body")}
                                 </p>
                             </div>
-                            <Button type="button" size="sm" onClick={() => save(screen.deployment)}>
+                            <Button className="ms-auto" type="button" size="sm" onClick={() => save(screen.deployment)}>
                                 {t("routing.following.customize")}
                             </Button>
                         </div>
@@ -232,10 +233,10 @@ function LoadFailed({ onRetry }: { onRetry: () => void }) {
     const t = useTranslations("polar");
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md border border-border px-3 py-3">
-            <p className={cn(settingType.body, "min-w-0 flex-1 text-muted-foreground")} role="alert">
+            <p className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] text-muted-foreground")} role="alert">
                 {t("routing.errors.load")}
             </p>
-            <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+            <Button className="ms-auto" type="button" size="sm" variant="outline" onClick={onRetry}>
                 {t("routing.retry")}
             </Button>
         </div>

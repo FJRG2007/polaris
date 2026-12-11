@@ -9,8 +9,9 @@ name: terminal release
 # `ParsedVersion` reads.
 #
 # The release is created as a DRAFT, every platform uploads its installer to
-# the draft, and it is published only by the last job, once all three
-# installers are on it. Each platform used to publish the release itself as it
+# the draft, and it is published once all three installers are on it - by the
+# platform job that uploads the last one (.github/scripts/terminal-publish.sh),
+# with the `publish` job as the check that it happened. Each platform used to publish the release itself as it
 # finished, so the release was public - the newest on the Downloads page, the
 # newest the in-app updater saw - half an hour before the Windows installer
 # existed (docs/bugs/BUG-0135). A platform that fails leaves the release a
@@ -29,8 +30,15 @@ on:
         type: boolean
         default: false
 
+# One queue for every tag, and the release already building is left to finish.
+# A per-tag group let three releases (19.10, 20.10, 23.30) build side by side
+# for hours, each holding a macOS runner, for installers only the newest would
+# be offered. Now a newer tag waits behind the running one, and an even newer
+# one replaces it while it waits (GitHub keeps one pending run per group): the
+# newest wins, and nothing that has started uploading is cancelled. A replaced
+# tag stays a draft, or never gets one, and is superseded by the next release.
 concurrency:
-  group: terminal-release-${{ inputs.tag || github.ref }}
+  group: terminal-release
   cancel-in-progress: false
 
 permissions:
@@ -60,6 +68,32 @@ jobs:
           esac
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.value }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      # The notes name only what changed the terminal since its last release:
+      # GitHub's generated notes start from the newest tag of any product and
+      # listed every pull request in the repository (docs/bugs/BUG-0287).
+      - name: Write the release notes
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          previous=$(git describe --tags --abbrev=0 --match 'terminal-v*' "$TAG^" 2>/dev/null || true)
+          range=${previous:+$previous..}$TAG
+          git log --first-parent --format='%s' "$range" -- clients/terminal .github/workflows/terminal.yml .github/workflows/terminal-release.yml '.github/actions/terminal-*' \
+            | sed -E 's/^🔧 chore\(merge\): //' | { grep -vE '^Merge |chore\(merge\): main into' || true; } | sed 's/^/- /' > "$RUNNER_TEMP/changes.md"
+          {
+            echo "## What's changed"
+            if [ -s "$RUNNER_TEMP/changes.md" ]; then cat "$RUNNER_TEMP/changes.md"; else echo "- A rebuild with no change to the terminal itself."; fi
+            if [ -n "$previous" ]; then echo; echo "**Full changelog:** https://github.com/$REPO/compare/$previous...$TAG"; fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
       # A draft is visible only to the repository's editors: the Downloads page
       # and the in-app updater never see it until the publish job below says so.
       # A release that already exists (a re-run) is left as it is.
@@ -73,7 +107,7 @@ jobs:
           if gh release view "$TAG" --json isDraft --jq '"exists, draft: \(.isDraft)"'; then
             exit 0
           fi
-          gh release create "$TAG" --draft --verify-tag --generate-notes \
+          gh release create "$TAG" --draft --verify-tag --notes-file "$RUNNER_TEMP/notes.md" \
             --title "$TAG" --latest=false
 
   build:
@@ -276,6 +310,23 @@ jobs:
           FILE: ${{ steps.artifacts.outputs.path }}
         run: gh release upload "$TAG" "$FILE" --clobber
 
+      # The platform that uploads the last installer publishes the release here,
+      # on the runner it already holds. A separate job for it waited 25 minutes
+      # for an ubuntu runner after all three installers were up. A tag cut before
+      # this script existed leaves it to `publish`.
+      - name: Publish the release if every installer is on it
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          if [ -f .github/scripts/terminal-publish.sh ]; then
+            bash .github/scripts/terminal-publish.sh "$TAG" when-complete
+          else
+            echo "This tag predates .github/scripts/terminal-publish.sh; the publish job publishes it."
+          fi
+
       # The symbols of the exact binary in the installer, as a workflow artifact
       # (nobody installing needs them). After the publish step and unable to
       # fail the job, so it can never keep the installer out of the release.
@@ -295,43 +346,26 @@ jobs:
     name: Publish the release
     needs: [draft, build]
     # Run after a failed platform too, to say which installer is missing - but
-    # never after the run was cancelled, or with no draft to publish.
+    # never after the run was cancelled, or with no draft to publish. When every
+    # platform succeeded, the last one has already published the release and
+    # this only confirms it (and that Latest did not move), so the release never
+    # waits for this job's runner.
     if: ${{ !cancelled() && needs.draft.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      # The workflow's own commit, for the script: a tag cut before it existed
+      # has none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Check every installer is on the release, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.draft.outputs.tag }}
           PARTIAL: ${{ inputs.publish_partial || false }}
-        run: |
-          set -euo pipefail
-          # The names the bundle scripts write, and the ones the in-app updater
-          # (app/src/autoupdate/github.rs) and the Downloads page look for.
-          expected="PolarisTerminalSetup.exe PolarisTerminal.dmg PolarisTerminal-x86_64.AppImage"
-          # Only an upload that finished and is not empty counts.
-          present="$(gh release view "$TAG" --json assets \
-            --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name')"
-          missing=""
-          for name in $expected; do
-            if ! printf '%s\n' "$present" | grep -qxF "$name"; then
-              missing="$missing $name"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            if [ "$PARTIAL" != "true" ]; then
-              echo "::error::$TAG is missing$missing; it stays a draft that nobody is offered. Re-run the failed job, or run this workflow by hand with publish_partial to publish it without them."
-              exit 1
-            fi
-            echo "::warning::publishing $TAG without$missing (publish_partial)"
-          fi
-          # `--latest=false` on the edit as well: GitHub makes a release it
-          # publishes "latest" unless told otherwise, and "latest" is the
-          # dashboard's.
-          gh release edit "$TAG" --draft=false --latest=false
-          gh release view "$TAG" --json isDraft,publishedAt,assets \
-            --jq '"published \(.publishedAt), draft: \(.isDraft), assets: \([.assets[].name] | join(", "))"'
+        run: bash .github/scripts/terminal-publish.sh "$TAG" final "$PARTIAL"

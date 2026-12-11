@@ -111,6 +111,9 @@ const BUILD_STAMP = BUILD_SHA
     ? createHash("sha256").update(BUILD_SHA).digest("hex").slice(0, 16)
     : Date.now().toString(36);
 
+/** How many static generation workers `next build` may start (see `experimental`). */
+const BUILD_CPUS = Number.parseInt(process.env.POLARIS_BUILD_CPUS ?? "", 10);
+
 /** How long webpack keeps a compile cache entry no build has read (see `webpack`). */
 const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -132,10 +135,19 @@ const nextConfig = {
     // build (any lockfile change empties .next/cache) died at CI's 6 GB cap. The
     // worker runs each compilation in a process of its own and frees it after;
     // the memory optimizations trade a little build time for a smaller peak.
+    //
+    // After the compile, "Collecting page data" and "Generating static pages" run
+    // in `experimental.cpus` worker processes (cores - 1 by default: 3 on a CI
+    // runner), each with Node's default heap. POLARIS_BUILD_CPUS caps them where a
+    // CI job sets it; unset, Next picks as before. They are not the build's peak:
+    // CI sampled them at about 1.3 GB each, against 14 GB for the server
+    // compilation's worker while it held a compile cache (see the `webpack` hook
+    // below, and BUG-0308).
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
-        webpackMemoryOptimizations: true
+        webpackMemoryOptimizations: true,
+        ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
     },
     // CI's checks job runs ESLint over these same sources beside the app build, so
     // linting again inside `next build` proved nothing new. Skipped only where that
@@ -532,7 +544,11 @@ const nextConfig = {
         // The image build (docker/Dockerfile) starts from an empty .next and never
         // keeps it, so a compile cache there is only written, never read. Holding
         // and serializing it is what pushed the compile past the memory of CI's
-        // runner and the box that builds an update.
+        // runner and the box that builds an update: Next keeps every cache entry in
+        // memory for the whole production compile (`maxMemoryGenerations:
+        // Infinity`) and writes them all at the end. Measured on one tree, 14.7 GB
+        // with the cache and 8.3 GB without. CI's builds turn it off too
+        // (BUG-0308). The compiled output is the same either way.
         if (!dev && process.env.POLARIS_BUILD_COMPILE_CACHE === "off") config.cache = false;
         return config;
     }

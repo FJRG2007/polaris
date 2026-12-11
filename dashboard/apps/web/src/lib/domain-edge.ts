@@ -15,6 +15,7 @@
 
 import { getSetting } from "./setting-store";
 import { polarisZoneHost } from "./domain-zones";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { resolvePolarisWaf } from "./waf-service";
 import { NO_ROUTES_FILE } from "@polaris/core";
 import type { WafCustomRule } from "@polaris/core";
@@ -41,6 +42,11 @@ const REDIRECT = `${ROUTER}-redirect-https`;
  *  rather than the plain one. Stated rather than left to Traefik, which otherwise
  *  ranks by rule length: a few hostnames is enough to overtake a path. */
 const PRIORITY = 50;
+/** Above the compose labels' public-address routers (11), under every path router (100+). */
+const PUBLIC_IP_CLOSED_PRIORITY = 12;
+/** The compose labels' `polaris-web-ip-open` rule, as YAML double-quoted text. */
+const PUBLIC_IP_OPEN_RULE =
+    "HostRegexp(`^[0-9]{1,3}(\\\\.[0-9]{1,3}){3}$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\\\s*)polaris\\\\.ip_access=`))";
 
 /** Suffixes that never get a public certificate, so an ACME order on one is an order
  *  that retries until it is rate-limited. */
@@ -93,7 +99,7 @@ function guardUrl(): string {
  * own, and sending its visitors round the guard's cross-domain handoff to reach it
  * would be a redirect loop, not a second factor.
  */
-export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardWaf): string {
+export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardWaf, options: { keepPublicIp?: boolean } = {}): string {
     if (hosts.length === 0) return NO_ROUTES_FILE;
     const rule = hosts.map((host) => `Host(\`${host}\`)`).join(" || ");
     const allow = waf?.allow ?? [];
@@ -147,9 +153,42 @@ export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardW
         (name): name is string => name !== null
     );
 
+    // The public-address routers of docker-compose.yml (`polaris-web-ip-open`, 11)
+    // matched again one step higher and sent to the domain, which has the real
+    // certificate: a domain closes the bare address unless it is kept
+    // (lib/public-ip-access.ts). Private addresses are not touched - their router
+    // matches no cookie and no setup path, and the allow list still guards it.
+    const closed = options.keepPublicIp
+        ? []
+        : [
+              `    ${ROUTER}-ip-closed:`,
+              `      rule: "${PUBLIC_IP_OPEN_RULE}"`,
+              "      entryPoints: [websecure]",
+              `      priority: ${PUBLIC_IP_CLOSED_PRIORITY}`,
+              `      service: ${ROUTER}`,
+              `      middlewares: [${ROUTER}-to-domain]`,
+              "      tls: {}",
+              `    ${ROUTER}-ip-closed-http:`,
+              `      rule: "${PUBLIC_IP_OPEN_RULE}"`,
+              "      entryPoints: [web]",
+              `      priority: ${PUBLIC_IP_CLOSED_PRIORITY}`,
+              `      service: ${ROUTER}`,
+              `      middlewares: [${ROUTER}-to-domain]`
+          ];
+    if (closed.length > 0) {
+        definitions.push(
+            `    ${ROUTER}-to-domain:`,
+            "      redirectRegex:",
+            '        regex: "^https?://[^/]+/.*$"',
+            `        replacement: "https://${hosts[0]}/"`,
+            "        permanent: false"
+        );
+    }
+
     return [
         "http:",
         "  routers:",
+        ...closed,
         `    ${ROUTER}:`,
         `      rule: "${rule}"`,
         "      entryPoints: [websecure]",
@@ -194,20 +233,22 @@ export interface DashboardWaf {
  * Every public hostname the dashboard answers on: the configured app domain, the
  * sharing domain (share links and drop points are served by the dashboard itself, so
  * a route it lacks is a link that 404s), any extra domains an operator added, and the
- * Polaris zone from the guided setup.
+ * Polaris zone from the guided setup, and the Polaris Cloud name while the instance
+ * is linked to it.
  *
  * The zone is included on its own account rather than waiting for the setup to move
  * the app domain onto it: that move only happens once the zone has been seen answering
  * here, which it cannot do until the edge serves it.
  */
 export async function dashboardHosts(): Promise<string[]> {
-    const [app, sharing, extra, zone] = await Promise.all([
+    const [app, sharing, extra, zone, cloud] = await Promise.all([
         getSetting("domain.app"),
         getSetting("domain.sharing"),
         getSetting("domain.extra"),
-        polarisZoneHost()
+        polarisZoneHost(),
+        activeCloudHostname()
     ]);
-    const hosts = [app, sharing, ...parseExtra(extra), zone]
+    const hosts = [app, sharing, ...parseExtra(extra), zone, cloud]
         .map(publicHostname)
         .filter((host): host is string => host !== null);
     return [...new Set(hosts)];
@@ -244,7 +285,16 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // caught into a permissive default: writing the route without it would
         // republish the dashboard with its restrictions quietly removed, so the file
         // is left as it is and the error is reported instead.
-        const [hosts, waf] = await Promise.all([dashboardHosts(), resolvePolarisWaf()]);
+        const access = await import("./public-ip-access");
+        const [hosts, waf, kept, policy] = await Promise.all([
+            dashboardHosts(),
+            resolvePolarisWaf(),
+            access.publicIpKept(),
+            access.publicIpPolicy()
+        ]);
+        // An open or rules policy keeps the address open beside a domain too: the
+        // administrator chose who it answers to, so the domain does not close it.
+        const keepPublicIp = kept || policy.mode !== "link";
         // One scope, so at most one allowlist - Polaris's own rule has no parent to
         // narrow it further.
         const rule = {
@@ -256,7 +306,16 @@ export async function syncDashboardRoute(): Promise<boolean> {
             sqlInjectionProtection: waf.sqlInjectionProtection,
             xssProtection: waf.xssProtection
         };
-        await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule));
+        await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule, { keepPublicIp }));
+        // The public address's own routes (the apps' header, an open or rules
+        // policy), republished on the same occasions so a domain that closes the
+        // address closes them too. Best-effort: it is not this route's failure.
+        await access.syncPublicIpRoute(hosts.length > 0).catch((error: unknown) =>
+            console.error(
+                "polaris: publishing the public address route failed:",
+                error instanceof Error ? error.message : error
+            )
+        );
         // The call server's path rides on these same hostnames and carries the same
         // allowlist, so it is rewritten here rather than at each of the half-dozen
         // places a domain or a firewall rule changes - one of which would eventually
@@ -274,6 +333,11 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // wildcard that arrives, or a domain that changes, reaches it without a step.
         await import("./lan-hostname")
             .then((module) => module.syncLanHostname(dashboardOrigin()))
+            .catch(() => undefined);
+        // The developer API's own hostname, which carries the same firewall rule
+        // and has to come back on the same occasions this one does.
+        await import("./api-host-edge")
+            .then((module) => module.syncApiHostRoute())
             .catch(() => undefined);
         // The `.local` name the responder won, when it is not the one the compose
         // labels carry (a second Polaris on the network takes `polaris-2.local`).

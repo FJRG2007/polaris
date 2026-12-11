@@ -24,7 +24,6 @@ export function projectCards(ctx: SceneContext): ProjectCardData[] {
     ): ProjectCardData => ({
         id: n === 1 ? PROJECT_ID : id("project", n),
         name,
-        managed: false,
         environmentName: "production",
         services,
         online,

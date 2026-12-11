@@ -12,9 +12,9 @@
  * in the tables below. It never fetches either: the moment it is, the reader's
  * time zone and exchange rates come in as `CalculatorContext`.
  *
- *     answer     := phrase | expression (("in" | "to" | "as" | "into") target)?
+ *     answer     := phrase | expression (convert target)?
  *     expression := term (("+" | "-") term)*
- *     term       := unary (("*" | "/" | "%") unary | "%" ("of" | "on" | "off") unary | implicit unary)*
+ *     term       := unary (("*" | "/" | "%") unary | "%" (percentOf | percentOn | percentOff) unary | implicit unary)*
  *     unary      := ("-" | "+") unary | percent
  *     percent    := power "%"?          (a "%" not followed by an operand)
  *     power      := primary (("^" | "**") unary)?
@@ -25,6 +25,13 @@
  * bracket, a constant or a function multiplies: "2pi", "3(4 + 1)". A comma is a
  * decimal point as well as a dot: "1,5 * 2" is 3; a comma and a space separate a
  * function's arguments: "min(3, 5)".
+ *
+ * The words are not in this file: "of", "in", "rounded to", "square root of"
+ * and the names of currencies and units are each language's, in
+ * `messages/<locale>/calculator.json` (see `calculator-words.ts`). The tokenizer
+ * reads a phrase into the roles it plays (`CalculatorKeyword`), and the grammar
+ * below asks for roles, never for words - so "50% de 100" is "50% of 100" to a
+ * Spanish reader, and English is read in every locale.
  *
  * A percentage reads the way Soulver (documentation.soulver.app, "200 + 10%" is
  * 220, "$100 + 10%" is $110) and a phone calculator read it: added to or taken
@@ -42,6 +49,7 @@
 import * as time from "./calculator-time.js";
 import * as rates from "./calculator-rates.js";
 import * as units from "./calculator-units.js";
+import * as words from "./calculator-words.js";
 
 /** A worked-out answer: the number, and what it is a number of. Only `value`
  *  and `currency` are always there; the rest appear when they apply. */
@@ -63,6 +71,16 @@ export interface Calculation {
     readonly ratesDate?: string;
     /** Written as a fraction, numerator over denominator: [7, 4] is "7/4". */
     readonly fraction?: readonly [number, number];
+    /** What a conversion started from: "100 usd in gbp" is 100 in USD, "5 km
+     *  in mi" is 5 in km. Only a conversion carries it. */
+    readonly source?: CalculationSource;
+}
+
+/** The amount a conversion converted, in what it was measured in. */
+export interface CalculationSource {
+    readonly value: number;
+    readonly currency: string | null;
+    readonly unit?: string;
 }
 
 /** What a question is answered with, besides what is typed. */
@@ -79,7 +97,14 @@ export interface CalculatorContext {
     readonly timeZone?: string;
     /** Exchange rates (`calculator-rates`), or null when there are none to hand. */
     readonly rates?: rates.CurrencyRates | null;
+    /** The words read, when the caller built them (`calculatorVocabulary`). By
+     *  default English and the languages of `locale` and `numberLocale`, or every
+     *  language Polaris ships when neither is given. */
+    readonly vocabulary?: words.CalculatorVocabulary;
 }
+
+/** A context with its words settled. */
+type Resolved = CalculatorContext & { readonly vocabulary: words.CalculatorVocabulary };
 
 type Fn = { readonly arity: number | "many"; readonly run: (...args: number[]) => number };
 
@@ -134,19 +159,6 @@ const CONSTANTS: ReadonlyMap<string, number> = new Map([
     ["phi", (1 + Math.sqrt(5)) / 2]
 ]);
 
-/** Words read as an operator, the way a sum is said aloud. */
-const WORD_OPERATORS: ReadonlyMap<string, "+" | "-" | "*" | "/" | "%" | "^"> = new Map([
-    ["plus", "+"],
-    ["minus", "-"],
-    ["times", "*"],
-    ["mod", "%"],
-    ["power", "^"],
-    ["más", "+"],
-    ["mas", "+"],
-    ["menos", "-"],
-    ["por", "*"]
-]);
-
 /** The symbols read as a currency, each as the one it most often means. */
 const CURRENCY_SYMBOLS: ReadonlyMap<string, string> = new Map([
     ["€", "EUR"],
@@ -174,45 +186,6 @@ const CURRENCY_CODES: ReadonlySet<string> = new Set([
     "sgd", "krw", "inr", "idr", "myr", "thb", "vnd", "sek", "nok", "dkk", "isk", "pln", "czk", "huf", "bgn",
     "rub", "uah", "ils", "aed", "sar", "zar", "ngn", "egp", "ron", "twd", "qar", "kwd", "mad", "pkr", "bdt",
     "kes", "btc", "eth", "xrp", "ltc", "doge", "usdt", "usdc", "bnb", "xmr"
-]);
-
-/** Currencies by the names people say. "pound" is the weight (`calculator-units`); "£" is sterling. */
-const CURRENCY_NAMES: ReadonlyMap<string, string> = new Map([
-    ["dollar", "USD"],
-    ["dollars", "USD"],
-    ["dólar", "USD"],
-    ["dolar", "USD"],
-    ["dólares", "USD"],
-    ["dolares", "USD"],
-    ["euro", "EUR"],
-    ["euros", "EUR"],
-    ["yen", "JPY"],
-    ["yuan", "CNY"],
-    ["rupee", "INR"],
-    ["rupees", "INR"],
-    ["won", "KRW"],
-    ["zl", "PLN"],
-    ["zloty", "PLN"],
-    ["franc", "CHF"],
-    ["francs", "CHF"],
-    ["sterling", "GBP"],
-    ["bitcoin", "BTC"],
-    ["bitcoins", "BTC"],
-    ["ether", "ETH"],
-    ["ethereum", "ETH"]
-]);
-
-/** The bases a number can be written in, by the names a conversion uses. */
-const BASES: ReadonlyMap<string, number> = new Map([
-    ["hex", 16],
-    ["hexadecimal", 16],
-    ["binary", 2],
-    ["bin", 2],
-    ["octal", 8],
-    ["oct", 8],
-    ["decimal", 10],
-    ["dec", 10],
-    ["binario", 2]
 ]);
 
 /** Digits joined by dashes, dots or an "x" with no space or bracket - a date, a
@@ -245,7 +218,7 @@ type Op = "+" | "-" | "*" | "/" | "%" | "^";
 
 type Token =
     | { kind: "number"; value: number; base?: number }
-    | { kind: "name"; value: string }
+    | { kind: "name"; value: string; keys?: ReadonlySet<words.CalculatorKeyword> }
     | { kind: "currency"; code: string }
     | { kind: "op"; value: Op }
     | { kind: "open" }
@@ -268,21 +241,41 @@ class RateMissing extends Error {
     }
 }
 
-/** Whether `locale` writes a decimal comma ("1,5"), a decimal point, or neither is known. */
-function decimalComma(locale: string | undefined): boolean | null {
-    if (!locale) return null;
+/** How the reader's region writes a number: a decimal comma ("1,5"), a decimal
+ *  point, or neither known; and a thousands separator that is neither ("1 234"
+ *  in France, "1'234" in Switzerland), when it is one. */
+interface NumberStyle {
+    readonly comma: boolean | null;
+    readonly group: string | null;
+}
+
+function numberStyle(locale: string | undefined): NumberStyle {
+    if (!locale) return { comma: null, group: null };
     try {
-        const decimal = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal");
-        return decimal?.value === ",";
+        const parts = new Intl.NumberFormat(locale).formatToParts(1234567.5);
+        const decimal = parts.find((part) => part.type === "decimal")?.value;
+        const group = parts.find((part) => part.type === "group")?.value ?? null;
+        return { comma: decimal === ",", group: group === "," || group === "." ? null : group };
     } catch {
-        return null;
+        return { comma: null, group: null };
     }
 }
+
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A number with thousands separators that are not in doubt: "1,234.5",
  *  "1.234,5", "1,234,567", and "1.234.567" to a reader who writes a decimal
  *  comma. A lone "1,000" stays in doubt whatever the locale (see `tokenize`). */
-function groupedNumber(rest: string, comma: boolean | null): { value: number; length: number } | null {
+function groupedNumber(rest: string, style: NumberStyle): { value: number; length: number } | null {
+    const { comma } = style;
+    if (style.group !== null) {
+        // "1 234,5" or "1 234" in France (a narrow no-break space, or a plain
+        // one typed for it), "1'234.5" in Switzerland: the region's own separator.
+        const group = /\s/.test(style.group) ? "[\\s\\u00a0\\u202f]" : /['’]/.test(style.group) ? "['’]" : escapeRegex(style.group);
+        const decimal = comma ? "," : "\\.";
+        const own = new RegExp(`^(\\d{1,3}(?:${group}\\d{3})+)(${decimal}\\d+)?(?![\\d.,])`).exec(rest);
+        if (own) return { value: Number(`${own[1]!.replace(/\D/g, "")}${(own[2] ?? "").replace(",", ".")}`), length: own[0].length };
+    }
     const commas = /^(\d{1,3}(?:,\d{3})+)(\.\d+)?(?![\d,])/.exec(rest);
     if (commas) {
         const groups = commas[1]!.split(",").length - 1;
@@ -302,9 +295,11 @@ function groupedNumber(rest: string, comma: boolean | null): { value: number; le
     return null;
 }
 
-const NAME = /^[a-zµ°ºπñáéíóú][a-zµ°ºñáéíóú]*(?:[23²³]|\/[a-z]+)?/i;
+/** A word in any script: "km", "kilómetros", "Größe", "π". */
+const NAME = /^[\p{L}µ°º][\p{L}µ°º]*(?:[23²³]|\/[a-z]+)?/iu;
 
-function tokenize(input: string, comma: boolean | null): Token[] {
+function tokenize(input: string, style: NumberStyle, vocabulary: words.CalculatorVocabulary): Token[] {
+    const comma = style.comma;
     const tokens: Token[] = [];
     let index = 0;
     while (index < input.length) {
@@ -322,7 +317,7 @@ function tokenize(input: string, comma: boolean | null): Token[] {
             index += based[0].length;
             continue;
         }
-        const grouped = groupedNumber(rest, comma);
+        const grouped = groupedNumber(rest, style);
         if (grouped) {
             tokens.push({ kind: "number", value: grouped.value });
             index += grouped.length;
@@ -335,24 +330,43 @@ function tokenize(input: string, comma: boolean | null): Token[] {
             // "1,000" is a thousand to one reader and one to another, and a
             // Spanish reader types either: no answer beats a wrong one. "1,5" is not in doubt.
             if (/^\d+,\d{3}$/.test(mantissa)) throw new NotArithmetic();
+            // "1.234" the same way, to a reader whose region groups thousands with a dot.
+            if (comma === true && /^\d{1,3}\.\d{3}$/.test(mantissa)) throw new NotArithmetic();
             tokens.push({ kind: "number", value: Number(`${mantissa.replace(",", ".")}${number[2] ?? ""}`) });
             index += number[0].length;
+            continue;
+        }
+        // A phrase of the reader's languages: "plus", "por ciento", "square
+        // root of", "de" - read as the operator or the roles it stands for.
+        const phrase = vocabulary.phraseAt.exec(rest);
+        const meaning = phrase ? vocabulary.phrases.get(words.normalizeWord(phrase[0])) : undefined;
+        if (phrase && meaning) {
+            const text = words.normalizeWord(phrase[0]);
+            if (meaning.op) tokens.push({ kind: "op", value: meaning.op });
+            else if (meaning.percent) tokens.push({ kind: "op", value: "%" });
+            else tokens.push({ kind: "name", value: text, keys: meaning.keys });
+            index += phrase[0].length;
+            continue;
+        }
+        // A currency by name: "dollars", "libras esterlinas".
+        const currency = vocabulary.currencyAt.exec(rest);
+        const code = currency ? vocabulary.currencies.get(words.normalizeWord(currency[0])) : undefined;
+        if (currency && code) {
+            tokens.push({ kind: "currency", code });
+            index += currency[0].length;
             continue;
         }
         const name = NAME.exec(rest);
         if (name) {
             let word = name[0];
             // "m/s" and "m2" are units; "a/b" is a word and a division.
-            if (/[23²³]$|\//.test(word) && !units.unitNamed(word) && !FUNCTIONS.has(word.toLowerCase())) {
+            if (/[23²³]$|\//.test(word) && !units.unitNamed(word, vocabulary.units) && !FUNCTIONS.has(word.toLowerCase())) {
                 word = /^[^23²³/]+/.exec(word)![0];
             }
             const lower = word.toLowerCase();
             // "3 x 4" is a product, the way it is written by hand.
             if (lower === "x") tokens.push({ kind: "op", value: "*" });
-            else if (lower === "percent" || lower === "pct") tokens.push({ kind: "op", value: "%" });
-            else if (WORD_OPERATORS.has(lower)) tokens.push({ kind: "op", value: WORD_OPERATORS.get(lower)! });
             else if (CURRENCY_CODES.has(lower)) tokens.push({ kind: "currency", code: lower.toUpperCase() });
-            else if (CURRENCY_NAMES.has(lower)) tokens.push({ kind: "currency", code: CURRENCY_NAMES.get(lower)! });
             else tokens.push({ kind: "name", value: lower });
             index += word.length;
             continue;
@@ -413,7 +427,7 @@ class Evaluator {
 
     constructor(
         private readonly tokens: readonly Token[],
-        private readonly context: CalculatorContext
+        private readonly context: Resolved
     ) {}
 
     /** The whole of `tokens` as one expression. */
@@ -449,10 +463,6 @@ class Evaluator {
         return token?.kind === "op" && token.value === value;
     }
 
-    private isName(value: string, at = this.position): boolean {
-        const token = this.peek(at);
-        return token?.kind === "name" && token.value === value;
-    }
 
     private descend(): void {
         this.depth += 1;
@@ -497,12 +507,12 @@ class Evaluator {
         let part = this.unary();
         for (;;) {
             // "15% of 200", "20% off 80", "5% on 30": the share, not the remainder.
-            const after = this.peek(this.position + 1);
-            if (this.isOp("%") && after?.kind === "name" && (after.value === "of" || after.value === "on" || after.value === "off")) {
+            const share = this.isOp("%") ? percentWord(this.peek(this.position + 1)) : null;
+            if (share !== null) {
                 this.position += 2;
                 const whole = this.unary();
-                const share = part.value / 100;
-                const factor = after.value === "of" ? share : after.value === "on" ? 1 + share : 1 - share;
+                const ratio = part.value / 100;
+                const factor = share === "share" ? ratio : share === "raise" ? 1 + ratio : 1 - ratio;
                 part = { ...whole, value: whole.value * factor, percent: false };
                 this.worked = true;
                 continue;
@@ -516,7 +526,7 @@ class Evaluator {
             }
             // "2pi", "3(4 + 1)", "2 sqrt(9)": side by side is a product.
             const next = this.peek();
-            if (next && (next.kind === "open" || (next.kind === "name" && !RESERVED.has(next.value)))) {
+            if (next && (next.kind === "open" || (next.kind === "name" && !joins(next)))) {
                 part = this.product(part, "*", this.unary());
                 this.worked = true;
                 continue;
@@ -614,25 +624,38 @@ class Evaluator {
 
     /** The unit named by the words at the current position, consumed, or null. */
     private unitHere(): units.UnitDefinition | null {
-        const words: string[] = [];
-        for (let at = this.position; at < this.tokens.length && words.length < 3; at += 1) {
+        const names: string[] = [];
+        for (let at = this.position; at < this.tokens.length && names.length < 4; at += 1) {
             const token = this.tokens[at]!;
             if (token.kind !== "name") break;
-            words.push(token.value);
+            names.push(token.value);
         }
+        const unitWords = this.context.vocabulary.units;
         // "3 sq ft", "2 square meters": an area from a length.
-        if (words[0] === "sq" || words[0] === "square" || words[0] === "cubic") {
-            const length = units.unitAt(words, 1);
+        const first = this.peek();
+        const prefix = isWord(first, "squarePrefix") ? "²" : isWord(first, "cubicPrefix") ? "³" : null;
+        if (prefix) {
+            const length = units.unitAt(names, 1, unitWords);
             if (length?.unit.family === "length") {
-                const unit = units.unitById(`${length.unit.id}${words[0] === "cubic" ? "³" : "²"}`);
+                const unit = units.unitById(`${length.unit.id}${prefix}`);
                 if (unit) {
                     this.position += 1 + length.length;
                     return unit;
                 }
             }
         }
-        const found = units.unitAt(words, 0);
+        const found = units.unitAt(names, 0, unitWords);
         if (!found) return null;
+        // "3 metros cuadrados": the same, said after the length.
+        const after = this.peek(this.position + found.length);
+        const suffix = isWord(after, "squareSuffix") ? "²" : isWord(after, "cubicSuffix") ? "³" : null;
+        if (suffix && found.unit.family === "length") {
+            const unit = units.unitById(`${found.unit.id}${suffix}`);
+            if (unit) {
+                this.position += found.length + 1;
+                return unit;
+            }
+        }
         this.position += found.length;
         return found.unit;
     }
@@ -672,12 +695,11 @@ class Evaluator {
         if (token.kind === "name") {
             this.position += 1;
             // "square root of 625", "cube root of 27".
-            if ((token.value === "square" || token.value === "cube") && this.isName("root") && this.isName("of", this.position + 1)) {
-                this.position += 2;
+            if (isWord(token, "squareRootOf", "cubeRootOf")) {
                 const part = this.unary();
                 if (part.measure !== null) throw new NotArithmetic();
                 this.worked = true;
-                return plain(token.value === "square" ? Math.sqrt(part.value) : Math.cbrt(part.value));
+                return plain(isWord(token, "squareRootOf") ? Math.sqrt(part.value) : Math.cbrt(part.value));
             }
             const fn = FUNCTIONS.get(token.value);
             if (fn) {
@@ -700,30 +722,51 @@ class Evaluator {
     }
 }
 
-/** Words that join a phrase, which never multiply what stands before them. */
-const RESERVED: ReadonlySet<string> = new Set([
-    "of", "on", "off", "in", "to", "as", "into", "is", "what", "a", "an", "en", "base"
-]);
+/** Whether a word plays one of these roles in the reader's languages. */
+const isWord = (token: Token | undefined, ...keys: words.CalculatorKeyword[]): boolean =>
+    token?.kind === "name" && token.keys !== undefined && keys.some((key) => token.keys!.has(key));
 
-/** The indexes of `word` in `tokens`, outside any bracket. */
-function topLevel(tokens: readonly Token[], word: string): number[] {
+/** A word that joins a phrase ("of", "in", "de"), which never multiplies what stands before it. */
+const joins = (token: Token): boolean => token.kind === "name" && token.keys !== undefined && token.keys.size > 0;
+
+/** Which share a word after a percentage asks for: "15% of", "20% off", "5% on". */
+function percentWord(token: Token | undefined): Share | null {
+    if (isWord(token, "percentOff")) return "cut";
+    if (isWord(token, "percentOn")) return "raise";
+    if (isWord(token, "percentOf")) return "share";
+    return null;
+}
+
+/** "15% of" is a share of the amount, "5% on" raises it, "20% off" cuts it. */
+type Share = "share" | "raise" | "cut";
+
+/** The indexes of words playing `key` in `tokens`, outside any bracket. */
+function topLevel(tokens: readonly Token[], key: words.CalculatorKeyword): number[] {
     const found: number[] = [];
     let depth = 0;
     tokens.forEach((token, index) => {
         if (token.kind === "open") depth += 1;
         else if (token.kind === "close") depth -= 1;
-        else if (depth === 0 && token.kind === "name" && token.value === word) found.push(index);
+        else if (depth === 0 && isWord(token, key)) found.push(index);
     });
     return found;
 }
 
-const isWord = (token: Token | undefined, ...words: string[]): boolean => token?.kind === "name" && words.includes(token.value);
 const isPercent = (token: Token | undefined): boolean => token?.kind === "op" && token.value === "%";
 
-/** Whether `tokens` from `at` read exactly as `pattern` ("%" for a percent sign). */
-function readsAs(tokens: readonly Token[], at: number, pattern: readonly string[]): boolean {
-    if (at + pattern.length !== tokens.length) return false;
-    return pattern.every((word, index) => (word === "%" ? isPercent(tokens[at + index]) : isWord(tokens[at + index], word)));
+/** Whether `tokens` from `at` read exactly as `pattern` ("%" for a percent sign,
+ *  an optional role as `["article"]`, which may be there or not). */
+function readsAs(tokens: readonly Token[], at: number, pattern: readonly (words.CalculatorKeyword | "%" | readonly [words.CalculatorKeyword])[]): boolean {
+    let index = at;
+    for (const step of pattern) {
+        if (typeof step !== "string") {
+            if (isWord(tokens[index], step[0])) index += 1;
+            continue;
+        }
+        if (step === "%" ? !isPercent(tokens[index]) : !isWord(tokens[index], step)) return false;
+        index += 1;
+    }
+    return index === tokens.length;
 }
 
 /** A worked answer from one of the shapes it can take. */
@@ -733,25 +776,8 @@ type Answer = {
     readonly asPercent?: boolean;
     readonly base?: number;
     readonly fraction?: readonly [number, number];
+    readonly source?: Part;
 };
-
-/** "nearest hundredth", "nearest whole number": the step a rounding phrase rounds to. */
-const ROUNDING_STEPS: ReadonlyMap<string, number> = new Map([
-    ["whole", 1],
-    ["whole number", 1],
-    ["integer", 1],
-    ["one", 1],
-    ["unit", 1],
-    ["ten", 10],
-    ["hundred", 100],
-    ["thousand", 1000],
-    ["million", 1e6],
-    ["tenth", 0.1],
-    ["hundredth", 0.01],
-    ["thousandth", 0.001]
-]);
-
-const DECIMAL_WORDS: ReadonlySet<string> = new Set(["decimal", "decimals", "decimal place", "decimal places", "places", "place", "dp"]);
 
 /** The words in `tokens` joined by spaces, or null when any is not a word. */
 function wordsOf(tokens: readonly Token[]): string | null {
@@ -761,22 +787,31 @@ function wordsOf(tokens: readonly Token[]): string | null {
 
 /**
  * The step a rounding phrase after "to" asks for: "nearest hundredth" is 0.01,
- * "the nearest 5" is 5, "2 decimals" and "2 decimal places" are 0.01. Null
- * when it is not one.
+ * "the nearest 5" is 5, "2 decimals" and "2 decimal places" are 0.01, "a la
+ * centena más cercana" is 100. A step named with no "nearest" counts only after
+ * "rounded" or an article ("redondeado a la décima"). Null when it is not one.
  */
-function roundingStep(target: readonly Token[]): number | null {
-    let rest = isWord(target[0], "the") ? target.slice(1) : target;
+function roundingStep(target: readonly Token[], vocabulary: words.CalculatorVocabulary, rounded: boolean): number | null {
+    const article = isWord(target[0], "the");
+    let rest = article ? target.slice(1) : target;
+    let nearest = false;
     if (isWord(rest[0], "nearest")) {
+        nearest = true;
         rest = isWord(rest[1], "the") ? rest.slice(2) : rest.slice(1);
-        const only = rest[0];
-        if (rest.length === 1 && only?.kind === "number") return only.value > 0 ? only.value : null;
-        const words = wordsOf(rest);
-        return words === null ? null : (ROUNDING_STEPS.get(words) ?? null);
+    } else if (rest.length > 1 && isWord(rest[rest.length - 1], "nearest")) {
+        nearest = true;
+        rest = rest.slice(0, -1);
     }
-    const count = rest[0];
-    const words = wordsOf(rest.slice(1));
-    if (count?.kind !== "number" || words === null || !DECIMAL_WORDS.has(words)) return null;
-    return Number.isInteger(count.value) && count.value >= 0 && count.value <= 15 ? 10 ** -count.value : null;
+    const only = rest[0];
+    if (nearest && rest.length === 1 && only?.kind === "number") return only.value > 0 ? only.value : null;
+    if (nearest || rounded || article) {
+        const named = wordsOf(rest);
+        const step = named === null ? undefined : vocabulary.roundingSteps.get(named);
+        if (step !== undefined) return step;
+        if (nearest) return null;
+    }
+    if (only?.kind !== "number" || rest.length !== 2 || !isWord(rest[1], "decimals")) return null;
+    return Number.isInteger(only.value) && only.value >= 0 && only.value <= 15 ? 10 ** -only.value : null;
 }
 
 /** `value` to the nearest multiple of `step`, halves away from zero, without
@@ -805,26 +840,16 @@ function fractionOf(value: number): [number, number] | null {
     return null;
 }
 
-/** Where the words that ask for a fraction start: "as fraction", "as a fraction", "in fractions". */
-const FRACTION_ASKS: readonly (readonly string[])[] = [
-    ["as", "a", "fraction"],
-    ["as", "fraction"],
-    ["as", "fractions"],
-    ["in", "fraction"],
-    ["in", "fractions"],
-    ["to", "a", "fraction"],
-    ["to", "fraction"]
-];
-
+/** Where the words that ask for a fraction start: "as fraction", "as a fraction",
+ *  "in fractions", "como fracción". */
 function asksForFraction(tokens: readonly Token[]): number | null {
-    for (const pattern of FRACTION_ASKS) {
-        const at = tokens.length - pattern.length;
-        if (at > 0 && readsAs(tokens, at, pattern)) return at;
+    for (const at of [tokens.length - 3, tokens.length - 2]) {
+        if (at > 0 && readsAs(tokens, at, ["convert", ["article"], "fraction"])) return at;
     }
     return null;
 }
 
-function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer | null {
+function answerOf(tokens: readonly Token[], context: Resolved): Answer | null {
     const run = (slice: readonly Token[]): Worked => new Evaluator(slice, context).run();
     /** What `slice` comes to, as an answer, even when it took no working ("3.14159"). */
     const whole = (slice: readonly Token[]): Answer => answerOf(slice, context) ?? { part: run(slice).part };
@@ -840,10 +865,11 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
     }
 
     // "3.14159 to nearest hundredth", "10 ft in m to 2 decimals", "1234 rounded to the nearest hundred".
-    for (const at of topLevel(tokens, "to").reverse()) {
-        const step = roundingStep(tokens.slice(at + 1));
+    for (const at of topLevel(tokens, "roundTo").reverse()) {
+        const rounded = isWord(tokens[at - 1], "rounded");
+        const step = roundingStep(tokens.slice(at + 1), context.vocabulary, rounded);
         if (step === null) continue;
-        const end = isWord(tokens[at - 1], "rounded", "round") ? at - 1 : at;
+        const end = rounded ? at - 1 : at;
         if (end <= 0) throw new NotArithmetic();
         const answer = whole(tokens.slice(0, end));
         if (answer.part.percent || answer.base || answer.fraction) throw new NotArithmetic();
@@ -862,9 +888,9 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
     const percentOf = (value: number): Answer => ({ part: plain(value * 100), asPercent: true });
 
     // "50 to 75 is what %", "40 to 90 as %": the change as a percentage.
-    for (const at of topLevel(tokens, "to")) {
+    for (const at of topLevel(tokens, "changeTo")) {
         const tail = tokens.slice(at + 1);
-        const whatAt = tail.findIndex((token, index) => isWord(token, "is", "as") && (readsAs(tail, index, ["is", "what", "%"]) || readsAs(tail, index, ["as", "%"])));
+        const whatAt = tail.findIndex((token, index) => isWord(token, "is", "asShare") && (readsAs(tail, index, ["is", "what", "%"]) || readsAs(tail, index, ["asShare", "%"])));
         if (whatAt <= 0) continue;
         const [from, to] = ratio(tokens.slice(0, at), tail.slice(0, whatAt));
         return percentOf((to - from) / from);
@@ -874,10 +900,11 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
         const left = tokens.slice(0, at);
         const rest = tokens.slice(at + 1);
         // "20 is what % of 200", "180 is what % off 200", "180 is what % on 150".
-        if (isWord(rest[0], "what") && isPercent(rest[1]) && isWord(rest[2], "of", "off", "on")) {
+        const shareAt = percentWord(rest[2]);
+        if (isWord(rest[0], "what") && isPercent(rest[1]) && shareAt !== null) {
             const [part, whole] = ratio(left, rest.slice(3));
-            const word = (rest[2] as { value: string }).value;
-            return percentOf(word === "of" ? part / whole : word === "off" ? (whole - part) / whole : (part - whole) / whole);
+            const word = shareAt;
+            return percentOf(word === "share" ? part / whole : word === "cut" ? (whole - part) / whole : (part - whole) / whole);
         }
         // "1/8 is what %".
         if (readsAs(rest, 0, ["what", "%"])) {
@@ -887,28 +914,29 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
         }
         // "20 is 10% of what", "180 is 10% off what", "220 is 10% on what".
         const last = rest.length - 1;
-        if (isWord(rest[last], "what") && isWord(rest[last - 1], "of", "off", "on")) {
+        const shareOf = percentWord(rest[last - 1]);
+        if (isWord(rest[last], "what") && shareOf !== null) {
             const share = run(rest.slice(0, last - 1)).part;
             if (!share.percent) throw new NotArithmetic();
             const amount = run(left).part;
-            const word = (rest[last - 1] as { value: string }).value;
-            const factor = word === "of" ? share.value : word === "off" ? 1 - share.value : 1 + share.value;
+            const word = shareOf;
+            const factor = word === "share" ? share.value : word === "cut" ? 1 - share.value : 1 + share.value;
             return { part: { ...amount, value: amount.value / factor, percent: false } };
         }
     }
 
     // "20 as a % of 200", "750 m as % of 3 km".
-    for (const at of topLevel(tokens, "as")) {
+    for (const at of topLevel(tokens, "asShare")) {
         const rest = tokens.slice(at + 1);
-        const skip = isWord(rest[0], "a") ? 1 : 0;
-        if (isPercent(rest[skip]) && isWord(rest[skip + 1], "of")) {
+        const skip = isWord(rest[0], "article") ? 1 : 0;
+        if (isPercent(rest[skip]) && isWord(rest[skip + 1], "percentOf")) {
             const [part, whole] = ratio(tokens.slice(0, at), rest.slice(skip + 2));
             return percentOf(part / whole);
         }
     }
 
     // "5 km in mi", "100 usd to gbp", "255 in hex", "255 to base 7", "0.35 as %".
-    const conversions = ["in", "to", "as", "into", "en", "a"].flatMap((word) => topLevel(tokens, word)).sort((a, b) => b - a);
+    const conversions = topLevel(tokens, "convert").reverse();
     for (const at of conversions) {
         if (at === 0) continue;
         const target = tokens.slice(at + 1);
@@ -918,7 +946,7 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
             if (part.measure !== null || part.percent) throw new NotArithmetic();
             return percentOf(part.value);
         }
-        const radix = baseTarget(target);
+        const radix = baseTarget(target, context.vocabulary);
         if (radix !== null) {
             const { part } = run(left);
             if (part.measure !== null || part.percent || !Number.isSafeInteger(part.value)) throw new NotArithmetic();
@@ -930,8 +958,10 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
         let worked = run(left);
         if (worked.part.percent) throw new NotArithmetic();
         if (worked.part.measure === null && "unit" in measure) {
-            // "5 in cm" is five inches in centimetres, not 5 cm; a plain "5 to cm" is no question.
-            if (!isWord(tokens[at], "in")) throw new NotArithmetic();
+            // "5 in cm" is five inches in centimeters, not 5 cm; a plain "5 to cm" is no
+            // question. Only a conversion word that is itself a unit reads that way.
+            const joiner = tokens[at]!;
+            if (joiner.kind !== "name" || !units.unitNamed(joiner.value, context.vocabulary.units)) throw new NotArithmetic();
             worked = run(tokens.slice(0, at + 1));
         }
         let converted: Part;
@@ -942,7 +972,7 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
             throw error;
         }
         const ratesDate = evaluator.ratesDate ?? worked.ratesDate;
-        return { part: { ...converted, base: undefined }, ...(ratesDate ? { ratesDate } : {}) };
+        return { part: { ...converted, base: undefined }, source: worked.part, ...(ratesDate ? { ratesDate } : {}) };
     }
 
     const worked = run(tokens);
@@ -951,8 +981,8 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
 }
 
 /** "hex", "binary", "base 7": the base a conversion asks for, or null. */
-function baseTarget(target: readonly Token[]): number | null {
-    if (target.length === 1 && target[0]!.kind === "name") return BASES.get(target[0]!.value) ?? null;
+function baseTarget(target: readonly Token[], vocabulary: words.CalculatorVocabulary): number | null {
+    if (target.length === 1 && target[0]!.kind === "name") return vocabulary.bases.get(target[0]!.value) ?? null;
     if (target.length === 2 && isWord(target[0], "base") && target[1]!.kind === "number") {
         const radix = target[1]!.value;
         return Number.isInteger(radix) && radix >= 2 && radix <= 36 ? radix : null;
@@ -993,12 +1023,13 @@ function monthFirst(locale: string | undefined): boolean {
  * number or constant is not a sum, and neither is anything that does not come
  * out as a finite number.
  */
-export function calculation(input: string, context: CalculatorContext = {}): Calculation | null {
-    const text = input.trim();
+export function calculation(input: string, given: CalculatorContext = {}): Calculation | null {
+    const text = input.normalize("NFC").trim();
     if (!text || text.length > MAX_LENGTH) return null;
+    const context: Resolved = { ...given, vocabulary: given.vocabulary ?? words.calculatorVocabulary([given.locale, given.numberLocale]) };
     if (context.now !== undefined && Number.isFinite(context.now)) {
         const timeZone = zoneOf(context);
-        const answer = time.timeAnswer(text, { now: context.now, timeZone, monthFirst: monthFirst(context.locale) });
+        const answer = time.timeAnswer(text, { now: context.now, timeZone, monthFirst: monthFirst(context.locale), words: context.vocabulary });
         if (answer) {
             if ("time" in answer) return { value: answer.time.at, currency: null, time: answer.time };
             return { value: tidy(answer.value), currency: null, unit: answer.unit };
@@ -1008,12 +1039,12 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
     if (!/\d|\bpi\b|\be\b|\btau\b|\bphi\b|π/i.test(text)) return null;
     if (looksLikeAnId(withoutCurrency(text))) return null;
     try {
-        const answer = answerOf(tokenize(text, decimalComma(context.numberLocale ?? context.locale)), context);
+        const answer = answerOf(tokenize(text, numberStyle(context.numberLocale ?? context.locale), context.vocabulary), context);
         if (answer === null) return null;
         const { part } = answer;
         if (!Number.isFinite(part.value)) return null;
         const value = tidy(part.value);
-        const extra = answer.ratesDate ? { ratesDate: answer.ratesDate } : {};
+        const extra = { ...(answer.ratesDate ? { ratesDate: answer.ratesDate } : {}), ...sourceOf(answer.source) };
         if (answer.fraction) return { value, currency: null, fraction: answer.fraction };
         if (answer.asPercent) return { value, currency: null, unit: "%" };
         const base = answer.base ?? part.base;
@@ -1022,12 +1053,20 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
         }
         if (part.measure === null) return { value, currency: null, ...extra };
         if ("money" in part.measure) return { value, currency: part.measure.money, ...extra };
-        return { value, currency: null, unit: part.measure.unit.id };
+        return { value, currency: null, unit: part.measure.unit.id, ...extra };
     } catch (error) {
         if (error instanceof RateMissing && error.asked) return { value: 0, currency: error.to, unavailable: "rates", from: error.from };
         if (error instanceof NotArithmetic || error instanceof RateMissing) return null;
         throw error;
     }
+}
+
+/** A conversion's starting amount, as `Calculation.source`, when it was measured in something. */
+function sourceOf(part: Part | undefined): { source?: CalculationSource } {
+    if (!part || part.measure === null || !Number.isFinite(part.value)) return {};
+    const value = tidy(part.value);
+    if ("money" in part.measure) return { source: { value, currency: part.measure.money } };
+    return { source: { value, currency: null, unit: part.measure.unit.id } };
 }
 
 /** Floating point noise off the end: 0.1 + 0.2 is 0.3. */
@@ -1167,3 +1206,4 @@ export function calculationCopy(result: Calculation, locale?: string): string {
 export type { CurrencyRates } from "./calculator-rates.js";
 export type { FeedFetch, RateSource } from "./calculator-rates.js";
 export { parseCurrencyRates, parseRateFeed, RATE_FEED_URL, RATES_FRESH_MS, rateSource } from "./calculator-rates.js";
+export { unitById } from "./calculator-units.js";

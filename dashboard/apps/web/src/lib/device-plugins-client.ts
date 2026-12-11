@@ -15,6 +15,7 @@ import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { useDesktopBridge } from "@/components/desktop-app";
 import {
     pluginInstallResultSchema,
+    PLUGIN_PAGE_MAX,
     comparePluginVersions,
     readPluginsSnapshot,
     pluginStatusText,
@@ -25,7 +26,8 @@ import {
     type PluginManifest,
     type PluginPermission,
     type PluginsSnapshot,
-    type InstalledPlugin
+    type InstalledPlugin,
+    type PluginPageRequest
 } from "@polaris/core/device-plugins";
 
 export type PluginsBridge = NonNullable<PolarisDesktop["plugins"]>;
@@ -46,11 +48,20 @@ export const PERMISSION_KEY: Record<PluginPermission, string> = {
  * `statusTexts`: no plugin's words live here, so a plugin release never makes
  * the dashboard publish an update.
  */
-export const PLUGIN_STATUS_SENTENCES = ["otherProgram", "noAccess", "unsupported", "stopped", "unplugged", "noControls"] as const;
+export const PLUGIN_STATUS_SENTENCES = [
+    "otherProgram",
+    "noAccess",
+    "unsupported",
+    "stopped",
+    "unplugged",
+    "noControls"
+] as const;
 
 /** The key of the page's own sentence for a plugin's status code, or null to show the plugin's words. */
 export function statusSentence(code: string | undefined): string | null {
-    return code && (PLUGIN_STATUS_SENTENCES as readonly string[]).includes(code) ? `statusDetail.${code}` : null;
+    return code && (PLUGIN_STATUS_SENTENCES as readonly string[]).includes(code)
+        ? `statusDetail.${code}`
+        : null;
 }
 
 /**
@@ -76,7 +87,11 @@ export type PluginsState =
     | { readonly kind: "browser" }
     | { readonly kind: "old-app" }
     | { readonly kind: "loading"; readonly bridge: PluginsBridge }
-    | { readonly kind: "ready"; readonly bridge: PluginsBridge; readonly snapshot: PluginsSnapshot };
+    | {
+          readonly kind: "ready";
+          readonly bridge: PluginsBridge;
+          readonly snapshot: PluginsSnapshot;
+      };
 
 let lastSnapshot: PluginsSnapshot | null = null;
 
@@ -129,7 +144,10 @@ export function usePlugins(): PluginsState {
 export type PluginSettingValues = Record<string, PluginSettingValue>;
 
 const SETTINGS_STORE = "polaris.plugin-settings.v1:";
-const keptSettings = new Map<string, { readonly version: string; readonly values: PluginSettingValues; readonly said: string }>();
+const keptSettings = new Map<
+    string,
+    { readonly version: string; readonly values: PluginSettingValues; readonly said: string }
+>();
 const settingsListeners = new Map<string, Set<() => void>>();
 /** A local change counts up, so a read that began before it cannot put the old values back. */
 const settingsWrites = new Map<string, number>();
@@ -141,7 +159,8 @@ function storedSettings(id: string, version: string): PluginSettingValues | null
         const raw = window.localStorage.getItem(`${SETTINGS_STORE}${id}`);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as { version?: unknown; values?: unknown };
-        if (parsed.version !== version || !parsed.values || typeof parsed.values !== "object") return null;
+        if (parsed.version !== version || !parsed.values || typeof parsed.values !== "object")
+            return null;
         return parsed.values as PluginSettingValues;
     } catch {
         return null;
@@ -149,7 +168,11 @@ function storedSettings(id: string, version: string): PluginSettingValues | null
 }
 
 /** The values kept for this id and version, or null when none are. */
-export function cachedPluginSettings(id: string, version: string, settings?: readonly PluginSetting[]): PluginSettingValues | null {
+export function cachedPluginSettings(
+    id: string,
+    version: string,
+    settings?: readonly PluginSetting[]
+): PluginSettingValues | null {
     const kept = keptSettings.get(id);
     if (kept) return kept.version === version ? kept.values : null;
     const stored = typeof window === "undefined" ? null : storedSettings(id, version);
@@ -161,7 +184,11 @@ export function cachedPluginSettings(id: string, version: string, settings?: rea
 }
 
 /** Keep `values` for this id and version; tells whoever draws them only when they changed. True when they did. */
-export function keepPluginSettings(id: string, version: string, values: PluginSettingValues): boolean {
+export function keepPluginSettings(
+    id: string,
+    version: string,
+    values: PluginSettingValues
+): boolean {
     const said = JSON.stringify(values);
     const kept = keptSettings.get(id);
     if (kept && kept.version === version && kept.said === said) return false;
@@ -176,7 +203,11 @@ export function keepPluginSettings(id: string, version: string, values: PluginSe
 }
 
 /** A change made on this page: kept at once, and any read already under way no longer counts. */
-export function changePluginSettings(id: string, version: string, values: PluginSettingValues): void {
+export function changePluginSettings(
+    id: string,
+    version: string,
+    values: PluginSettingValues
+): void {
     settingsWrites.set(id, (settingsWrites.get(id) ?? 0) + 1);
     keepPluginSettings(id, version, values);
 }
@@ -186,7 +217,12 @@ export function changePluginSettings(id: string, version: string, values: Plugin
  * time: everyone asking meanwhile shares it. A read a local change overtook is
  * dropped (the change's own answer is the newer one).
  */
-export function refreshPluginSettings(bridge: Pick<PluginsBridge, "settings">, id: string, version: string, settings: readonly PluginSetting[]): Promise<void> {
+export function refreshPluginSettings(
+    bridge: Pick<PluginsBridge, "settings">,
+    id: string,
+    version: string,
+    settings: readonly PluginSetting[]
+): Promise<void> {
     const running = settingsReads.get(id);
     if (running) {
         // Asked during a read: what changed may be newer than it, so one more read follows it.
@@ -197,7 +233,8 @@ export function refreshPluginSettings(bridge: Pick<PluginsBridge, "settings">, i
     const read = bridge
         .settings(id)
         .then((stored) => {
-            if (stored && (settingsWrites.get(id) ?? 0) === writes) keepPluginSettings(id, version, readPluginSettingValues(settings, stored));
+            if (stored && (settingsWrites.get(id) ?? 0) === writes)
+                keepPluginSettings(id, version, readPluginSettingValues(settings, stored));
         })
         .catch(() => undefined)
         .finally(() => {
@@ -223,11 +260,16 @@ export function resetPluginSettingsCache(): void {
  * something changed. Keyed on the id and version, never on the manifest
  * object, which is a new one after every change the app announces.
  */
-export function usePluginSettings(bridge: PluginsBridge, manifest: Pick<PluginManifest, "id" | "version" | "settings">): PluginSettingValues | null {
+export function usePluginSettings(
+    bridge: PluginsBridge,
+    manifest: Pick<PluginManifest, "id" | "version" | "settings">
+): PluginSettingValues | null {
     const { id, version } = manifest;
     const declared = useRef(manifest.settings);
     declared.current = manifest.settings;
-    const [values, setValues] = useState<PluginSettingValues | null>(() => cachedPluginSettings(id, version, manifest.settings));
+    const [values, setValues] = useState<PluginSettingValues | null>(() =>
+        cachedPluginSettings(id, version, manifest.settings)
+    );
 
     useEffect(() => {
         const follow = () => setValues(cachedPluginSettings(id, version, declared.current));
@@ -256,16 +298,32 @@ export type PluginOffer =
     | { readonly kind: "installing"; readonly percent: number | null; readonly updating: boolean }
     | { readonly kind: "update"; readonly version: string }
     | { readonly kind: "installed" }
-    | { readonly kind: "unavailable"; readonly reason: "platform" | "app-version"; readonly needs: string };
+    | {
+          readonly kind: "unavailable";
+          readonly reason: "platform" | "app-version";
+          readonly needs: string;
+      };
 
-export function pluginOffer(snapshot: PluginsSnapshot, id: string, entry: PluginEntry | null): PluginOffer {
+export function pluginOffer(
+    snapshot: PluginsSnapshot,
+    id: string,
+    entry: PluginEntry | null
+): PluginOffer {
     const progress = snapshot.installing[id];
     const installed = snapshot.installed.find((item) => item.id === id);
-    if (progress) return { kind: "installing", percent: progress.total > 0 ? Math.round((progress.received / progress.total) * 100) : null, updating: Boolean(installed) };
+    if (progress)
+        return {
+            kind: "installing",
+            percent:
+                progress.total > 0 ? Math.round((progress.received / progress.total) * 100) : null,
+            updating: Boolean(installed)
+        };
     if (installed?.update) return { kind: "update", version: installed.update };
     if (installed) return { kind: "installed" };
-    if (!entry || !snapshot.platform || !entry.packages[snapshot.platform]) return { kind: "unavailable", reason: "platform", needs: "" };
-    if (comparePluginVersions(snapshot.appVersion, entry.minAppVersion) < 0) return { kind: "unavailable", reason: "app-version", needs: entry.minAppVersion };
+    if (!entry || !snapshot.platform || !entry.packages[snapshot.platform])
+        return { kind: "unavailable", reason: "platform", needs: "" };
+    if (comparePluginVersions(snapshot.appVersion, entry.minAppVersion) < 0)
+        return { kind: "unavailable", reason: "app-version", needs: entry.minAppVersion };
     return { kind: "install" };
 }
 
@@ -284,12 +342,14 @@ export function pluginListings(snapshot: PluginsSnapshot): PluginListing[] {
         installed: installed.get(entry.id) ?? null
     }));
     const known = new Set(listed.map((item) => item.id));
-    for (const item of snapshot.installed) if (!known.has(item.id)) listed.push({ id: item.id, entry: null, installed: item });
+    for (const item of snapshot.installed)
+        if (!known.has(item.id)) listed.push({ id: item.id, entry: null, installed: item });
     return listed;
 }
 
 /** Why an install did not happen, as the store words it. */
-export type InstallProblem = "platform" | "app-version" | "download" | "integrity" | "timeout" | "other";
+export type InstallProblem =
+    "platform" | "app-version" | "download" | "integrity" | "timeout" | "other";
 
 /** The store's wording for why the app refused an install. */
 export function installProblem(reason: string): InstallProblem {
@@ -310,10 +370,15 @@ export function installProblem(reason: string): InstallProblem {
 }
 
 /** How an install ended: in (and whether it started once in), or not and why. */
-export type InstallOutcome = { readonly installed: true; readonly started: boolean } | { readonly installed: false; readonly problem: InstallProblem };
+export type InstallOutcome =
+    | { readonly installed: true; readonly started: boolean }
+    | { readonly installed: false; readonly problem: InstallProblem };
 
 /** The version of one plugin the app holds right now, or null (not installed, or no answer). */
-async function heldVersion(bridge: PluginsBridge, id: string): Promise<{ readonly version: string; readonly enabled: boolean } | null> {
+async function heldVersion(
+    bridge: PluginsBridge,
+    id: string
+): Promise<{ readonly version: string; readonly enabled: boolean } | null> {
     const snapshot = readPluginsSnapshot(await bridge.get().catch(() => null));
     const found = snapshot?.installed.find((item) => item.id === id);
     return found ? { version: found.version, enabled: found.enabled } : null;
@@ -330,22 +395,46 @@ async function heldVersion(bridge: PluginsBridge, id: string): Promise<{ readonl
  * version either, so a plugin that is switched on is switched on again, which
  * has it start from the new files.
  */
-export async function installPlugin(bridge: PluginsBridge, entry: PluginEntry, requires: readonly string[] = []): Promise<InstallOutcome> {
+export async function installPlugin(
+    bridge: PluginsBridge,
+    entry: PluginEntry,
+    requires: readonly string[] = []
+): Promise<InstallOutcome> {
     const before = await heldVersion(bridge, entry.id);
-    const answer = pluginInstallResultSchema.safeParse(await bridge.install(entry.id, entry.permissions, requires).catch(() => null));
-    if (answer.success) return answer.data.ok ? { installed: true, started: answer.data.started ?? true } : { installed: false, problem: installProblem(answer.data.reason) };
+    const answer = pluginInstallResultSchema.safeParse(
+        await bridge.install(entry.id, entry.permissions, requires).catch(() => null)
+    );
+    if (answer.success)
+        return answer.data.ok
+            ? { installed: true, started: answer.data.started ?? true }
+            : { installed: false, problem: installProblem(answer.data.reason) };
     const after = await heldVersion(bridge, entry.id);
-    if (!after || after.version !== entry.version || before?.version === entry.version) return { installed: false, problem: "other" };
+    if (!after || after.version !== entry.version || before?.version === entry.version)
+        return { installed: false, problem: "other" };
     if (!after.enabled) return { installed: true, started: true };
     const restarted = await bridge.setEnabled(entry.id, true).catch(() => false);
     return { installed: true, started: restarted === true };
 }
 
-export function useInstallPlugin(bridge: PluginsBridge | null): (entry: PluginEntry, requires?: readonly string[]) => Promise<InstallOutcome> {
-    return useCallback(async (entry: PluginEntry, requires: readonly string[] = []) => (bridge ? installPlugin(bridge, entry, requires) : { installed: false as const, problem: "other" as const }), [bridge]);
+export function useInstallPlugin(
+    bridge: PluginsBridge | null
+): (entry: PluginEntry, requires?: readonly string[]) => Promise<InstallOutcome> {
+    return useCallback(
+        async (entry: PluginEntry, requires: readonly string[] = []) =>
+            bridge
+                ? installPlugin(bridge, entry, requires)
+                : { installed: false as const, problem: "other" as const },
+        [bridge]
+    );
 }
 
-const officialEntrySchema = z.object({ displayName: z.string().max(300), version: z.string().max(100) });
+/** Flat plugin settings read from the official app's file (the desktop app's `official` request). */
+const officialValuesSchema = z.record(z.string().max(40), z.union([z.string().max(300), z.null()]));
+
+const officialEntrySchema = z.object({
+    displayName: z.string().max(300),
+    version: z.string().max(100)
+});
 
 /** What the app found of a device's official software (desktop `plugins/official.ts`, `look`). */
 export const officialLookSchema = z.object({
@@ -360,6 +449,8 @@ export const officialLookSchema = z.object({
     imported: z
         .object({
             pages: z.number().int().min(0).max(100),
+            /** How many of those pages the plugin holds; absent from an app older than it. */
+            keptPages: z.number().int().min(0).max(100).optional(),
             controls: z
                 .array(
                     z.object({
@@ -368,14 +459,24 @@ export const officialLookSchema = z.object({
                         control: z.enum(["knob", "button"]),
                         official: z.string().max(300),
                         name: z.string().max(300),
-                        mapped: z.object({ key: z.string().max(100), value: z.string().max(300) }).nullable(),
+                        mapped: z
+                            .object({ key: z.string().max(100), value: z.string().max(300) })
+                            .nullable(),
                         kept: z.boolean()
                     })
                 )
-                .max(2_000)
+                .max(2_000),
+            /** The plugin settings the file becomes, for both pages; absent from an app older than them. */
+            values: officialValuesSchema.optional()
         })
         .nullable(),
-    backup: z.object({ choice: z.enum(["stop", "uninstall", "keep"]), at: z.string().max(100), restored: z.boolean() }).nullable(),
+    backup: z
+        .object({
+            choice: z.enum(["stop", "uninstall", "keep"]),
+            at: z.string().max(100),
+            restored: z.boolean()
+        })
+        .nullable(),
     /** Polaris' own driver holds the device, so the official app is not needed for it. False from an app older than it. */
     driverInUse: z.boolean().catch(false)
 });
@@ -384,23 +485,50 @@ export type OfficialLook = z.infer<typeof officialLookSchema>;
 export type OfficialControl = NonNullable<OfficialLook["imported"]>["controls"][number];
 
 /** Every reason the app gives for not carrying a choice out (`ExecuteResult`, or `install` when the plugin did not go in). */
-export const OFFICIAL_FAILURES = ["cancelled", "uninstallerRefused", "nothingToUninstall", "stopProcess", "removeAutostart", "unsigned", "declined", "uninstaller", "install", "failed"] as const;
+export const OFFICIAL_FAILURES = [
+    "cancelled",
+    "uninstallerRefused",
+    "nothingToUninstall",
+    "stopProcess",
+    "removeAutostart",
+    "unsigned",
+    "declined",
+    "uninstaller",
+    "install",
+    "failed"
+] as const;
 export type OfficialFailure = (typeof OFFICIAL_FAILURES)[number];
 
 const officialChooseSchema = z.union([
     z.object({ ok: z.literal(true) }),
-    z.object({ ok: z.literal(false), reason: z.string().max(100), install: z.string().max(100).optional() })
+    z.object({
+        ok: z.literal(false),
+        reason: z.string().max(100),
+        install: z.string().max(100).optional()
+    })
 ]);
 
 /** What choosing answered: done, or why not in the page's words (an unknown reason reads as `failed`). */
-export type OfficialChoiceResult = { readonly ok: true } | { readonly ok: false; readonly reason: OfficialFailure; readonly install: InstallProblem | null };
+export type OfficialChoiceResult =
+    | { readonly ok: true }
+    | {
+          readonly ok: false;
+          readonly reason: OfficialFailure;
+          readonly install: InstallProblem | null;
+      };
 
 export function readOfficialChoice(value: unknown): OfficialChoiceResult {
     const answer = officialChooseSchema.safeParse(value);
     if (!answer.success) return { ok: false, reason: "failed", install: null };
     if (answer.data.ok) return { ok: true };
-    const reason = (OFFICIAL_FAILURES as readonly string[]).includes(answer.data.reason) ? (answer.data.reason as OfficialFailure) : "failed";
-    return { ok: false, reason, install: reason === "install" ? installProblem(answer.data.install ?? "") : null };
+    const reason = (OFFICIAL_FAILURES as readonly string[]).includes(answer.data.reason)
+        ? (answer.data.reason as OfficialFailure)
+        : "failed";
+    return {
+        ok: false,
+        reason,
+        install: reason === "install" ? installProblem(answer.data.install ?? "") : null
+    };
 }
 
 export const officialRestoreSchema = z.object({
@@ -423,28 +551,123 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
     return answer.data.missing ? "settingsOnly" : "done";
 }
 
+const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
+
+const pageAnswerSchema = z.union([
+    z.object({
+        ok: z.literal(true),
+        page: z.number().int().min(1),
+        values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.null()]))
+    }),
+    z.object({ ok: z.literal(false), error: z.string() })
+]);
+
+/** Why a page change did not happen; `update` is an app too old to keep pages. */
+export type PluginPageFailure = "update" | "not-found" | "full" | "last" | "name" | "failed";
+export type PluginPageAnswer =
+    | { readonly ok: true; readonly page: number; readonly values: PluginSettingValues }
+    | { readonly ok: false; readonly error: PluginPageFailure };
+
+/** Adds, renames, moves, copies or deletes one of a plugin's pages through the desktop app. */
+export async function changePluginPages(
+    bridge: Pick<PluginsBridge, "profile"> | null,
+    id: string,
+    request: PluginPageRequest
+): Promise<PluginPageAnswer> {
+    if (!bridge?.profile) return { ok: false, error: "update" };
+    const answer = pageAnswerSchema.safeParse(await bridge.profile(id, request).catch(() => null));
+    if (!answer.success) return { ok: false, error: "failed" };
+    if (answer.data.ok) return answer.data;
+    const { error } = answer.data;
+    // An app from before pages reads the request as a profile request it does not know.
+    if (error === "bad-request") return { ok: false, error: "update" };
+    return {
+        ok: false,
+        error:
+            error === "not-found" || error === "full" || error === "last" || error === "name"
+                ? error
+                : "failed"
+    };
+}
+
+/** What the plugin's import source's file `text` becomes, read by the app: null when it holds no device, undefined from an app older than it or with no answer. */
+export async function parseOfficialFile(
+    bridge: PluginsBridge | null,
+    id: string,
+    text: string
+): Promise<OfficialLook["imported"] | undefined> {
+    if (!bridge?.official) return undefined;
+    const answer = officialParseSchema.safeParse(
+        await bridge.official(id, { kind: "parse", text }).catch(() => null)
+    );
+    return answer.success ? answer.data.imported : undefined;
+}
+
 /** What the app knows of a plugin's official software, or null for none / an app older than it / no answer. */
-export async function lookOfficial(bridge: PluginsBridge | null, id: string): Promise<OfficialLook | null> {
+export async function lookOfficial(
+    bridge: PluginsBridge | null,
+    id: string
+): Promise<OfficialLook | null> {
     if (!bridge?.official) return null;
-    const answer = officialLookSchema.safeParse(await bridge.official(id, { kind: "look" }).catch(() => null));
+    const answer = officialLookSchema.safeParse(
+        await bridge.official(id, { kind: "look" }).catch(() => null)
+    );
     return answer.success ? answer.data : null;
 }
 
 const pluginLiveSchema = z.object({
-    knobs: z.array(z.object({ label: z.string().max(80), volume: z.number().int().min(0).max(100).nullable(), muted: z.boolean() })).max(8),
+    knobs: z
+        .array(
+            z.object({
+                label: z.string().max(80),
+                volume: z.number().int().min(0).max(100).nullable(),
+                muted: z.boolean()
+            })
+        )
+        .max(8),
     /** A status line under one of its settings groups, already in the reader's language (an app older than them sends none). */
     notes: z
-        .array(z.object({ group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), tone: z.enum(["ok", "busy", "warn", "error"]), text: z.string().trim().min(1).max(200) }))
+        .array(
+            z.object({
+                group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+                tone: z.enum(["ok", "busy", "warn", "error"]),
+                text: z.string().trim().min(1).max(200)
+            })
+        )
         .max(8)
         .optional()
         .catch(undefined),
     /** The page its controls are on, once it has more than one; `slots` names the setting each control runs from there (an app older than pages sends none). */
     page: z
         .object({
-            index: z.number().int().min(0).max(7),
-            count: z.number().int().min(2).max(8),
-            slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+            index: z
+                .number()
+                .int()
+                .min(0)
+                .max(PLUGIN_PAGE_MAX - 1),
+            count: z.number().int().min(2).max(PLUGIN_PAGE_MAX),
+            slots: z
+                .record(
+                    z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+                    z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}(@[0-9]{1,2})?$/)
+                )
+                .refine((slots) => Object.keys(slots).length <= 32)
+                .optional()
         })
+        .optional()
+        .catch(undefined),
+    /** The programs it can move right now: name, whether it plays audio, the category it counts in (an app older than this sends none). */
+    programs: z
+        .array(
+            z.object({
+                name: z.string().min(1).max(80),
+                playing: z.boolean(),
+                category: z
+                    .enum(["music", "calls", "games", "browser", "system", "other"])
+                    .nullable()
+            })
+        )
+        .max(64)
         .optional()
         .catch(undefined)
 });
@@ -458,12 +681,71 @@ export function readPluginLive(value: unknown): PluginLive | null {
     return parsed.success ? parsed.data : null;
 }
 
+/** A program's icon as the desktop app reads it from the running executable: a small PNG. */
+const programIconsSchema = z.record(
+    z.string().min(1).max(80),
+    z
+        .string()
+        .max(65_536)
+        .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)
+        .nullable()
+        .catch(null)
+);
+
+/** Icons already answered, by program name, for the tab's lifetime: a program's icon does not change while it runs. */
+const programIconsKept = new Map<string, string>();
+
+/** Forget the kept icons. For tests. */
+export function resetProgramIcons(): void {
+    programIconsKept.clear();
+}
+
+/**
+ * The icons of the named programs that are running, from the desktop app; the
+ * ones it already answered show at once and are not asked again. Empty from an
+ * app older than them, or in a browser.
+ */
+export function useProgramIcons(names: readonly string[]): ReadonlyMap<string, string> {
+    const desktop = useDesktopBridge();
+    const bridge = desktop?.plugins ?? null;
+    const [, redraw] = useState(0);
+    const key = names.join("\n");
+    useEffect(() => {
+        const missing = [...new Set(key.split("\n"))]
+            .filter((name) => name && !programIconsKept.has(name))
+            .slice(0, 64);
+        if (!bridge?.programIcons || missing.length === 0) return;
+        let open = true;
+        void bridge
+            .programIcons(missing)
+            .then((answer) => {
+                const parsed = programIconsSchema.safeParse(answer);
+                if (!parsed.success) return;
+                let added = false;
+                for (const [name, icon] of Object.entries(parsed.data)) {
+                    if (!icon) continue;
+                    programIconsKept.set(name, icon);
+                    added = true;
+                }
+                if (open && added) redraw((count) => count + 1);
+            })
+            .catch(() => undefined);
+        return () => {
+            open = false;
+        };
+    }, [bridge, key]);
+    return programIconsKept;
+}
+
 /**
  * The device's live values while the page is open: the newest the app holds
  * at once, then every change it pushes. Null from an app older than them, or
  * before the device has shown anything.
  */
-export function usePluginLive(bridge: Pick<PluginsBridge, "live" | "onLive"> | null, id: string): PluginLive | null {
+export function usePluginLive(
+    bridge: Pick<PluginsBridge, "live" | "onLive"> | null,
+    id: string
+): PluginLive | null {
     const [live, setLive] = useState<PluginLive | null>(null);
     useEffect(() => {
         if (!bridge?.onLive) return;
@@ -500,7 +782,10 @@ export type PluginLevels = z.infer<typeof pluginLevelsSchema>;
  * a closed page costs the computer nothing. Null until a level arrives, and
  * from an app older than them.
  */
-export function usePluginLevels(bridge: Pick<PluginsBridge, "watchLive" | "onLevels"> | null, id: string): PluginLevels | null {
+export function usePluginLevels(
+    bridge: Pick<PluginsBridge, "watchLive" | "onLevels"> | null,
+    id: string
+): PluginLevels | null {
     const [levels, setLevels] = useState<PluginLevels | null>(null);
     useEffect(() => {
         if (!bridge?.onLevels || !bridge.watchLive) return;
@@ -534,7 +819,10 @@ const pluginFrameSchema = z.string().max(4_000_000).startsWith("data:image/png;b
  * Null until one arrives, with the screen off, and from an app older than it:
  * the page then draws its own preview.
  */
-export function usePluginFrame(bridge: Pick<PluginsBridge, "onFrame"> | null, id: string): string | null {
+export function usePluginFrame(
+    bridge: Pick<PluginsBridge, "onFrame"> | null,
+    id: string
+): string | null {
     const [frame, setFrame] = useState<string | null>(null);
     useEffect(() => {
         if (!bridge?.onFrame) return;

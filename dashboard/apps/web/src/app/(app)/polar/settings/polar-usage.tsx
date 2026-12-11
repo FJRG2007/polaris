@@ -126,7 +126,7 @@ function CodeUsageCard() {
     );
 }
 
-const SURFACES = ["chat", "helper", "api", "voice", "translate"] as const;
+const SURFACES = ["chat", "helper", "api", "voice", "translate", "widget"] as const;
 const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model"] as const;
 
 function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null }) {

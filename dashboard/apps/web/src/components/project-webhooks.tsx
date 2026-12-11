@@ -13,6 +13,7 @@
  * be discovered during the deploy somebody needed to hear about.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import Link from "next/link";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -128,9 +129,7 @@ export function ProjectWebhooks({
 
             <div className="overflow-hidden rounded-md border border-border/60">
                 {hooks === null ? (
-                    <div className="flex justify-center py-6 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
-                    </div>
+                    <RowSkeletons count={2} />
                 ) : hooks.length === 0 ? (
                     <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                         <Webhook className="size-5 text-muted-foreground" />
@@ -142,7 +141,7 @@ export function ProjectWebhooks({
                             key={hook.id}
                             className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                         >
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className="flex items-center gap-2 truncate text-sm font-medium">
                                     {hook.name}
                                     <span className="rounded border border-border/60 px-1.5 py-0.5 text-[0.625rem] text-muted-foreground">
@@ -175,7 +174,7 @@ export function ProjectWebhooks({
                                 )}
                             </div>
                             {canManage && (
-                                <div className="flex shrink-0 items-center gap-2">
+                                <div className="ms-auto flex shrink-0 items-center gap-2">
                                     <Switch
                                         checked={hook.enabled}
                                         onChange={(next) => toggle(hook, next)}

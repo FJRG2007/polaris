@@ -47,7 +47,7 @@ import { badgeLabel } from "@/lib/notification-badge";
 import { useAppUnread } from "@/components/app-unread";
 import { useAdminWaiting } from "@/components/admin-waiting";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
-import { useInstalledNav, useOrgNav } from "@/components/rail-nav-seed";
+import { useInstalledNav, useOrgNav, usePluginNav } from "@/components/rail-nav-seed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
@@ -93,8 +93,13 @@ export function AppSidebar({
     // A bridge or a database answers with no screens and keeps the Apps rail.
     const installedId = nav.installedAppIdForPath(pathname);
     const installed = useInstalledNav(installedId);
+    // A device plugin's screens are its manifest's, which only its page reads
+    // (from the desktop); until then the rail holds the ones every plugin has.
+    const pluginId = nav.pluginIdForPath(pathname);
+    const plugin = usePluginNav(pluginId);
     const subapp =
         (installedId && installed ? nav.installedAppSubapp(installedId, installed) : null) ??
+        (pluginId ? nav.pluginSubapp(pluginId, plugin) : null) ??
         nav.resolveSubapp(pathname);
     // A game server's screens are one page that switches in place, as its own tab
     // bar on a phone does: the panel keeps its live reading across the switch

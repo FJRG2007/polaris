@@ -158,6 +158,18 @@ describe("what a new server's project list comes out with", () => {
         expect(guardsOn(protectionFor("java", "PAPER", `${slug}?`, LATEST))).toEqual([slug]);
     });
 
+    it("takes the plugin seed off a modpack, as a blueprint installs one", () => {
+        // A blueprint on MODRINTH used to keep "coreprotect?,luckperms?", and the
+        // pack's NeoForge loaded LuckPerms' modded build, which kicks every player.
+        expect(protectionFor("java", "MODRINTH", "coreprotect?,luckperms?", LATEST)).toBe("");
+        // Somebody's own LuckPerms, and anything else on the list, stays.
+        expect(protectionFor("java", "MODRINTH", "luckperms,jei?", LATEST)).toBe("luckperms,jei?");
+        // A custom jar is still left exactly as it is.
+        expect(protectionFor("java", "CUSTOM", "coreprotect?,luckperms?", LATEST)).toBe(
+            "coreprotect?,luckperms?"
+        );
+    });
+
     it("leaves a pinned version alone rather than seeding beside it", () => {
         // A pin is somebody saying something more specific than this knows. Seeding
         // the loose entry next to it would leave the image two instructions for one
@@ -282,6 +294,25 @@ describe("a release the plugin guard cannot load on", () => {
         // And nothing on a release it loads on.
         expect(
             (await guardForSave([{ key: "VERSION", value: "1.21.4" }], read)).filter(
+                (entry) => entry.key === PROJECTS_KEY
+            )
+        ).toEqual([]);
+    });
+
+    it("drops the plugin seed when a save moves the server onto a modpack", async () => {
+        const read = vi.fn(
+            async () =>
+                new Map([
+                    ["TYPE", "PAPER"],
+                    ["VERSION", "1.21.1"],
+                    ["MODRINTH_PROJECTS", "coreprotect?,luckperms?,luckperms"]
+                ])
+        );
+        const writes = await guardForSave([{ key: "TYPE", value: "MODRINTH" }], read);
+        expect(writes).toContainEqual({ key: PROJECTS_KEY, value: "luckperms" });
+        // A move between plugin servers leaves the seed alone.
+        expect(
+            (await guardForSave([{ key: "TYPE", value: "PURPUR" }], read)).filter(
                 (entry) => entry.key === PROJECTS_KEY
             )
         ).toEqual([]);

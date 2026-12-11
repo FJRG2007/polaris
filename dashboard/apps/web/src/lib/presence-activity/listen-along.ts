@@ -25,7 +25,7 @@ import { prisma } from "@polaris/db";
 import type * as core from "@polaris/core";
 import { sourceSharedWith } from "./service";
 import { ownOAuthApp, pickOAuthClient } from "@/lib/connections/own-oauth-app";
-import { isLastfmKey } from "@/lib/connections/spotify-search";
+import { isLastfmKey, isLocalKey } from "@/lib/connections/spotify-search";
 import { presenceFor } from "@/lib/presence-service";
 import { readCredential, updateCredential } from "@/lib/connections/store";
 import {
@@ -148,6 +148,12 @@ export async function startListenAlong(
     if (isLastfmKey(track.key)) {
         throw new ListenAlongError(
             "This song comes from their Last.fm. Open it in Spotify to play it from the start."
+        );
+    }
+    // Read from the Spotify app on their computer: the song, not the track.
+    if (isLocalKey(track.key)) {
+        throw new ListenAlongError(
+            "This song is playing in their Spotify app. Open it in Spotify to play it from the start."
         );
     }
     let token: Awaited<ReturnType<typeof listenerToken>>;

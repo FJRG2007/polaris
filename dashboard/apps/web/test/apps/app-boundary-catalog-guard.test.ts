@@ -68,10 +68,10 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, readonly [number,
     },
     "apps/web/src/lib/setup/sidebar-presets.ts": { calendar: [1, PRESETS], games: [3, PRESETS], home: [3, PRESETS], "status-pages": [1, PRESETS] },
     "apps/web/src/components/app-mark.tsx": Object.fromEntries(
-        ["arcade", "calendar", "cloud-servers", "crm", "game-servers", "home", "hospitality", "security-scans", "status-pages", "translate"].map((id) => [id, [1, LOGOS]])
+        ["arcade", "calendar", "cloud-servers", "crm", "finance", "game-servers", "home", "hospitality", "remote-desktops", "security-scans", "status-pages", "translate"].map((id) => [id, [1, LOGOS]])
     ),
     "packages/ui/src/shell/app-logo.tsx": Object.fromEntries(
-        ["arcade", "calendar", "cloud-servers", "crm", "games", "home", "hospitality", "security-scans", "status-pages", "translate"].map((id) => [id, [1, LOGOS]])
+        ["arcade", "calendar", "cloud-servers", "crm", "finance", "games", "home", "hospitality", "remote-desktops", "security-scans", "status-pages", "translate"].map((id) => [id, [1, LOGOS]])
     ),
     "packages/ui/src/shell/product-mark.tsx": Object.fromEntries(["calendar", "crm", "hospitality", "translate"].map((id) => [id, [1, LOGOS]])),
     "apps/web/src/components/phone-tabs.tsx": {

@@ -20,13 +20,25 @@
  * instead of after it.
  */
 
-import { updateServerSettingsAction } from "./minecraft-actions";
+import { readPackLoaderAction, updateServerSettingsAction } from "./minecraft-actions";
+import { isModpackType } from "../../lib/minecraft/runtime";
 import { useGameText, useSchemaText } from "../game-text";
 import { memoryChangeSentence } from "../../lib/minecraft/memory-plan";
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { PROJECTS_KEY, SOFTWARE_KEY, VERSION_KEY } from "../../lib/minecraft/join-guard";
 import type { RefusedPlugin } from "../../lib/minecraft/plugin-load";
-import { Badge, Button, Card, CardBody, cn, Input, ScrollRow, Select, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    FloatingSaveBar,
+    Input,
+    ScrollRow,
+    Select,
+    Skeleton
+} from "@polaris/ui";
 import Link from "next/link";
 import {
     ArrowUpCircle,
@@ -130,7 +142,27 @@ export function MinecraftMods({
     const projectsSetting = settings.find((setting) => setting.key === PROJECTS_KEY);
     const dependenciesSetting = settings.find((setting) => setting.key === DEPENDENCIES_KEY);
     const serverType = settings.find((setting) => setting.key === SOFTWARE_KEY)?.value ?? "";
-    const loader = modrinth.loaderForType(serverType);
+    const modpack = isModpackType(serverType);
+    /** The loader a modpack's own manifest names. Undefined until it is read, null
+     *  when the pack does not say - mods are still kept on the list then, browsed
+     *  across every loader rather than refused. */
+    const [packLoader, setPackLoader] = useState<string | null | undefined>(undefined);
+    useEffect(() => {
+        if (!modpack) return;
+        let live = true;
+        void readPackLoaderAction(installedAppId)
+            .catch(() => null)
+            .then((found) => {
+                if (live) setPackLoader(found);
+            });
+        return () => {
+            live = false;
+        };
+    }, [installedAppId, modpack]);
+    const loader =
+        modrinth.loaderForType(serverType) ??
+        (modpack && packLoader !== undefined ? (packLoader ?? modrinth.ANY_LOADER) : null);
+    const anyLoader = loader === modrinth.ANY_LOADER;
     const version = pinnedVersion(settings.find((setting) => setting.key === VERSION_KEY)?.value);
 
     const installed = useMemo(
@@ -398,6 +430,18 @@ export function MinecraftMods({
         });
     }
 
+    if (!loader && modpack) {
+        return (
+            <Card>
+                <CardBody className="flex flex-col gap-2 py-6">
+                    {[0, 1, 2].map((row) => (
+                        <Skeleton key={row} className="h-16 w-full" />
+                    ))}
+                </CardBody>
+            </Card>
+        );
+    }
+
     if (!loader) {
         return (
             <Card>
@@ -421,6 +465,9 @@ export function MinecraftMods({
         <div className="flex flex-col gap-4">
             {error && <p className="text-sm text-danger">{error}</p>}
             {memoryNote && <p className="text-sm text-muted-foreground">{memoryNote}</p>}
+            {anyLoader && (
+                <p className="text-sm text-muted-foreground">{t("mods.packLoaderUnknown")}</p>
+            )}
 
             <InstalledList
                 installedAppId={installedAppId}
@@ -461,14 +508,16 @@ export function MinecraftMods({
                 }
             />
 
-            <MinecraftClientMods
-                installedAppId={installedAppId}
-                loader={loader}
-                version={version}
-                entries={clientMods}
-                serverEntries={projects}
-                packCommands={packCommands}
-            />
+            {!anyLoader && (
+                <MinecraftClientMods
+                    installedAppId={installedAppId}
+                    loader={loader}
+                    version={version}
+                    entries={clientMods}
+                    serverEntries={projects}
+                    packCommands={packCommands}
+                />
+            )}
 
             <Card>
                 <CardBody className="flex flex-col gap-3">
@@ -479,7 +528,11 @@ export function MinecraftMods({
                                 className="ps-9"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder={t("mods.searchPlaceholder", { loader })}
+                                placeholder={
+                                    anyLoader
+                                        ? t("mods.searchPlaceholderAnyLoader")
+                                        : t("mods.searchPlaceholder", { loader })
+                                }
                                 aria-label={t("mods.searchModrinth")}
                             />
                         </div>
@@ -510,9 +563,13 @@ export function MinecraftMods({
                     </ScrollRow>
 
                     <p className="text-xs text-muted-foreground">
-                        {version
-                            ? t("mods.onlyFor", { loader, version })
-                            : t("mods.onlyForLatest", { loader })}
+                        {anyLoader
+                            ? version
+                                ? t("mods.onlyForAnyLoader", { version })
+                                : t("mods.onlyForAnyLoaderLatest")
+                            : version
+                              ? t("mods.onlyFor", { loader, version })
+                              : t("mods.onlyForLatest", { loader })}
                     </p>
 
                     {results === null ? (
@@ -543,9 +600,11 @@ export function MinecraftMods({
                         <p className="py-6 text-center text-sm text-muted-foreground">
                             {query.trim()
                                 ? t("mods.noMatch", { query: query.trim() })
-                                : version
-                                  ? t("mods.nothingForVersion", { loader, version })
-                                  : t("mods.nothingFor", { loader })}
+                                : anyLoader
+                                  ? t("mods.nothingForAnyLoader")
+                                  : version
+                                    ? t("mods.nothingForVersion", { loader, version })
+                                    : t("mods.nothingFor", { loader })}
                             {!modrinth.isPluginLoader(loader) && ` ${t("mods.serverSideOnly")}`}
                         </p>
                     ) : (
@@ -581,21 +640,24 @@ export function MinecraftMods({
                 looking installed. A fixed position further up would have the same
                 problem at a different scroll depth; being always on screen is the
                 only answer that holds however long the page gets. */}
-            <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-1 py-3 backdrop-blur">
-                {/* What is wrong outranks what would happen, because one of them
-                    stops the other from happening at all. */}
-                {blocking.length > 0 ? (
-                    <p className="text-xs text-danger">
-                        {t("mods.blocking", {
-                            name: blocking[0]?.slug ?? "",
-                            needs: blocking[0]?.needsTitle ?? ""
-                        })}
-                    </p>
-                ) : (
-                    <p className="text-xs text-muted-foreground">
-                        {changed ? t("mods.changesApplyOnTheNext") : t("mods.nothingToApply")}
-                    </p>
-                )}
+            <FloatingSaveBar
+                status={
+                    // What is wrong outranks what would happen, because one of
+                    // them stops the other from happening at all.
+                    blocking.length > 0 ? (
+                        <span className="text-danger">
+                            {t("mods.blocking", {
+                                name: blocking[0]?.slug ?? "",
+                                needs: blocking[0]?.needsTitle ?? ""
+                            })}
+                        </span>
+                    ) : changed ? (
+                        t("mods.changesApplyOnTheNext")
+                    ) : (
+                        t("mods.nothingToApply")
+                    )
+                }
+            >
                 <Button
                     onClick={() => void save()}
                     disabled={pending || !changed || blocking.length > 0}
@@ -612,7 +674,7 @@ export function MinecraftMods({
                     )}
                     {t("mods.saveAndRestart")}
                 </Button>
-            </div>
+            </FloatingSaveBar>
 
             {confirmElement}
         </div>

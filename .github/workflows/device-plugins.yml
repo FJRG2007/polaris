@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs
       - name: Every changed plugin has a new version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,14 +85,15 @@ jobs:
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             file: libpolaris_stream100_node.so
+          # Both macOS modules on one runner: a second macOS job sat queued
+          # until it was cancelled and the whole catalog was never published
+          # (docs/bugs/BUG-0286).
           - platform: darwin-arm64
             os: macos-latest
             target: aarch64-apple-darwin
             file: libpolaris_stream100_node.dylib
-          - platform: darwin-x64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            file: libpolaris_stream100_node.dylib
+            also_platform: darwin-x64
+            also_target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -104,16 +105,22 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.also_target && format('{0},{1}', matrix.target, matrix.also_target) || matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: device-plugins-${{ matrix.platform }}
       - run: cargo build -p polaris-stream100-node --profile release-node --locked --target ${{ matrix.target }}
+      - if: matrix.also_target
+        run: cargo build -p polaris-stream100-node --profile release-node --locked --target ${{ matrix.also_target }}
       - name: Stage the module
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/native/hercules-stream100/${{ matrix.platform }}"
-          cp "target/${{ matrix.target }}/release-node/${{ matrix.file }}" "$RUNNER_TEMP/native/hercules-stream100/${{ matrix.platform }}/stream100.node"
+          stage() {
+            mkdir -p "$RUNNER_TEMP/native/hercules-stream100/$1"
+            cp "target/$2/release-node/${{ matrix.file }}" "$RUNNER_TEMP/native/hercules-stream100/$1/stream100.node"
+          }
+          stage "${{ matrix.platform }}" "${{ matrix.target }}"
+          if [ -n "${{ matrix.also_target }}" ]; then stage "${{ matrix.also_platform }}" "${{ matrix.also_target }}"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}
@@ -134,7 +141,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs clients/device-plugins/scripts/discord.test.mjs
       # A package that changed under a version already published never reaches
       # an app holding that version: refuse it before anything is uploaded.
       - name: Every changed plugin has a new version

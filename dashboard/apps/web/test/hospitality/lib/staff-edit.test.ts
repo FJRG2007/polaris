@@ -27,6 +27,17 @@ vi.mock("@polaris/core/link-password", () => ({
     hashLinkPassword: async (pin: string) => `hash:${pin}`,
     verifyLinkPassword: async (pin: string, hash: string) => hash === `hash:${pin}`
 }));
+// "Works at the venue" (model/staff-venues) read as the venue it names: these people have no other venues.
+const atVenue = <W extends Record<string, unknown>>(w: W): W => {
+    const or = w.OR as Array<{ venueId?: string; alsoVenueIds?: unknown }> | undefined;
+    if (or?.[0]?.venueId !== undefined && or[1]?.alsoVenueIds) {
+        const { OR: _or, ...rest } = w;
+        return { ...rest, venueId: or[0].venueId } as unknown as W;
+    }
+    const and = w.AND as Array<Record<string, unknown>> | undefined;
+    return and ? (Object.assign({}, ...and.map(atVenue)) as W) : w;
+};
+
 vi.mock("@polaris/db", () => {
     const where = (p: Person, w: Record<string, unknown>) =>
         p.venueId === w.venueId &&
@@ -37,10 +48,10 @@ vi.mock("@polaris/db", () => {
     const staff = {
         // A copy, as the database returns: a later update never changes what was read.
         findFirst: async ({ where: w }: { where: Record<string, unknown> }) => {
-            const found = db.staff.find((p) => where(p, w));
-            return found ? { ...found } : null;
+            const found = db.staff.find((p) => where(p, atVenue(w)));
+            return found ? { alsoVenueIds: [], ...found } : null;
         },
-        findMany: async ({ where: w }: { where: Record<string, unknown> }) => db.staff.filter((p) => where(p, w)),
+        findMany: async ({ where: w }: { where: Record<string, unknown> }) => db.staff.filter((p) => where(p, atVenue(w))),
         update: async ({ where: w, data }: { where: { id: string }; data: Partial<Person> }) => Object.assign(db.staff.find((p) => p.id === w.id)!, data)
     };
     return { Prisma: {}, prisma: { hospitalityStaff: staff, $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityStaff: staff }) } };

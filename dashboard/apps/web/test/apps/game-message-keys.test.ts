@@ -30,7 +30,7 @@ describe("a carried game message", () => {
 
     it("writes a hyphenated key in the reader's language", () => {
         const carried = gameMessage("games", "lib.blueprints.shrinking-world.name");
-        expect(gameMessageIn("en-US", carried)).toBe("Shrinking world");
+        expect(gameMessageIn("en-US", carried)).toBe("Growing world");
         expect(gameMessageIn("es-ES", carried)).not.toBe(carried);
     });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { gameWords } from "../../../../../../../screens/game-words";
 import { NextResponse } from "next/server";
 import {
+    ANY_LOADER,
     isCategoryFor,
     newestBuilds,
     pinnedBuild,
@@ -65,9 +66,17 @@ const searchSchema = z.object({
      * Checked against the software catalog rather than a list written out here:
      * five literals kept beside a catalog that grows is a server somebody can
      * create and whose mods screen then refuses to open, which is what happened
-     * to every Quilt, Folia and hybrid server the day the catalog grew.
+     * to every Quilt, Folia and hybrid server the day the catalog grew. A modpack
+     * whose pack does not name its loader is browsed across every loader.
      */
-    loader: z.string().trim().max(32).refine(isBrowsableLoader, "That is not a loader with mods"),
+    loader: z
+        .string()
+        .trim()
+        .max(32)
+        .refine(
+            (loader) => loader === ANY_LOADER || isBrowsableLoader(loader),
+            "That is not a loader with mods"
+        ),
     /** The release the server is on, so nothing without a build for it is
      *  offered. Blank for a server on LATEST, whose release nobody here knows. */
     version: z

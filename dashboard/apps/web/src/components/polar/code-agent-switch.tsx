@@ -30,23 +30,22 @@ export function switchableSources(sources: readonly CodeSource[]): CodeSource[] 
 }
 
 /**
- * Whether the thread offers the switch: a running session on Polaris with a
- * branch to carry the work on, for somebody who may steer it. The same checks
- * the server's `switchRefusal` makes, so the button is never a refusal.
+ * Whether the thread offers the switch: a session on Polaris with a branch to
+ * carry the work on, for somebody who may steer it - running, still starting,
+ * or ended, but not one waiting for a slot. The same checks the server's
+ * `switchRefusal` makes, so the button is never a refusal.
  */
 export function canSwitchAgent(
     thread: {
         readonly canManage: boolean;
-        readonly session: { readonly live: boolean };
         readonly view: { readonly place: string; readonly repoId: string | null; readonly state: string };
     } | null
 ): boolean {
     return Boolean(
-        thread?.session.live &&
-            thread.canManage &&
+        thread?.canManage &&
             thread.view.place === "local" &&
             thread.view.repoId &&
-            thread.view.state !== "starting"
+            thread.view.state !== "queued"
     );
 }
 
@@ -157,7 +156,7 @@ export function CodeAgentSwitch({
                                 disabled={switching}
                             />
                         )}
-                        {failed ? <p className="text-xs text-destructive">{t("session.switch.loadFailed")}</p> : null}
+                        {failed ? <p className="text-xs text-danger">{t("session.switch.loadFailed")}</p> : null}
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="ghost" disabled={switching} onClick={() => setOpen(false)}>

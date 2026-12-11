@@ -20,6 +20,7 @@ import { ShareDialog } from "@/components/access/share-dialog";
 import { OutageTable } from "./outage-table";
 import { MergeGapForm } from "./merge-gap-form";
 import { LineCharts } from "./line-charts";
+import { SpeedTests } from "./speed-tests";
 import * as rules from "@/lib/connectivity/outages";
 import { checkConnectivityAction } from "./actions";
 import { DowntimeHeatmap, spanWith } from "@/components/metrics/downtime-heatmap";
@@ -249,6 +250,8 @@ export function ConnectivityView({ admin }: { admin: boolean }) {
                         </Card>
 
                         <LineCharts admin />
+
+                        {admin ? <SpeedTests /> : null}
 
                         <OutageTable
                             outages={data?.outages ?? null}

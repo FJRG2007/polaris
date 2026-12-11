@@ -52,7 +52,7 @@ vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
     openBrowserDevice: async () => ({ ensureGroup: async () => undefined, sendSealed: spies.sendSealed }),
     browserDeviceId: () => "device-1"
 }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 vi.mock("@/lib/chat/e2ee/sealed-search-index", () => ({ SealedSearchIndex: { open: async () => ({ record: async () => undefined, close: () => undefined }) } }));
 
 const messages = await import("@/lib/chat/messages");

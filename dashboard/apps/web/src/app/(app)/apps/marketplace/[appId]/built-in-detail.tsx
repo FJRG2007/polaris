@@ -71,13 +71,15 @@ export function BuiltInAppDetail({ appId }: { appId: string }) {
                 </p>
             </section>
 
-            {shots.length > 0 ? (
-                <ScreenshotGallery name={entry.name} shots={shots} />
-            ) : (
-                <div className="max-w-2xl overflow-hidden rounded-lg border border-border">
-                    <BuiltInPreview entry={entry} shot={null} />
-                </div>
-            )}
+            <ScreenshotGallery
+                name={entry.name}
+                shots={shots}
+                fallback={
+                    <div className="max-w-2xl overflow-hidden rounded-lg border border-border">
+                        <BuiltInPreview entry={entry} shot={null} />
+                    </div>
+                }
+            />
 
             <DetailSection title={t("detail.about")}>
                 <p className="text-muted-foreground whitespace-pre-line break-words text-sm">

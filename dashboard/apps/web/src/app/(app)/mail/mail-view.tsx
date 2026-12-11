@@ -37,7 +37,7 @@ import { answerSeed } from "./answering";
 import { missingFolderRole, refusalOf, refusalOrFailure } from "./refusal";
 import { UnsubscribeButton } from "./unsubscribe-button";
 import type { MailAction } from "@/lib/mailbox/messages";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { RelativeTime } from "@/components/relative-time";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -358,7 +358,11 @@ export function MailView({
      */
     const [anchor, setAnchor] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
-    const [blocking, setBlocking] = useState<{ accountId: string; address: string } | null>(null);
+    const [blocking, setBlocking] = useState<{
+        accountId: string;
+        address: string;
+        name: string;
+    } | null>(null);
     const [layout, setLayout] = useMailLayout();
 
     /**
@@ -1460,9 +1464,9 @@ export function MailView({
      * message somebody will ever get from an address rather than on the one in
      * front of them - and because what it does is throw mail away.
      */
-    const block = useCallback((accountId: string, address: string) => {
+    const block = useCallback((accountId: string, address: string, name = "") => {
         if (!address) return;
-        setBlocking({ accountId, address });
+        setBlocking({ accountId, address, name });
     }, []);
 
     /**
@@ -1936,7 +1940,8 @@ export function MailView({
                     onConfirm={() =>
                         startBusy(async () => {
                             const outcome = await blockSenderAction(blocking.accountId, {
-                                address: blocking.address,
+                                value: blocking.address,
+                                name: blocking.name,
                                 as: "trash"
                             });
                             setBlocking(null);

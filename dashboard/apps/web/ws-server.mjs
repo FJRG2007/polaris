@@ -41,13 +41,27 @@ import {
     attachServerShell,
     sendPaced,
     createSessionRegistry,
+    endedAccounts,
     positiveInt,
+    readBody,
     safeEqual,
     sessionsRequest
 } from "./terminal-sessions.mjs";
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import {
+    DESKTOP_RDP_PATH,
+    DESKTOP_VNC_PATH,
+    createDesktopGateway,
+    createVolumeSpentSet,
+    desktopCallbacks,
+    gatewayDir,
+    gatewaySecret,
+    probeRequest,
+    sharedTicketKey,
+    ticketKey
+} from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -108,21 +122,9 @@ setInterval(() => void checkStanding(), 60_000).unref();
 
 async function checkStanding() {
     const userIds = [...new Set([...sessions.userIds(), ...liveTerminals.values()])];
-    if (userIds.length === 0) return;
-    try {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/terminal/standing`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify({ userIds }),
-            signal: AbortSignal.timeout(10_000)
-        });
-        if (!res.ok) return;
-        const body = await res.json();
-        const ended = Array.isArray(body?.ended) ? body.ended : [];
-        for (const userId of ended) if (typeof userId === "string") endUser(userId);
-    } catch {
-        // The web app is restarting or busy: asked again in a minute.
-    }
+    // The web app restarting or busy answers none: asked again in a minute.
+    const ended = await endedAccounts({ base: `http://127.0.0.1:${appPort}`, internalKey, userIds });
+    for (const userId of ended) endUser(userId);
 }
 
 // The same port also answers the web app's loopback calls that list, rename and
@@ -164,9 +166,50 @@ const terminalWss = new WebSocketServer({
     handleProtocols: (protocols) => [...protocols][0] ?? false
 });
 
-// Two kinds of socket share the port, told apart by path: terminals, and the
-// runners on people's own computers (under the same edge prefix, so the
-// existing router reaches it).
+/**
+ * Remote desktops (desktop-gateway.mjs): RDP and VNC sessions to the computers
+ * the dashboard signed a ticket for. Their sockets count as live terminals, so
+ * an ended account's sessions are closed with the rest.
+ */
+const desktopSecret = gatewaySecret();
+const desktopKey = ticketKey(desktopSecret);
+// The dashboard signs with the key on the volume it shares with the standalone
+// gateway whenever that volume is mounted, so the sidecar - the fallback while
+// that gateway is missing or down - accepts that key as well as its own.
+// Tickets are spent on the same volume, so one used against the standalone
+// gateway is refused here too.
+const desktopSharedKey = sharedTicketKey(`${gatewayDir()}/secret`);
+const desktops = createDesktopGateway({
+    key: () => [desktopKey, desktopSharedKey()],
+    live: liveTerminals,
+    spent: createVolumeSpentSet(gatewayDir()),
+    ...desktopCallbacks({
+        base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,
+        internalKey: desktopSecret
+    })
+});
+
+/** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
+async function desktopProbe(req) {
+    let input = null;
+    try {
+        input = probeRequest(JSON.parse(await readBody(req, 32 * 1024)));
+    } catch {
+        input = null;
+    }
+    if (!input) return { status: 400, body: { error: "invalid body" } };
+    return { status: 200, body: await desktops.probe(input) };
+}
+const desktopWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4 * 1024 * 1024,
+    // A VNC viewer offers its ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+// Several kinds of socket share the port, told apart by path: terminals, the
+// runners on people's own computers and remote desktops (under the same edge
+// prefix, so the existing router reaches them).
 server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://sidecar").pathname;
     const target =
@@ -174,9 +217,11 @@ server.on("upgrade", (req, socket, head) => {
             ? runnerWss
             : path === TERMINAL_SOCKET_PATH
               ? terminalWss
-              : path === "/api/deploy/ws"
-                ? wss
-                : null;
+              : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
+                ? desktopWss
+                : path === "/api/deploy/ws"
+                  ? wss
+                  : null;
     if (!target) {
         socket.destroy();
         return;
@@ -184,6 +229,12 @@ server.on("upgrade", (req, socket, head) => {
     target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
 });
 runnerWss.on("connection", (ws, req) => runners.acceptRunner(ws, req));
+desktopWss.on("connection", (ws, req) => {
+    ws.on("error", (err) => console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`));
+    const path = new URL(req.url ?? "/", "http://sidecar").pathname;
+    if (path === DESKTOP_VNC_PATH) void desktops.acceptVnc(ws, req);
+    else desktops.acceptRdp(ws);
+});
 terminalWss.on("connection", (ws, req) => {
     ws.on("error", (err) => console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`));
     const header = String(req.headers.authorization ?? "");
@@ -314,6 +365,16 @@ async function handleInternal(req, res) {
         res.end(JSON.stringify(answer.body));
         return;
     }
+    if (url.pathname === "/desktop/probe") {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await desktopProbe(req)
+                : { status: 403, body: { error: "forbidden" } };
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
     if (url.pathname.startsWith("/runner/")) {
         const key = String(req.headers["x-internal-key"] ?? "");
         const answer =
@@ -333,24 +394,6 @@ async function handleInternal(req, res) {
     }, { endUser });
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
-}
-
-function readBody(req, limit = 16 * 1024) {
-    return new Promise((resolve, reject) => {
-        let size = 0;
-        const parts = [];
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size > limit) {
-                reject(new Error("body too large"));
-                req.destroy();
-                return;
-            }
-            parts.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
-        req.on("error", reject);
-    });
 }
 
 /**

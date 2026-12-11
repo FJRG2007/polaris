@@ -268,7 +268,7 @@
         "online": "Connected",
         "offline": "Not connected",
         "remove": "Remove device",
-        "torHint": "Tor is free and more private, but much slower. Some sites block it, and calls or games will not work.",
+        "torHint": "Tor is free and more private, but much slower. Some sites block it, and calls or games will not work. Polaris itself sees this server's address; other sites see only Tor.",
         "standing": {
             "none": "You do not have VPN access. Ask an administrator for it.",
             "suspended": "Your VPN access is suspended. Ask an administrator.",
@@ -352,7 +352,7 @@
             "direct": "This server",
             "tor": "Tor network"
         },
-        "torHint": "Free and more private, but much slower. Only web-style traffic passes.",
+        "torHint": "Free and more private, but much slower. Only web-style traffic passes. Polaris itself sees this server's address; other sites see only Tor.",
         "portHint": "UDP {port} has to be open towards this machine.",
         "privateEndpoint": "That is a private address. Use a public one, or devices outside can't connect, and forward UDP {port} on your router.",
         "devices": "{count} devices",

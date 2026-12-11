@@ -268,7 +268,7 @@
         "online": "Conectado",
         "offline": "Sin conexión",
         "remove": "Quitar equipo",
-        "torHint": "Tor es gratis y más privado, pero mucho más lento. Algunas webs lo bloquean y las llamadas o juegos no funcionan.",
+        "torHint": "Tor es gratis y más privado, pero mucho más lento. Algunas webs lo bloquean y las llamadas o juegos no funcionan. Polaris ve la dirección de este servidor; las demás webs solo ven Tor.",
         "standing": {
             "none": "No tienes acceso a la VPN. Pídeselo a un administrador.",
             "suspended": "Tu acceso a la VPN está suspendido. Pregunta a un administrador.",
@@ -352,7 +352,7 @@
             "direct": "Este servidor",
             "tor": "Red Tor"
         },
-        "torHint": "Gratis y más privado, pero mucho más lento. Solo pasa tráfico tipo web.",
+        "torHint": "Gratis y más privado, pero mucho más lento. Solo pasa tráfico tipo web. Polaris ve la dirección de este servidor; las demás webs solo ven Tor.",
         "portHint": "El puerto UDP {port} debe estar abierto hacia esta máquina.",
         "privateEndpoint": "Es una dirección privada. Usa una pública o no conectarán desde fuera, y redirige el UDP {port} en tu router.",
         "devices": "{count} dispositivos",

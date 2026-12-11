@@ -26,6 +26,7 @@ import { VpnPanel } from "./vpn-panel";
 import { Home, SectionBar, TopBar, useSection } from "./shell";
 import { useWords } from "./words";
 import { UpdaterBroken } from "./updater-broken";
+import { PinHint } from "./pin-hint";
 import type { UpdaterTrouble } from "@/lib/self-update";
 import type { Words } from "@/lib/words";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -512,6 +513,7 @@ export function App(): React.JSX.Element {
                     dismissed={dismissed}
                     onDismiss={dismiss}
                 />
+                <PinHint />
                 {shown === "link" && status.server ? (
                     <LinkPolaris server={status.server} onDone={refresh} />
                 ) : (
@@ -533,6 +535,7 @@ export function App(): React.JSX.Element {
                     dismissed={dismissed}
                     onDismiss={dismiss}
                 />
+            <PinHint />
             <TopBar status={status} onChange={refresh} onOpen={setSection} />
             {status.reach ? <LocalAddress reach={status.reach} onChange={refresh} /> : null}
             {section === "home" ? (

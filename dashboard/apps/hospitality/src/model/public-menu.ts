@@ -17,10 +17,11 @@
  * Pure.
  */
 
+import { priceAt, readDayPrices } from "./menu-days";
 import { allergenList, type Allergen } from "./allergens";
 import { z } from "zod";
 import { areaItem, type AreaItem } from "./area-menu";
-import { clockAt, readSchedule, soldNow, venueZone, type Channel } from "./availability";
+import { clockAt, onSaleNow, readSchedule, venueZone, type Channel } from "./availability";
 import type { ModifierChoiceGroup } from "./modifiers";
 import { modifierGroupSchema } from "./schemas";
 import { selfOrderable } from "./self-order";
@@ -66,7 +67,7 @@ export interface PublicMenu {
 
 export interface MenuSource {
     readonly venue: { readonly name: string; readonly currency: string; readonly country: string; readonly timeZone: string };
-    readonly categories: ReadonlyArray<{ readonly id: string; readonly name: string; readonly color: string; readonly imageUrl: string | null; readonly translations?: unknown }>;
+    readonly categories: ReadonlyArray<{ readonly id: string; readonly name: string; readonly color: string; readonly imageUrl: string | null; readonly translations?: unknown; readonly schedule?: unknown }>;
     readonly products: ReadonlyArray<{
         readonly id: string;
         readonly categoryId: string;
@@ -81,6 +82,8 @@ export interface MenuSource {
         readonly translations?: unknown;
         /** Read with `orderable`: the dish's modifier groups as stored. */
         readonly modifiers?: unknown;
+        /** Prices by day and hour (model/menu-days); absent: none. */
+        readonly dayPrices?: unknown;
     }>;
     /** This venue's own price and availability per product. */
     readonly overrides: ReadonlyArray<{ readonly productId: string; readonly price: number | null; readonly available: boolean }>;
@@ -96,22 +99,27 @@ export interface MenuSource {
     readonly channel?: Channel;
     /** Self-order: each dish carries its choices and whether it is ordered from here. */
     readonly orderable?: boolean;
+    /** Self-order: a dish's choices as the guest gets them (shared groups, prices where the table is); absent: its own groups as stored. */
+    readonly groupsOf?: (product: { readonly id: string }, price: number) => ModifierChoiceGroup[];
 }
 
 const groupsSchema = z.array(modifierGroupSchema).catch([]);
+
+type PublicGroups = NonNullable<PublicMenuProduct["groups"]>;
 
 /** The guest menu of one venue at `at`. Categories and products keep the order they were given in. */
 export function projectMenu(source: MenuSource, at: Date | number): PublicMenu {
     const clock = clockAt(at, venueZone(source.venue));
     const overrides = new Map(source.overrides.map((o) => [o.productId, o]));
+    const categoryHours = new Map(source.categories.map((c) => [c.id, readSchedule(c.schedule)]));
     const products: PublicMenuProduct[] = [];
     for (const p of source.products) {
         const own = overrides.get(p.id);
         const item = source.item
             ? source.item(p)
-            : areaItem({ id: p.id, price: p.price, available: p.available, areaId: p.areaId }, null, own ? { price: own.price, available: own.available } : null, null);
+            : areaItem({ id: p.id, price: priceAt(p.price, readDayPrices(p.dayPrices), clock), available: p.available, areaId: p.areaId }, null, own ? { price: own.price, available: own.available } : null, null);
         if (!item?.listed) continue;
-        if (!soldNow(readSchedule(p.schedule), clock, source.channel ?? "dineIn")) continue;
+        if (!onSaleNow(readSchedule(p.schedule), categoryHours.get(p.categoryId), clock, source.channel ?? "dineIn", item.hours)) continue;
         products.push({
             id: p.id,
             categoryId: p.categoryId,
@@ -122,7 +130,7 @@ export function projectMenu(source: MenuSource, at: Date | number): PublicMenu {
             imageUrl: p.imageUrl ? source.picture(p.imageUrl) : null,
             allergens: allergenList(p.allergens),
             soldOut: !item.available,
-            ...(source.orderable ? { groups: groupsSchema.parse(p.modifiers ?? []), orderable: selfOrderable(p) } : {})
+            ...(source.orderable ? { groups: (source.groupsOf?.(p, item.price) ?? groupsSchema.parse(p.modifiers ?? [])) as PublicGroups, orderable: selfOrderable(p) } : {})
         });
     }
     const used = new Set(products.map((p) => p.categoryId));

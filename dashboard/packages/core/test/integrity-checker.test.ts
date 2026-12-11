@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { createIntegrityChecker, readFiles } from "../src/integrity";
+import { MISSING_MANIFEST_TTL_MS, createIntegrityChecker, memoryBuilds, readFiles } from "../src/integrity";
 
 const ORIGIN = "https://polaris.example";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -70,6 +70,28 @@ describe("shared integrity checker", () => {
         await checker.check(ORIGIN, files);
         await checker.check(ORIGIN, files);
         expect(fetch.mock.calls.filter(([url]) => url.endsWith(`${STAMP}.json`))).toHaveLength(1);
+    });
+
+    it("asks again for a build GitHub had no manifest for, once a minute has passed (BUG-0330)", async () => {
+        // The manifest appears after the server already runs the build: the
+        // first answer is 404, a later one is the manifest.
+        let published = false;
+        const fetch = vi.fn(async (url: string) => {
+            if (url.endsWith("/api/version")) return json({ build: STAMP });
+            if (url.endsWith(`${STAMP}.json`)) return published ? json(MANIFEST) : new Response("", { status: 404 });
+            return new Response("", { status: 404 });
+        });
+        let clock = 0;
+        const checker = createIntegrityChecker(fetch, memoryBuilds(), () => clock);
+        const files = [{ path: "/_next/static/chunks/a.js", digest: A }];
+        expect((await checker.check(ORIGIN, files)).kind).toBe("unverifiable");
+
+        published = true;
+        clock += MISSING_MANIFEST_TTL_MS - 1;
+        expect((await checker.check(ORIGIN, files)).kind).toBe("unverifiable");
+        clock += 1;
+        expect(await checker.check(ORIGIN, files)).toEqual({ kind: "verified", build: STAMP, checked: 1 });
+        expect(fetch.mock.calls.filter(([url]) => url.endsWith(`${STAMP}.json`))).toHaveLength(2);
     });
 
     it("takes only well-formed files from a page", () => {
@@ -146,4 +168,78 @@ describe("a page judged against its own build (BUG-0039)", () => {
         const fetch = fetcher({ "/api/version": new Error("down"), [`${OLD}.json`]: json(OLD_MANIFEST) });
         expect(await createIntegrityChecker(fetch).check(ORIGIN, [oldChunk], OLD)).toEqual({ kind: "verified", build: OLD, checked: 1 });
     });
+});
+
+describe("a page handed files of two builds while an update overlaps them (BUG-0282)", () => {
+    const OLD = createHash("sha256").update("build being replaced").digest("hex").slice(0, 16);
+    const C = `sha256-${createHash("sha256").update("c").digest("base64")}`;
+    const OLD_MANIFEST = {
+        schema: 1,
+        build: OLD,
+        prefixes: ["/_next/static/"],
+        files: { "/_next/static/chunks/a.js": A, "/_next/static/chunks/86435-old.js": C }
+    };
+    const oldChunk = { path: "/_next/static/chunks/86435-old.js", digest: C };
+    const newChunk = { path: "/_next/static/chunks/a.js", digest: A };
+    /** The edge serving both containers: `/api/version` answers each build in turn. */
+    function overlapping(...builds: string[]) {
+        let turn = 0;
+        const manifests = fetcher({ [`${STAMP}.json`]: json(MANIFEST), [`${OLD}.json`]: json(OLD_MANIFEST) });
+        return vi.fn(async (url: string, init: RequestInit) =>
+            url.endsWith("/api/version") ? json({ build: builds[Math.min(turn++, builds.length - 1)] }) : manifests(url, init)
+        );
+    }
+
+    it("calls a new-build page that loaded a genuine chunk of the old build outdated, not changed", async () => {
+        const checker = createIntegrityChecker(overlapping(OLD, STAMP));
+        // Before the update: the server ran the old build.
+        expect(await checker.check(ORIGIN, [oldChunk])).toEqual({ kind: "verified", build: OLD, checked: 1 });
+        // After it: a page of the new build, given the old container's answer, loaded the old chunk.
+        expect(await checker.check(ORIGIN, [newChunk, oldChunk], STAMP)).toEqual({
+            kind: "outdated",
+            build: OLD,
+            current: STAMP,
+            checked: 2
+        });
+    });
+
+    it("remembers the old build in the memory it is given, across a restart of the checker", async () => {
+        const builds = memoryBuilds();
+        await createIntegrityChecker(overlapping(OLD), builds).check(ORIGIN, [oldChunk]);
+        const restarted = createIntegrityChecker(overlapping(STAMP), builds);
+        expect(await restarted.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({ kind: "outdated", build: OLD });
+        expect(await builds.read(ORIGIN)).toEqual([STAMP, OLD]);
+    });
+
+    it("still warns when the stray file's bytes are not the old build's", async () => {
+        const checker = createIntegrityChecker(overlapping(OLD, STAMP));
+        await checker.check(ORIGIN, [oldChunk]);
+        expect(await checker.check(ORIGIN, [newChunk, { ...oldChunk, digest: B }], STAMP)).toEqual({
+            kind: "changed",
+            build: STAMP,
+            paths: ["/_next/static/chunks/86435-old.js"]
+        });
+    });
+
+    it("still warns about a file the page's build lists with other bytes, even if another build has them", async () => {
+        const both = { ...OLD_MANIFEST, files: { ...OLD_MANIFEST.files, "/_next/static/chunks/a.js": C } };
+        const fetch = fetcher({ "/api/version": json({ build: STAMP }), [`${STAMP}.json`]: json(MANIFEST), [`${OLD}.json`]: json(both) });
+        const swapped = { path: "/_next/static/chunks/a.js", digest: C };
+        expect(await createIntegrityChecker(fetch, await seeded(OLD)).check(ORIGIN, [swapped, oldChunk], STAMP)).toMatchObject({
+            kind: "changed",
+            paths: ["/_next/static/chunks/86435-old.js", "/_next/static/chunks/a.js"]
+        });
+    });
+
+    it("still warns about a build this server never answered", async () => {
+        // Only the new build was ever seen: nothing vouches for the old chunk.
+        const checker = createIntegrityChecker(overlapping(STAMP));
+        expect(await checker.check(ORIGIN, [newChunk, oldChunk], STAMP)).toMatchObject({ kind: "changed", paths: [oldChunk.path] });
+    });
+
+    async function seeded(...builds: string[]) {
+        const memory = memoryBuilds();
+        await memory.write(ORIGIN, builds);
+        return memory;
+    }
 });

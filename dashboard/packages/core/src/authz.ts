@@ -15,6 +15,7 @@
  */
 
 import { z } from "zod";
+import { grantingPermissions } from "./permissions";
 
 /** The distinct verbs a Drive resource can be acted on with. */
 export const DRIVE_ACTIONS = ["read", "write", "rename", "delete", "copy", "download"] as const;
@@ -96,6 +97,20 @@ export function evaluateStatements(
     action: string,
     resource: string
 ): AuthzDecision {
+    const broader = grantingPermissions(action);
+    if (broader.length === 1) return evaluateAction(statements, action, resource);
+    const list = [...statements];
+    const decision = evaluateAction(list, action, resource);
+    if (decision !== "implicit-deny") return decision;
+    // An app permission split out of a broader one is still held by whoever holds
+    // the broader one, so a grant stored before the split keeps its reach. A deny
+    // on the finer permission itself was already answered above and still wins.
+    for (const permission of broader.slice(1))
+        if (evaluateAction(list, permission, resource) === "allow") return "allow";
+    return "implicit-deny";
+}
+
+function evaluateAction(statements: Iterable<PolicyStatement>, action: string, resource: string): AuthzDecision {
     let allowed = false;
     for (const statement of statements) {
         if (!statement.actions.some((pattern) => matchesGlob(pattern, action))) continue;

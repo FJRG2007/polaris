@@ -16,6 +16,7 @@ import {
     Database,
     GitBranch,
     Hourglass,
+    Blocks,
     Send,
     Server,
     Workflow,
@@ -97,6 +98,8 @@ import {
 } from "@polaris/ui";
 import { aliasedAppId } from "@/lib/app-aliases";
 import { findApp } from "@/lib/apps/catalog";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { packageStepLabel } from "./package-fields";
 
 type Change = (
     update: (graph: core.AutomationGraph) => core.AutomationGraph,
@@ -116,6 +119,7 @@ export function nodeSubtitle(t: T, node: core.GraphNode): string | null {
     if (node.type === "core.threshold" && typeof config.value === "number")
         return `${comparatorSymbol(String(config.comparator ?? "gt"))} ${config.value}`;
     if (node.type === "core.schedule") return scheduleSummary(t, node.config);
+    if (node.type === "core.package") return packageStepLabel(node.config);
     return null;
 }
 
@@ -181,7 +185,7 @@ export function CanvasEditor({
         const text = core.fragmentText(core.copyFragment(graph, selection.nodes, selection.notes));
         pageClipboard = text;
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
         } catch {
             // The page copy above is enough to paste here.
         }
@@ -836,7 +840,8 @@ const GROUP_ICONS: Partial<Record<catalog.CatalogGroupId, LucideIcon>> = {
     logic: GitBranch,
     timing: Hourglass,
     data: Database,
-    send: Send
+    send: Send,
+    integrations: Blocks
 };
 
 

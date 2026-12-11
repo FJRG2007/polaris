@@ -18,8 +18,10 @@ export const areaInput = z.object({
     surchargeKind: z.enum(["none", "percent", "amount"]).default("none"),
     surchargeValue: z.number().int().min(0).max(1_000_000).default(0),
     minimumSpend: cents.default(0),
-    roomIds: z.array(id).max(50).default([])
-});
+    roomIds: z.array(id).max(50).default([]),
+    /** A delivery-only brand: no rooms, picked on a takeaway or delivery. Absent: kept as it is. */
+    brand: z.boolean().optional()
+}).refine((v) => !(v.brand && v.roomIds.length > 0), { path: ["roomIds"], message: "brandRooms" });
 export type AreaInput = z.infer<typeof areaInput>;
 
 /** Area prices to set; `price` null goes back to the venue's. */
@@ -43,6 +45,10 @@ export const chargesInput = z.object({
 export type ChargesInput = z.infer<typeof chargesInput>;
 
 export const scheduleInput = z.object({ productId: id, schedule: scheduleSchema.nullable() });
+
+/** A product's hours in one area, on top of its own; null takes them off (it sells whenever the product does). */
+export const areaHoursInput = z.object({ areaId: id, productId: id, schedule: scheduleSchema.nullable() });
+export type AreaHoursInput = z.infer<typeof areaHoursInput>;
 
 export const orderPromosInput = z.object({
     orderId: id,

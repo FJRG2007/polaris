@@ -13,7 +13,7 @@
  */
 
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
-import { locateIp, verifyIp, type IpPlace } from "@/lib/integrations/dymo";
+import { locateIp, MAIL_DENY_RULES, verifyEmail, verifyIp, type IpPlace } from "@/lib/integrations/dymo";
 import { readDymoConfig } from "@/lib/integrations/registry";
 import { rememberedVerdict, rememberVerdict } from "@/lib/address-reputation";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
@@ -44,6 +44,27 @@ export async function dymoIpAllowed(
         // Written before the answer is used, so a visitor who reloads is not a
         // second lookup even if the first one turned them away.
         await rememberVerdict(ip, "dymo", config.deny, { allow, reason: reasons[0] ?? null });
+        return allow ? { allowed: true } : { allowed: false, reason: reasons[0] ?? "flagged" };
+    } catch {
+        return { allowed: true };
+    }
+}
+
+/**
+ * Whether an email address a visitor typed into a public form is allowed by the
+ * Dymo integration: refused when Dymo holds it as fraudulent (throwaway and
+ * temporary inboxes included), impossible, or without anywhere to deliver.
+ * Allow-on-error, like `dymoIpAllowed`: no integration, no key, no lookup left
+ * in the budget, or the provider unreachable all let the address through.
+ */
+export async function dymoEmailAllowed(email: string): Promise<{ allowed: boolean; reason?: string }> {
+    const state = await getIntegrationState("dymo");
+    if (!state?.enabled) return { allowed: true };
+    const apiKey = await getIntegrationSecret("dymo");
+    if (!apiKey) return { allowed: true };
+    if (!(await takeServedLookup("dymo"))) return { allowed: true };
+    try {
+        const { allow, reasons } = await verifyEmail(apiKey, email, MAIL_DENY_RULES);
         return allow ? { allowed: true } : { allowed: false, reason: reasons[0] ?? "flagged" };
     } catch {
         return { allowed: true };

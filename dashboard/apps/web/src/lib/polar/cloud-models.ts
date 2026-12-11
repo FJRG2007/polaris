@@ -15,11 +15,12 @@
  */
 
 import { z } from "zod";
-import type { LanguageModel } from "ai";
+import { wrapLanguageModel, type LanguageModel } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogle } from "@ai-sdk/google";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { bedrockStreamFallback } from "@/lib/polar/bedrock-stream";
 import { awsEncode, signAwsRequest } from "@/lib/integrations/aws-sign";
 import { CloudTokenError, entraToken, googleServiceToken, type TokenFetch } from "@/lib/agents/cloud-tokens";
 import {
@@ -87,7 +88,7 @@ export function bedrockSigningFetch(
     }) as typeof fetch;
 }
 
-function bedrockModel(credential: Bedrock, model: string): LanguageModel {
+function bedrockClient(credential: Bedrock, model: string) {
     if (credential.method === "api-key") {
         return createAmazonBedrock({ region: credential.region, apiKey: credential.apiKey })(model);
     }
@@ -99,6 +100,12 @@ function bedrockModel(credential: Bedrock, model: string): LanguageModel {
         baseURL: `https://${bedrockRuntimeHost(credential.region)}`,
         fetch: bedrockSigningFetch(credential)
     })(model);
+}
+
+/** A stream the account or the model refuses is asked again whole
+ *  (`bedrock-stream.ts`). */
+function bedrockModel(credential: Bedrock, model: string): LanguageModel {
+    return wrapLanguageModel({ model: bedrockClient(credential, model), middleware: bedrockStreamFallback() });
 }
 
 /** The header an Azure request authenticates with: the resource key, or an
@@ -152,10 +159,23 @@ export function snowflakeBody(body: Record<string, unknown>): Record<string, unk
     return most === undefined ? rest : { ...rest, max_completion_tokens: most };
 }
 
+/**
+ * A stored cloud key that cannot be read (saved as a bare string, or without
+ * its region). Carries a 401 so the failure reads as "the key" and the chat
+ * offers the edit-key action, never the generic sentence.
+ */
+export class CloudCredentialError extends Error {
+    readonly statusCode = 401;
+    constructor() {
+        super("polar: unreadable cloud credential");
+        this.name = "CloudCredentialError";
+    }
+}
+
 /** The AI SDK model for a stored cloud credential's secret. */
 export function cloudLanguageModel(secret: string, model: string): LanguageModel {
     const credential = readCloudSecret(secret);
-    if (!credential) throw new Error("polar: unreadable cloud credential");
+    if (!credential) throw new CloudCredentialError();
     switch (credential.provider) {
         case "amazon-bedrock":
             return bedrockModel(credential, model);

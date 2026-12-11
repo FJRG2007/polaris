@@ -32,6 +32,9 @@ export interface TurnPlan {
     choice: ModelChoice;
     /** The model asked for when it no longer exists and the first usable one stood in. */
     fellBackFrom: string | null;
+    /** A model picked by hand that nothing else may answer for
+     *  (`pinnedFallsBack` off): a refusal says so and where to change it. */
+    keptToPick: boolean;
 }
 
 /**
@@ -90,7 +93,8 @@ export async function planPolarTurn(
         const attempt = await resolve(next);
         if (typeof attempt !== "string") others.push(attempt);
     }
-    return { resolved: followedBy(userId, resolved, others), choice, fellBackFrom };
+    const keptToPick = routing !== null && !routing.pinnedFallsBack;
+    return { resolved: followedBy(userId, resolved, others), choice, fellBackFrom, keptToPick };
 }
 
 /**

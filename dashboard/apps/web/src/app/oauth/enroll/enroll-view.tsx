@@ -53,21 +53,14 @@ import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { useCodeSending } from "@/components/use-code-sending";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { secretFromUri } from "@/lib/authenticator/totp-uri";
+import { AuthenticatorGuide } from "@/components/authenticator-guide";
 
 /** One way in, as the server decided this deployment can offer it. */
 export interface EnrollmentChoice {
     factor: SecondFactorEnrollment;
     target: string | null;
-}
-
-/** The `secret` query parameter of an otpauth:// URI, for typing by hand when a
- *  camera is not to hand. */
-function secretFromUri(uri: string): string {
-    try {
-        return new URL(uri).searchParams.get("secret") ?? "";
-    } catch {
-        return "";
-    }
 }
 
 const FACTOR_ICON = { totp: KeyRound, email: Mail } as const;
@@ -86,11 +79,14 @@ export function EnrollView({
     name,
     options,
     password,
+    vaultHere = false,
     onDone
 }: {
     account: string;
     name: string;
     options: EnrollmentChoice[];
+    /** This account already has a vault on this instance. Only the enrollment page knows. */
+    vaultHere?: boolean;
     /** The account's password, when whoever rendered this already has it because
      *  it was typed a moment ago. Absent on the enrollment page, which is reached
      *  by a session that may be a day old. */
@@ -170,6 +166,7 @@ export function EnrollView({
                 />
             ) : (
                 <AuthenticatorFactor
+                    vaultHere={vaultHere}
                     {...(password === undefined ? {} : { password })}
                     onArmed={setBackupCodes}
                     onBack={options.length > 1 ? () => setFactor(null) : null}
@@ -315,9 +312,12 @@ export function EmailFactor({
  *  arms it: password, then the secret, then a code that proves the app works. */
 function AuthenticatorFactor({
     password,
+    vaultHere,
     onArmed,
     onBack
 }: {
+    /** This account already has a vault on this instance, so it cannot hold its own second factor. */
+    vaultHere: boolean;
     /** Known already when this is rendered by registering, in which case the
      *  secret is fetched on sight and nothing asks for a password. */
     password?: string;
@@ -461,6 +461,25 @@ function AuthenticatorFactor({
                                 )
                             })}
                         </p>
+                        <AuthenticatorGuide
+                            totpUri={totpUri}
+                            vaultHere={vaultHere}
+                            labels={{
+                                title: t("enroll.authenticator.guide.title"),
+                                desktopHint: t("enroll.authenticator.guide.desktopHint"),
+                                get: t("enroll.authenticator.guide.get"),
+                                openApp: t("enroll.authenticator.guide.openApp"),
+                                openAppNote: t("enroll.authenticator.guide.openAppNote"),
+                                aegisNote: t("enroll.authenticator.guide.aegisNote"),
+                                twofasDesktopNote: t("enroll.authenticator.guide.twofasDesktopNote"),
+                                protonDesktopNote: t("enroll.authenticator.guide.protonDesktopNote"),
+                                vaultName: t("enroll.authenticator.guide.vaultName"),
+                                vaultCopy: t("enroll.authenticator.guide.vaultCopy"),
+                                vaultCopied: t("enroll.authenticator.guide.vaultCopied"),
+                                vaultHint: t("enroll.authenticator.guide.vaultHint"),
+                                vaultBlocked: t("enroll.authenticator.guide.vaultBlocked")
+                            }}
+                        />
                         <label className="flex flex-col gap-1 text-sm">
                             {t("enroll.authenticator.code")}
                             <CodeInput
@@ -535,7 +554,7 @@ function BackupCodes({
                     <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
-                            onClick={() => void navigator.clipboard.writeText(text)}
+                            onClick={() => void writeClipboardText(text)}
                         >
                             {t("enroll.backup.copy")}
                         </Button>

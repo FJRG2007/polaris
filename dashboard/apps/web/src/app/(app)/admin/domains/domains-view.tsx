@@ -22,11 +22,14 @@
  * like a link that did nothing.
  */
 
+import Link from "next/link";
 import { readJson } from "@/lib/read-json";
 import { DomainSetupWizard } from "./setup-wizard";
+import { ApiHostCard } from "./api-host-card";
 import { DnsRecordsCard } from "./dns-records-card";
 import { AddressFollowCard } from "./address-follow-card";
 import { LanSignInCard } from "./lan-sign-in-card";
+import { PublicIpAccessCard } from "./public-ip-access-card";
 import { LanNameCheckCard } from "./lan-name-check-card";
 import { AddressList } from "@/components/address-list";
 import { OwnerDomainsCard } from "./owner-domains-card";
@@ -191,9 +194,16 @@ export function DomainsView() {
                 </PendingCard>
             )}
 
+            <ApiHostCard />
+
             <LanSignInCard
                 view={overview?.lanSignIn}
                 onSaved={(lanSignIn) => apply({ lanSignIn })}
+            />
+
+            <PublicIpAccessCard
+                view={overview?.publicIp}
+                onSaved={(publicIp) => apply({ publicIp })}
             />
 
             <LanNameCheckCard />
@@ -417,6 +427,12 @@ export function AppDomains({
                     onUse={appDomain.setValue}
                 />
             </label>
+            <p className={settingType.hint}>
+                {t("domains.own.noDomain")}{" "}
+                <Link href="/admin/domains/remote-access#polaris-cloud" className="text-primary hover:underline">
+                    {t("domains.own.getCloudName")}
+                </Link>
+            </p>
 
             <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 <span className="flex items-center gap-1.5">

@@ -1058,7 +1058,7 @@ export function BoardView(props: ViewProps) {
                                                     setAddingTo(group.key);
                                                     setDraft("");
                                                 }}
-                                                className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
                                             >
                                                 <Plus className="size-3.5" />
                                             </button>
@@ -1072,7 +1072,7 @@ export function BoardView(props: ViewProps) {
                                                             name: group.label
                                                         })}
                                                         title={t("board.options")}
-                                                        className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
+                                                        className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
                                                     >
                                                         <MoreHorizontal className="size-3.5" />
                                                     </button>
@@ -1207,7 +1207,7 @@ export function BoardView(props: ViewProps) {
 
                 {canAddColumn &&
                     (creating ? (
-                        <section className="flex w-72 shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20">
+                        <section className="flex w-[85vw] shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20 sm:w-72">
                             <ColumnEditor
                                 initial={{ name: "", type: "open", color: "#64748b" }}
                                 submitLabel={t("board.add")}

@@ -22,6 +22,7 @@ const HOME = "not told apart yet: `home` is the Places app's id and also the Ove
 const PLACES_CORE = "not the app: core's own UPS, NAS and machine pages under `/places`, which outlive the Places app";
 const TRANSLATE_WORD = "not the app: the editors' and Chat's own Translate command, and Polar's `translate` usage surface";
 const CALENDAR_WORD = "not the app: a connection flow, a provider API id, a mail invite, a task view, a rail category or a search word named `calendar`";
+const WORD = "not the app: the same word for something else - a private DNS suffix, a sub-agent role, a connector category, a home directory, a sign-in flag";
 const NATIVE = "native: Cloud servers and Security scans are screens of Servers on every Polaris (`native-apps.ts`), never installed or uninstalled";
 
 // --- Backlog: moves to the app's manifest, each with its mechanism ----------
@@ -35,6 +36,8 @@ const PHONE = "backlog: a `phoneTab` manifest field for the phone bar's first ch
 const ARCADE_CALLS = "backlog: Games played inside a call are drawn by Chat; they move to a chat activity surface the arcade bundle registers";
 const GAME_RUNTIMES = "backlog: the game-servers internal runtimes (`ownedBy`), which move with the app's own catalog of runtimes";
 const CRM_HOST = "backlog: the CRM's link into Calendar's booking page; it moves to the Calendar manifest's `integrations` once a cross-app link surface exists";
+const TRANSFER = "backlog: ownership transfer (`lib/transfer`) names this app's pages and permission; they move to the app's manifest once transfer adapters are an app surface";
+const CORE_TEST = "backlog: a core test of the granular permission rules that uses Hospitality's keys as its example; it moves to the app's own tests";
 const LINK_FLOW = "backlog: where linking a calendar account lands (`/calendar`); it moves to a `connections` entry in the Calendar manifest that names its own return page";
 
 export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, readonly [number, string]>>>> = {
@@ -59,6 +62,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/chat/message-menu.tsx": { "id:translate": [1, TRANSLATE_WORD] },
     "apps/web/src/app/(app)/chat/room-actions.ts": { "id:arcade": [1, ARCADE_CALLS], "perm:arcade.calls": [1, PERMISSION], "perm:arcade.open": [1, PERMISSION] },
     "apps/web/src/app/(app)/crm/[[...path]]/page.tsx": { "id:crm": [1, BRIDGE], "route:/crm": [1, BRIDGE] },
+    "apps/web/src/app/(app)/finance/[[...path]]/page.tsx": { "id:finance": [1, BRIDGE], "route:/finance": [1, BRIDGE] },
     "apps/web/src/app/(app)/game-servers/[[...path]]/page.tsx": { "id:game-servers": [1, BRIDGE], "route:/apps/games": [1, BRIDGE] },
     "apps/web/src/app/(app)/games/[[...path]]/page.tsx": { "id:arcade": [1, BRIDGE], "route:/games": [1, BRIDGE] },
     "apps/web/src/app/(app)/home/actions.ts": { "id:home": [1, HOME] },
@@ -94,25 +98,29 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/places/ups/ups-analytics.tsx": { "route:/places": [2, PLACES_CORE] },
     "apps/web/src/app/(app)/places/ups/ups-list-view.tsx": { "route:/places": [3, PLACES_CORE] },
     "apps/web/src/app/(app)/polar/settings/polar-usage.tsx": { "id:translate": [1, TRANSLATE_WORD] },
+    "apps/web/src/app/(app)/remote-desktops/[[...path]]/page.tsx": { "id:remote-desktops": [1, BRIDGE], "route:/remote-desktops": [1, BRIDGE] },
     "apps/web/src/app/(app)/status-pages/[[...path]]/page.tsx": { "id:status-pages": [1, BRIDGE], "route:/status-pages": [1, BRIDGE] },
     "apps/web/src/app/(app)/tasks/list-view.tsx": { "id:calendar": [1, CALENDAR_WORD] },
+    "apps/web/src/app/(app)/transfer-actions.ts": { "route:/apps/games": [1, TRANSFER], "route:/remote-desktops": [1, TRANSFER] },
     "apps/web/src/app/(app)/translate/[[...path]]/page.tsx": { "id:translate": [1, BRIDGE], "route:/translate": [1, BRIDGE] },
     "apps/web/src/app/api/mobile/doors/[deviceId]/open/route.ts": { "perm:home.control": [2, PERMISSION] },
     "apps/web/src/app/api/mobile/doors/route.ts": { "perm:home.read": [1, PERMISSION] },
+    "apps/web/src/app/api/polar/chat/route.ts": { "perm:translate.use": [1, PERMISSION] },
+    "apps/web/src/app/api/polar/widgets/translate/route.ts": { "perm:translate.use": [1, PERMISSION] },
     "apps/web/src/app/cal/[[...path]]/page.tsx": { "id:calendar": [2, BRIDGE], "route:/cal": [1, BRIDGE] },
     "apps/web/src/app/hospitality-link/[[...path]]/page.tsx": { "id:hospitality": [1, BRIDGE], "route:/hospitality-link": [2, BRIDGE] },
     "apps/web/src/app/hospitality-link/manifest.webmanifest/route.ts": { "route:/hospitality-link": [3, BRIDGE] },
     "apps/web/src/app/k/[[...path]]/page.tsx": { "id:home": [2, BRIDGE], "route:/k": [3, BRIDGE] },
     "apps/web/src/app/status/[[...path]]/page.tsx": { "id:status-pages": [2, BRIDGE], "route:/status": [1, BRIDGE] },
     "apps/web/src/app/wall/[[...path]]/page.tsx": { "id:home": [1, BRIDGE], "route:/wall": [1, BRIDGE] },
-    "apps/web/src/components/app-mark.tsx": { "id:arcade": [1, LOGOS], "id:calendar": [1, LOGOS], "id:cloud-servers": [1, LOGOS], "id:crm": [1, LOGOS], "id:game-servers": [1, LOGOS], "id:home": [1, HOME], "id:hospitality": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS], "id:translate": [1, LOGOS] },
+    "apps/web/src/components/app-mark.tsx": { "id:arcade": [1, LOGOS], "id:calendar": [1, LOGOS], "id:cloud-servers": [1, LOGOS], "id:crm": [1, LOGOS], "id:game-servers": [1, LOGOS], "id:home": [1, HOME], "id:hospitality": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS], "id:translate": [1, LOGOS], "id:finance": [1, LOGOS], "id:remote-desktops": [1, LOGOS] },
     "apps/web/src/components/mcp-scope-checklist.tsx": { "id:calendar": [1, CALENDAR_WORD], "id:home": [1, HOME] },
-    "apps/web/src/components/model-keys/add-connection.tsx": { "id:home": [3, HOME] },
-    "apps/web/src/components/model-keys/ai-providers-panel.tsx": { "id:home": [1, HOME] },
+    "apps/web/src/components/model-keys/add-connection.tsx": { "id:home": [4, HOME] },
     "apps/web/src/components/model-keys/connection-hub.tsx": { "id:home": [1, HOME] },
     "apps/web/src/components/model-keys/model-keys-view.tsx": { "id:home": [2, HOME] },
     "apps/web/src/components/phone-tabs.tsx": { "id:calendar": [1, PHONE], "id:home": [1, HOME] },
     "apps/web/src/lib/access/sharing-service.ts": { "perm:home.manage": [1, PERMISSION], "route:/places": [2, PLACES_CORE] },
+    "apps/web/src/lib/agents/connect-options.ts": { "id:home": [1, WORD] },
     "apps/web/src/lib/api-key-scopes.ts": { "id:arcade": [1, SCOPES], "id:calendar": [1, SCOPES], "id:crm": [1, SCOPES], "id:home": [1, HOME], "id:status-pages": [1, SCOPES], "id:translate": [1, SCOPES], "perm:arcade.calls": [3, PERMISSION], "perm:arcade.open": [3, PERMISSION], "perm:calendar.use": [3, PERMISSION], "perm:crm.use": [3, PERMISSION], "perm:games.console": [4, PERMISSION], "perm:games.manage": [4, PERMISSION], "perm:games.moderate": [4, PERMISSION], "perm:games.read": [5, PERMISSION], "perm:home.control": [4, PERMISSION], "perm:home.manage": [4, PERMISSION], "perm:home.read": [5, PERMISSION], "perm:status.manage": [3, PERMISSION], "perm:translate.use": [3, PERMISSION] },
     "apps/web/src/lib/app-aliases.ts": { "id:cloud-servers": [1, NATIVE], "id:home": [1, HOME] },
     "apps/web/src/lib/apps.ts": { "id:calendar": [2, CALENDAR_WORD], "id:home": [2, HOME], "route:/apps/servers/cloud": [1, NATIVE], "route:/apps/servers/security": [1, NATIVE] },
@@ -133,6 +141,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/crm-host.ts": { "perm:calendar.use": [2, PERMISSION], "perm:crm.use": [1, PERMISSION], "route:/calendar": [1, CRM_HOST] },
     "apps/web/src/lib/deck/scopes.ts": { "perm:calendar.use": [1, PERMISSION], "perm:games.manage": [1, PERMISSION], "perm:games.moderate": [1, PERMISSION], "perm:games.read": [1, PERMISSION], "perm:home.control": [1, PERMISSION], "perm:home.manage": [1, PERMISSION], "perm:home.read": [1, PERMISSION] },
     "apps/web/src/lib/desktop-bridge.ts": { "id:home": [1, HOME] },
+    "apps/web/src/lib/documents/reader.ts": { "id:translate": [1, TRANSLATE_WORD] },
     "apps/web/src/lib/google-calendar/service.ts": { "id:calendar": [2, CALENDAR_WORD] },
     "apps/web/src/lib/invite-service.ts": { "perm:games.manage": [1, PERMISSION] },
     "apps/web/src/lib/keep-call.ts": { "route:/cal": [1, ROUTE_TREE], "route:/hospitality-link": [1, ROUTE_TREE], "route:/k": [1, ROUTE_TREE], "route:/status": [1, ROUTE_TREE], "route:/wall": [1, ROUTE_TREE] },
@@ -146,14 +155,20 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/overview/empty-cards.ts": { "id:calendar": [1, OVERVIEW] },
     "apps/web/src/lib/overview/features.ts": { "id:calendar": [1, OVERVIEW] },
     "apps/web/src/lib/overview/overview-service.ts": { "id:calendar": [4, OVERVIEW], "perm:calendar.use": [1, PERMISSION], "perm:games.read": [1, PERMISSION] },
+    "apps/web/src/lib/polar/claude-subscription/server-runtime.ts": { "id:home": [1, WORD] },
+    "apps/web/src/lib/polar/connectors/catalog.ts": { "id:finance": [2, WORD] },
     "apps/web/src/lib/polar/greeting.ts": { "id:calendar": [1, CALENDAR_WORD], "id:home": [1, HOME] },
+    "apps/web/src/lib/polar/intents/detect.ts": { "id:translate": [3, TRANSLATE_WORD] },
+    "apps/web/src/lib/polar/intents/light.ts": { "id:translate": [3, TRANSLATE_WORD] },
+    "apps/web/src/lib/polar/intents/run.ts": { "id:translate": [2, TRANSLATE_WORD] },
     "apps/web/src/lib/polar/usage.ts": { "id:translate": [1, TRANSLATE_WORD] },
     "apps/web/src/lib/polaris-parts.ts": { "id:home": [2, HOME] },
     "apps/web/src/lib/presence-activity/recent.ts": { "id:arcade": [1, ARCADE_CALLS] },
     "apps/web/src/lib/presence-activity/service.ts": { "id:arcade": [1, ARCADE_CALLS], "perm:arcade.calls": [1, PERMISSION] },
     "apps/web/src/lib/setup/setup-wizard.ts": { "id:calendar": [2, PRESETS], "id:crm": [2, PRESETS], "id:game-servers": [2, PRESETS], "id:home": [2, HOME], "id:status-pages": [2, PRESETS] },
     "apps/web/src/lib/setup/sidebar-presets.ts": { "id:calendar": [1, PRESETS], "id:home": [3, HOME], "id:status-pages": [1, PRESETS] },
-    "apps/web/src/lib/site-logo/site.ts": { "id:home": [1, HOME] },
+    "apps/web/src/lib/transfer/adapters/computer.ts": { "perm:remote-desktops.manage": [1, TRANSFER] },
+    "apps/web/src/lib/transfer/adapters/group.ts": { "perm:remote-desktops.manage": [1, TRANSFER] },
     "apps/web/src/lib/translate/server-engines.ts": { "id:translate": [1, TRANSLATE_WORD] },
     "apps/web/src/lib/translate/server-media.ts": { "id:translate": [2, TRANSLATE_WORD] },
     "apps/web/src/lib/unas-alerts.ts": { "route:/places": [1, PLACES_CORE] },
@@ -164,6 +179,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "packages/core/src/entity-match.ts": { "id:calendar": [1, CALENDAR_WORD], "id:home": [1, HOME] },
     "packages/core/src/environment-promotion.ts": { "id:home": [1, HOME] },
     "packages/core/src/games-catalog.ts": { "id:game-servers": [1, GAME_RUNTIMES] },
+    "packages/core/src/granular-permissions.test.ts": { "id:hospitality": [2, CORE_TEST], "perm:hospitality.use": [1, CORE_TEST], "perm:hospitality.manage": [1, CORE_TEST], "perm:hospitality.menu.read": [3, CORE_TEST], "perm:hospitality.orders.write": [1, CORE_TEST], "perm:hospitality.refunds": [1, CORE_TEST], "perm:hospitality.menu.write": [2, CORE_TEST], "perm:hospitality.cash.write": [1, CORE_TEST], "perm:hospitality.settings.write": [1, CORE_TEST] },
     "packages/core/src/minors.ts": { "perm:arcade.calls": [1, PERMISSION], "perm:arcade.open": [1, PERMISSION], "perm:calendar.use": [1, PERMISSION], "perm:crm.use": [1, PERMISSION], "perm:games.console": [1, PERMISSION], "perm:games.manage": [1, PERMISSION], "perm:games.moderate": [1, PERMISSION], "perm:games.read": [1, PERMISSION], "perm:home.control": [1, PERMISSION], "perm:home.manage": [1, PERMISSION], "perm:home.read": [1, PERMISSION], "perm:status.manage": [1, PERMISSION], "perm:translate.use": [1, PERMISSION] },
     "packages/core/src/permissions.ts": { "id:arcade": [2, SCOPES], "id:calendar": [1, SCOPES], "id:crm": [1, SCOPES], "id:game-servers": [4, SCOPES], "id:home": [3, HOME], "id:status-pages": [1, SCOPES], "id:translate": [1, SCOPES], "perm:arcade.calls": [5, PERMISSION], "perm:arcade.open": [5, PERMISSION], "perm:calendar.use": [4, PERMISSION], "perm:crm.use": [4, PERMISSION], "perm:games.console": [6, PERMISSION], "perm:games.manage": [5, PERMISSION], "perm:games.moderate": [6, PERMISSION], "perm:games.read": [9, PERMISSION], "perm:home.control": [5, PERMISSION], "perm:home.manage": [3, PERMISSION], "perm:home.read": [5, PERMISSION], "perm:status.manage": [2, PERMISSION], "perm:translate.use": [4, PERMISSION] },
     "packages/core/src/policy-templates.ts": { "perm:calendar.use": [1, PERMISSION], "perm:games.console": [2, PERMISSION], "perm:games.manage": [2, PERMISSION], "perm:games.moderate": [2, PERMISSION], "perm:games.read": [1, PERMISSION], "perm:home.control": [2, PERMISSION], "perm:home.manage": [3, PERMISSION], "perm:home.read": [1, PERMISSION], "perm:status.manage": [1, PERMISSION] },
@@ -172,10 +188,13 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "packages/core/src/schemas/host.ts": { "id:home": [2, HOME] },
     "packages/core/src/schemas/notifications.ts": { "route:/apps/servers/security": [4, NATIVE], "route:/places": [11, PLACES_CORE] },
     "packages/core/src/schemas/overview.ts": { "id:calendar": [2, OVERVIEW] },
+    "packages/core/src/schemas/quicklinks.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "packages/core/src/schemas/tasks.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "packages/core/src/service-templates.ts": { "id:home": [1, HOME] },
+    "packages/core/src/site-host.ts": { "id:home": [1, WORD] },
+    "packages/core/src/subagent-models.ts": { "id:translate": [2, WORD] },
     "packages/core/src/tv-compat/schema.ts": { "id:home": [2, HOME] },
-    "packages/core/src/waf-own-paths.ts": { "id:calendar": [1, ROUTE_TREE], "id:crm": [1, ROUTE_TREE], "id:game-servers": [1, ROUTE_TREE], "id:home": [1, HOME], "id:hospitality": [1, ROUTE_TREE], "id:status-pages": [1, ROUTE_TREE], "id:translate": [1, ROUTE_TREE] },
+    "packages/core/src/waf-own-paths.ts": { "id:calendar": [1, ROUTE_TREE], "id:crm": [1, ROUTE_TREE], "id:game-servers": [1, ROUTE_TREE], "id:home": [1, HOME], "id:hospitality": [1, ROUTE_TREE], "id:status-pages": [1, ROUTE_TREE], "id:translate": [1, ROUTE_TREE], "id:finance": [1, ROUTE_TREE], "id:remote-desktops": [1, ROUTE_TREE] },
     "packages/genoffice-docs/src/renderer/components/ContextMenu.tsx": { "id:translate": [2, TRANSLATE_WORD] },
     "packages/genoffice-docs/src/renderer/components/Ribbon.tsx": { "id:home": [5, HOME] },
     "packages/genoffice-docs/src/renderer/components/ribbon-tabs.tsx": { "id:translate": [2, TRANSLATE_WORD] },
@@ -183,6 +202,6 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "packages/genoffice-pdf/src/renderer/App.tsx": { "id:home": [4, HOME] },
     "packages/genoffice-slides/src/renderer/components/Ribbon.tsx": { "id:home": [6, HOME], "id:translate": [2, TRANSLATE_WORD] },
     "packages/genoffice-slides/src/renderer/components/ribbon-shared.tsx": { "id:translate": [1, TRANSLATE_WORD] },
-    "packages/ui/src/shell/app-logo.tsx": { "id:cloud-servers": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS] },
+    "packages/ui/src/shell/app-logo.tsx": { "id:cloud-servers": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS], "id:remote-desktops": [1, LOGOS] },
     "packages/ui/src/shell/product-mark.tsx": { "id:calendar": [1, LOGOS], "id:crm": [1, LOGOS], "id:hospitality": [1, LOGOS], "id:translate": [1, LOGOS] }
 };

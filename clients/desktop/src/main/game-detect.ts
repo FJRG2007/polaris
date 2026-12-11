@@ -17,6 +17,12 @@
  * through a compatibility layer is known by its Windows program name, which is
  * the first word of its command line.
  *
+ * Minecraft: Java Edition is the one game that has no program of its own: it
+ * is `javaw`/`java`, like any Java program. So for a Java program alone the
+ * reader also looks at its command line and window title, and keeps only
+ * whether they are Java Edition's client (`isMinecraftCommandLine`,
+ * `isMinecraftTitle`); the command line itself never leaves this module.
+ *
  * The parsers are pure and tested; the reading is not, because it needs the
  * operating system it is reading.
  */
@@ -25,6 +31,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
+import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
 
 /** How often the process list is read. */
 export const CHECK_MS = 15_000;
@@ -46,6 +53,19 @@ export interface RunningProcess {
     readonly path?: string;
     /** On Windows, set on the program whose window is in front: whether that window covers its whole screen. */
     readonly foreground?: "window" | "fullscreen";
+    /**
+     * On Windows, whether the program - or one it started - shows a window on
+     * the desktop (`READER_SOURCE`). Absent where that could not be read, which
+     * is every other system: the program then counts as it always did.
+     */
+    readonly windowed?: boolean;
+    /**
+     * Set on a Java runtime (`javaw.exe`, `java`) whose command line or window
+     * title is Minecraft: Java Edition's (`isMinecraftCommandLine`,
+     * `isMinecraftTitle`). Only this flag leaves the reader - never the command
+     * line or the title themselves.
+     */
+    readonly minecraft?: boolean;
 }
 
 /** What a look returns: bare names where the system gives nothing more. */
@@ -90,26 +110,98 @@ export function parseTasklist(text: string): string[] {
 const MAX_PROCESSES = 5000;
 const MAX_PATH_CHARS = 1024;
 
-/** Every program in the `name<TAB>path<TAB>front` lines `WindowsLister`
- *  reads back, `front` being `f` on the program whose window is in front (`F`
- *  when it covers its screen); a line without a path (a process that could not
- *  be opened, or a shell that only gave names) keeps only its name. */
+/** Every program in the `name<TAB>path<TAB>front<TAB>shown<TAB>mark` lines
+ *  `WindowsLister` reads back, `front` being `f` on the program whose window is
+ *  in front (`F` when it covers its screen) and `shown` `w` when it shows a
+ *  window, `n` when it does not; a line without a path (a process that could
+ *  not be opened, or a shell that only gave names) keeps only its name, and one
+ *  without `shown` (windows that could not be listed) says nothing either way;
+ *  `mark` is `m` on a Java program that is Minecraft: Java Edition. */
 export function parseProcessList(text: string): RunningProcess[] {
     const out: RunningProcess[] = [];
     for (const line of text.split(/\r?\n/)) {
         if (out.length >= MAX_PROCESSES) break;
-        const [rawName = "", rawPath = "", front = ""] = line.split("\t");
+        const [rawName = "", rawPath = "", front = "", shown = "", mark = ""] = line.split("\t");
         const path = rawPath.trim();
         const usable = path.length <= MAX_PATH_CHARS && /^[A-Za-z]:\\/.test(path);
         if (!rawName.trim() && !usable) continue;
         const foreground = front.trim() === "F" ? "fullscreen" : front.trim() === "f" ? "window" : null;
+        const windowed = shown.trim() === "w" ? true : shown.trim() === "n" ? false : null;
         out.push({
             name: programKey(usable ? path : `${rawName.trim()}.exe`),
             ...(usable ? { path } : {}),
-            ...(foreground ? { foreground } : {})
+            ...(foreground ? { foreground } : {}),
+            ...(windowed === null ? {} : { windowed }),
+            ...(mark.trim() === "m" ? { minecraft: true } : {})
         });
     }
     return out;
+}
+
+/**
+ * Minecraft: Java Edition runs on a Java runtime, so its program is `javaw.exe`
+ * (or `java`), the same as every other Java program - which is why that name
+ * alone is never a game. What tells it apart is its command line: the client's
+ * main class, the arguments the official launcher and the common third-party
+ * ones (Prism, MultiMC, CurseForge, Modrinth, Lunar, Fabric, Quilt, Forge,
+ * NeoForge) pass it. Discord matches the same way, an executable plus a piece
+ * of its arguments (arRPC `src/process/index.js`). Lowercased, and with no
+ * quote or backslash, since they are also compiled into `READER_SOURCE`.
+ * A Minecraft server is not playing, so its markers are deliberately absent.
+ */
+export const MINECRAFT_JAVA_MARKERS: readonly string[] = [
+    "net.minecraft.client.main.main",
+    "-dminecraft.launcher.brand=",
+    "--assetsdir",
+    "launch.knot.knotclient",
+    "net.minecraft.launchwrapper.launch",
+    "org.multimc.entrypoint",
+    "org.prismlauncher.entrypoint",
+    "--launchtarget forgeclient",
+    "--launchtarget neoforgeclient",
+    "com.moonsworth.lunar"
+];
+
+/**
+ * Java Edition's window title: "Minecraft 1.21.4", "Minecraft* 1.20.1 - Multiplayer (3rd-party Server)",
+ * or with the mod loader named, "Minecraft NeoForge* 1.21.1 - Singleplayer".
+ */
+export const MINECRAFT_JAVA_TITLE = /^Minecraft(?: [A-Za-z]+)?[*]? [0-9]|^Minecraft$/;
+
+/** The Java runtimes Java Edition runs on, as `programKey` gives them. */
+export const JAVA_PROGRAMS: ReadonlySet<string> = new Set(["java.exe", "javaw.exe", "java", "javaw"]);
+
+/** Whether a Java program's command line is Minecraft: Java Edition's client. */
+export function isMinecraftCommandLine(commandLine: string): boolean {
+    const text = commandLine.toLowerCase();
+    return MINECRAFT_JAVA_MARKERS.some((marker) => text.includes(marker));
+}
+
+/** Whether a Java program's window title is Minecraft: Java Edition's. */
+export function isMinecraftTitle(title: string): boolean {
+    return MINECRAFT_JAVA_TITLE.test(title.trim());
+}
+
+/** A `/proc/<pid>/cmdline` or `ps -o args=` line that is Minecraft: Java
+ *  Edition: its Java program, flagged; anything else is null. */
+export function minecraftFromArgs(args: readonly string[]): RunningProcess | null {
+    const name = programKey(args[0] ?? "");
+    if (!JAVA_PROGRAMS.has(name) || !isMinecraftCommandLine(args.join(" "))) return null;
+    return { name, minecraft: true };
+}
+
+/** Every Minecraft: Java Edition client in `ps -A -o args=` output (macOS),
+ *  where an argument with a space in it cannot be told apart, so the program
+ *  is the first word that names a Java runtime. */
+export function parsePsMinecraft(text: string): RunningProcess[] {
+    const found: RunningProcess[] = [];
+    for (const line of text.split(/\r?\n/)) {
+        const words = line.trim().split(/\s+/);
+        const at = words.findIndex((word) => JAVA_PROGRAMS.has(programKey(word)));
+        const entry = at < 0 ? null : minecraftFromArgs(words.slice(at));
+        if (entry) found.push(entry);
+    }
+    return found;
 }
 
 /** Every program in `ps -A -o comm=` output, which on macOS is a full path. */
@@ -152,6 +244,36 @@ const SHARED_FOLDERS = new Set([
 const HELPER = /crash|report|unins|redist|setup|prereq|easyanticheat|battleye|beservice|webhelper|cefsharp|dotnet/i;
 
 /**
+ * Launchers, tray apps and crash handlers that stay running beside a game, or
+ * long after it, without being it - by program key. Roblox's from Bloxstrap's
+ * own code (it closes `RobloxCrashHandler` together with the player) and the
+ * Roblox launcher's own name; the stores' clients from Playnite's library
+ * plugins (github.com/JosefNemec/PlayniteExtensions, `source/Libraries`).
+ */
+export const NOT_PLAYING: ReadonlySet<string> = new Set([
+    "robloxplayerlauncher.exe", "robloxcrashhandler.exe", "bloxstrap.exe",
+    "steam.exe", "epicgameslauncher.exe", "galaxyclient.exe", "battle.net.exe", "ubisoftconnect.exe"
+]);
+
+/**
+ * The programs that may be a game being played: never a launcher, tray app or
+ * crash handler (`NOT_PLAYING`), and on Windows never a program that shows no
+ * window, itself or through a program it started. A game left running in the
+ * notification area - Roblox closed to the tray, or its player lingering after
+ * its window is gone - is running, not being played. Where windows could not be
+ * read (`windowed` absent: macOS, Linux, a shell that only gave names) a
+ * program counts as it always did, and so does a Store app (under
+ * `WindowsApps`): its window sits inside one `ApplicationFrameHost` owns, so
+ * the app's own process never shows one of its own.
+ */
+export function playable(seen: readonly RunningProcess[]): RunningProcess[] {
+    return seen.filter((entry) => {
+        if (NOT_PLAYING.has(programKey(entry.name))) return false;
+        return entry.windowed !== false || (entry.path !== undefined && /\\windowsapps\\/i.test(entry.path));
+    });
+}
+
+/**
  * Store games' folders made ready to compare, leaving out a drive's root and
  * any folder that holds more than one game (`C:\Program Files`, a Steam
  * library's `common`), so a store record pointing at one never makes every
@@ -161,7 +283,9 @@ const HELPER = /crash|report|unins|redist|setup|prereq|easyanticheat|battleye|be
 export function storeGameFolders(games: readonly StoreGame[]): StoreGame[] {
     return games
         .map((game) => ({ name: game.name.trim(), folder: folderKey(game.folder), ...(game.store ? { store: game.store } : {}) }))
-        .filter((game) => game.name !== "" && /^[a-z]:\\./.test(game.folder) && !SHARED_FOLDERS.has(game.folder.split("\\").at(-1) ?? ""))
+        // A record named after a folder or a runtime ("bin", "java") - what an
+        // older build named a Game Bar match - is never a game's name.
+        .filter((game) => !isGenericGameName(game.name) && /^[a-z]:\\./.test(game.folder) && !SHARED_FOLDERS.has(game.folder.split("\\").at(-1) ?? ""))
         .sort((a, b) => b.folder.length - a.folder.length);
 }
 
@@ -170,6 +294,13 @@ function storeGameOf(path: string, folders: readonly StoreGame[]): StoreGame | n
     const file = folderKey(path);
     if (HELPER.test(programKey(file))) return null;
     return folders.find((game) => file.startsWith(`${game.folder}\\`)) ?? null;
+}
+
+/** Whether a program's path runs through one of the Minecraft launcher's Java runtime folders. */
+export function inMojangRuntime(path: string | undefined): boolean {
+    if (!path) return false;
+    const folders = path.toLowerCase().split(/[\\/]/);
+    return folders.some((folder) => MOJANG_RUNTIME_FOLDERS.includes(folder));
 }
 
 /**
@@ -200,6 +331,8 @@ export function matchGame(
         return {};
     };
     for (const game of custom) {
+        // The dashboard refuses such a name; one saved before it did is skipped too.
+        if (isGenericGameName(game.name)) continue;
         const key = programKey(game.executable);
         if (names.has(key)) return { key, name: game.name, ...storeOf(key) };
     }
@@ -207,10 +340,18 @@ export function matchGame(
         const program = game.programs.find((entry) => names.has(entry));
         if (program) return { key: program, name: game.name, ...storeOf(program) };
     }
+    // Java Edition: the key stays the Java program's own, since that is the
+    // process whose sound the device plugin moves to the Games knob.
+    const java = seen.find((entry) => entry.minecraft === true && JAVA_PROGRAMS.has(programKey(entry.name)));
+    if (java) return { key: programKey(java.name), name: "Minecraft" };
+    // The same Java, run from the official launcher's own runtime folder: it
+    // is Minecraft even when no command line or title could be read.
+    const bundled = seen.find((entry) => JAVA_PROGRAMS.has(programKey(entry.name)) && inMojangRuntime(entry.path));
+    if (bundled) return { key: programKey(bundled.name), name: "Minecraft" };
     if (folders.length === 0) return null;
     for (const entry of seen) {
         const game = entry.path ? storeGameOf(entry.path, folders) : null;
-        if (game) return { key: programKey(entry.name), name: game.name, ...(game.store ? { store: game.store } : {}) };
+        if (game) return { key: programKey(entry.name), name: canonicalGameName(game.name), ...(game.store ? { store: game.store } : {}) };
     }
     return null;
 }
@@ -301,7 +442,7 @@ export function withoutApplications(seen: readonly RunningProcess[], rules: Game
     });
 }
 
-function run(command: string, args: readonly string[]): Promise<string> {
+export function run(command: string, args: readonly string[]): Promise<string> {
     return new Promise((resolve, reject) => {
         execFile(
             command,
@@ -312,23 +453,44 @@ function run(command: string, args: readonly string[]): Promise<string> {
     });
 }
 
+/** Every program in `/proc`, and any Minecraft: Java Edition client among them,
+ *  each command line read once. */
+async function readProc(): Promise<{ names: string[]; minecraft: RunningProcess[] }> {
+    const entries = await readdir("/proc").catch(() => [] as string[]);
+    const names: string[] = [];
+    const minecraft: RunningProcess[] = [];
+    await Promise.all(
+        entries
+            .filter((entry) => /^\d+$/.test(entry))
+            .map(async (pid) => {
+                const raw = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+                names.push(...parseCmdline(raw));
+                const java = minecraftFromArgs(raw.split("\u0000").filter(Boolean));
+                if (java) minecraft.push(java);
+            })
+    );
+    return { names, minecraft };
+}
+
 /** The names of every program running on this computer. */
 export async function runningPrograms(platform: NodeJS.Platform = process.platform): Promise<string[]> {
     if (platform === "win32") return parseTasklist(await run("tasklist", ["/fo", "csv", "/nh"]));
-    if (platform === "linux") {
-        const entries = await readdir("/proc").catch(() => [] as string[]);
-        const names: string[] = [];
-        await Promise.all(
-            entries
-                .filter((entry) => /^\d+$/.test(entry))
-                .map(async (pid) => {
-                    const raw = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
-                    names.push(...parseCmdline(raw));
-                })
-        );
-        return names;
-    }
+    if (platform === "linux") return (await readProc()).names;
     return parsePs(await run("ps", ["-A", "-o", "comm="]));
+}
+
+/** What the watcher looks at on macOS and Linux: every program's name, and a
+ *  Java program flagged when it is Minecraft: Java Edition. On macOS the
+ *  command lines are only read when a Java program is running at all. */
+async function programsElsewhere(platform: NodeJS.Platform): Promise<Seen[]> {
+    if (platform === "linux") {
+        const { names, minecraft } = await readProc();
+        return [...names, ...minecraft];
+    }
+    const names = parsePs(await run("ps", ["-A", "-o", "comm="]));
+    if (!names.some((name) => JAVA_PROGRAMS.has(name))) return names;
+    const minecraft = parsePsMinecraft(await run("ps", ["-A", "-o", "args="]).catch(() => ""));
+    return [...names, ...minecraft];
 }
 
 /** What a `WindowsLister` starts: PowerShell reading commands from its input. */
@@ -353,13 +515,16 @@ const MAX_LIST_CHARS = 4 * 1024 * 1024;
  * `QueryFullProcessImageName` with the least access Windows has
  * (`PROCESS_QUERY_LIMITED_INFORMATION`), which answers for nearly every
  * process, elevated games included, and quickly - where PowerShell's own
- * `Path` walks each process's modules and fails on anything elevated. One
- * line, with no single quote in it, since it travels inside one.
+ * `Path` walks each process's modules and fails on anything elevated. A java
+ * or javaw process that is Minecraft: Java Edition (by its command line or
+ * window title) gets `m` in a fifth column. One line, with no single quote in
+ * it, since it travels inside one.
  */
 const READER_TYPE = "PolarisProcessList";
 export const READER_SOURCE = [
-    "using System;using System.Text;using System.Diagnostics;using System.Runtime.InteropServices;",
+    "using System;using System.Text;using System.Diagnostics;using System.Collections.Generic;using System.Runtime.InteropServices;using System.Text.RegularExpressions;",
     `public static class ${READER_TYPE}{`,
+    "[DllImport(\"ntdll.dll\")]static extern int NtQueryInformationProcess(IntPtr handle,int type,IntPtr buffer,int size,out int needed);",
     "[DllImport(\"kernel32.dll\")]static extern IntPtr OpenProcess(uint access,bool inherit,int id);",
     "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder name,ref uint size);",
     "[DllImport(\"kernel32.dll\")]static extern bool CloseHandle(IntPtr handle);",
@@ -369,15 +534,47 @@ export const READER_SOURCE = [
     "[DllImport(\"user32.dll\")]static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);",
     "[DllImport(\"user32.dll\")]static extern bool GetMonitorInfo(IntPtr monitor,ref Screen info);",
     "[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr window,StringBuilder name,int size);",
+    "[DllImport(\"user32.dll\")]static extern bool EnumWindows(Each f,IntPtr l);",
+    "[DllImport(\"user32.dll\")]static extern bool IsWindowVisible(IntPtr w);",
+    "[DllImport(\"user32.dll\")]static extern IntPtr GetWindow(IntPtr w,uint cmd);",
+    "[DllImport(\"user32.dll\")]static extern int GetWindowLong(IntPtr w,int index);",
+    "[DllImport(\"dwmapi.dll\")]static extern int DwmGetWindowAttribute(IntPtr w,uint attribute,out uint value,uint size);",
+    "[DllImport(\"kernel32.dll\")]static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint id);",
+    "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool Process32FirstW(IntPtr snapshot,ref Entry entry);",
+    "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool Process32NextW(IntPtr snapshot,ref Entry entry);",
+    "[DllImport(\"kernel32.dll\")]static extern bool GetProcessTimes(IntPtr handle,out long created,out long exited,out long kernel,out long user);",
+    "public delegate bool Each(IntPtr w,IntPtr l);",
     "[StructLayout(LayoutKind.Sequential)]public struct Box{public int Left,Top,Right,Bottom;}",
+    "[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct Entry{public uint Size;public uint Usage;public uint Id;public IntPtr Heap;public uint Module;public uint Threads;public uint Parent;public int Base;public uint Flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string File;}",
     "[StructLayout(LayoutKind.Sequential)]public struct Screen{public int Size;public Box Monitor;public Box Work;public uint Flags;}",
-    "public static string Read(){uint front=0;bool full=false;",
+    // Processes owning a visible, unowned, non-tool window with an area that its own app has not cloaked (DWM cloak 1 or 4;
+    // 2 is another virtual desktop) - what the taskbar shows. A tray icon's window is hidden, so it is never one.
+    "static HashSet<uint> Shown(){var ids=new HashSet<uint>();EnumWindows((w,l)=>{if(IsWindowVisible(w)&&GetWindow(w,4)==IntPtr.Zero&&(GetWindowLong(w,-20)&0x80)==0){uint c;if(DwmGetWindowAttribute(w,14,out c,4)!=0)c=0;Box b;",
+    "if((c&5)==0&&GetWindowRect(w,out b)&&b.Right>b.Left&&b.Bottom>b.Top){uint id;GetWindowThreadProcessId(w,out id);if(id!=0)ids.Add(id);}}return true;},IntPtr.Zero);return ids;}",
+    "static long Born(uint id){var h=OpenProcess(0x1000,false,(int)id);if(h==IntPtr.Zero)return 0;long a,b,c,d;var ok=GetProcessTimes(h,out a,out b,out c,out d);CloseHandle(h);return ok?a:0;}",
+    // A shown process's parents, up to four, count as shown too (a launcher whose game process owns the window); a parent
+    // born after its child is a reused id, not the parent, and ends the walk.
+    "static HashSet<uint> Tree(HashSet<uint> shown){var up=new Dictionary<uint,uint>();var s=CreateToolhelp32Snapshot(2,0);if(s!=new IntPtr(-1)){var e=new Entry();e.Size=(uint)Marshal.SizeOf(typeof(Entry));",
+    "if(Process32FirstW(s,ref e)){do{up[e.Id]=e.Parent;}while(Process32NextW(s,ref e));}CloseHandle(s);}var all=new HashSet<uint>(shown);",
+    "foreach(var id in shown){var child=id;for(var i=0;i<4;i++){uint parent;if(!up.TryGetValue(child,out parent)||parent==0||parent==child)break;var pb=Born(parent);var cb=Born(child);if(pb==0||cb==0||pb>cb)break;all.Add(parent);child=parent;}}return all;}",
+    // Minecraft: Java Edition runs as java/javaw, so only those two have their command line (ProcessCommandLineInformation,
+    // with the same limited access) and window title checked; neither leaves the reader, only the `m` it decides.
+    `static readonly string[] Marks={${MINECRAFT_JAVA_MARKERS.map((mark) => JSON.stringify(mark)).join(",")}};`,
+    `static readonly string Title=${JSON.stringify(MINECRAFT_JAVA_TITLE.source)};`,
+    "static string Cmd(int id){var h=OpenProcess(0x1000,false,id);if(h==IntPtr.Zero)return \"\";var b=IntPtr.Zero;try{int n;NtQueryInformationProcess(h,60,IntPtr.Zero,0,out n);",
+    "if(n<=0||n>70000)return \"\";b=Marshal.AllocHGlobal(n);if(NtQueryInformationProcess(h,60,b,n,out n)!=0)return \"\";int len=Marshal.ReadInt16(b)&0xFFFF;var at=Marshal.ReadIntPtr(b,IntPtr.Size);",
+    "return at==IntPtr.Zero?\"\":Marshal.PtrToStringUni(at,len/2);}finally{if(b!=IntPtr.Zero)Marshal.FreeHGlobal(b);CloseHandle(h);}}",
+    "static bool Mine(Process p){var k=p.ProcessName.ToLowerInvariant();if(k!=\"java\"&&k!=\"javaw\")return false;",
+    "try{var c=Cmd(p.Id).ToLowerInvariant();foreach(var m in Marks)if(c.Contains(m))return true;}catch{}try{return Regex.IsMatch(p.MainWindowTitle.Trim(),Title);}catch{}return false;}",
+    "public static string Read(){uint front=0;bool full=false;HashSet<uint> seen=null;",
+    "try{var shown=Shown();if(shown.Count>0)seen=Tree(shown);}catch{}",
     "try{var w=GetForegroundWindow();if(w!=IntPtr.Zero){GetWindowThreadProcessId(w,out front);var c=new StringBuilder(64);GetClassName(w,c,64);var k=c.ToString();",
     "if(k!=\"Progman\"&&k!=\"WorkerW\"){Box b;var m=new Screen();m.Size=Marshal.SizeOf(typeof(Screen));",
     "if(GetWindowRect(w,out b)&&GetMonitorInfo(MonitorFromWindow(w,2),ref m))full=b.Left<=m.Monitor.Left&&b.Top<=m.Monitor.Top&&b.Right>=m.Monitor.Right&&b.Bottom>=m.Monitor.Bottom;}}}catch{}",
     "var o=new StringBuilder();foreach(var p in Process.GetProcesses()){string path=\"\";",
     "try{var h=OpenProcess(0x1000,false,p.Id);if(h!=IntPtr.Zero){var s=new StringBuilder(1024);uint n=1024;if(QueryFullProcessImageName(h,0,s,ref n))path=s.ToString();CloseHandle(h);}}catch{}",
-    "try{o.Append(p.ProcessName).Append(\"\\t\").Append(path);if(front!=0&&p.Id==front)o.Append(full?\"\\tF\":\"\\tf\");o.Append(\"\\n\");}catch{}p.Dispose();}return o.ToString();}}"
+    "try{o.Append(p.ProcessName).Append(\"\\t\").Append(path).Append(\"\\t\");if(front!=0&&p.Id==front)o.Append(full?\"F\":\"f\");",
+    "if(seen!=null)o.Append(seen.Contains((uint)p.Id)?\"\\tw\":\"\\tn\");if(Mine(p)){if(seen==null)o.Append(\"\\t\");o.Append(\"\\tm\");}o.Append(\"\\n\");}catch{}p.Dispose();}return o.ToString();}}"
 ].join("");
 
 /** One list: the compiled reader, or the bare names when it could not be compiled. */
@@ -447,6 +644,46 @@ export const KEYS_SOURCE = [
     "for(var i=keys.Length-1;i>=0;i--)keybd_event((byte)keys[i],0,Ext(keys[i])|2u,UIntPtr.Zero);",
     "return \"sent\";}}"
 ].join("");
+
+/**
+ * The media session the Spotify app publishes to Windows (System Media
+ * Transport Controls, what the volume flyout shows), awaited through
+ * `AsTask` because Windows PowerShell 5.1 cannot await a WinRT call itself.
+ * Where WinRT cannot be loaded, `$polarisAsTask` stays empty and the look
+ * falls back to the window title.
+ */
+export const MEDIA_SETUP = [
+    "try { Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop;",
+    "$polarisAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation?1' })[0];",
+    "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime];",
+    "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]",
+    "} catch { $polarisAsTask = $null }\n",
+    "function PolarisAwait($op, $type) { $t = $polarisAsTask.MakeGenericMethod($type).Invoke($null, @($op)); if ($t.Wait(2000)) { $t.Result } else { $null } }\n"
+].join(" ");
+
+const MEDIA_TYPE = "Windows.Media.Control.GlobalSystemMediaTransportControlsSession";
+
+/**
+ * What the Spotify app is playing, only looked at while it runs: `r` when it
+ * does, then `g` with the media session's status, title, artist, album,
+ * position and length in milliseconds, or - with no session to read - `t`
+ * with each window title it has. Fields are tab-separated; any whitespace in
+ * them is folded to one space so a title cannot break a line.
+ */
+export const SPOTIFY_COMMAND = [
+    "$T = [char]9; $p = @(Get-Process -Name Spotify -ErrorAction SilentlyContinue);",
+    "if ($p.Count -gt 0) { 'r'; $done = $false;",
+    "if ($polarisAsTask) { try {",
+    `$m = PolarisAwait ([${MEDIA_TYPE}Manager]::RequestAsync()) ([${MEDIA_TYPE}Manager]); $s = $null;`,
+    "if ($m) { $s = @($m.GetSessions() | Where-Object { $_.SourceAppUserModelId -like '*Spotify*' })[0] };",
+    `if ($s) { $i = PolarisAwait ($s.TryGetMediaPropertiesAsync()) ([${MEDIA_TYPE}MediaProperties]);`,
+    "$b = $s.GetPlaybackInfo(); $l = $s.GetTimelineProperties(); $pos = $l.Position;",
+    "if ([string]$b.PlaybackStatus -eq 'Playing' -and $l.LastUpdatedTime.Year -gt 2000) { $pos = $pos + ([DateTimeOffset]::Now - $l.LastUpdatedTime) };",
+    "if ($i) { 'g' + $T + [string]$b.PlaybackStatus + $T + ($i.Title -replace '\\s+', ' ') + $T + ($i.Artist -replace '\\s+', ' ') + $T + ($i.AlbumTitle -replace '\\s+', ' ')",
+    "+ $T + [int64]$pos.TotalMilliseconds + $T + [int64]($l.EndTime - $l.StartTime).TotalMilliseconds; $done = $true } } } catch { } };",
+    "if (-not $done) { foreach ($w in $p) { if ($w.MainWindowTitle) { 't' + $T + ($w.MainWindowTitle -replace '\\s+', ' ') } } } };",
+    `'${LIST_END}'\n`
+].join(" ");
 
 const GLANCE_COMMAND = `if ('${GLANCE_TYPE}' -as [type]) { [${GLANCE_TYPE}]::Read() }; '${LIST_END}'\n`;
 
@@ -536,6 +773,17 @@ export class WindowsLister {
         });
     }
 
+    /**
+     * What the Spotify app is doing (`SPOTIFY_COMMAND`), as the shell wrote it.
+     * A shell that does not answer is a rejection, started again on the next ask.
+     */
+    spotify(): Promise<string> {
+        return this.ask(SPOTIFY_COMMAND, (text) => text).catch((error: unknown) => {
+            this.stop();
+            throw error;
+        });
+    }
+
     /** Press `codes` (Windows virtual-key codes, 1-254) as one hotkey. Answers whether the shell sent them. */
     async sendKeys(codes: readonly number[]): Promise<boolean> {
         if (codes.length === 0 || codes.length > 8 || !codes.every((code) => Number.isInteger(code) && code >= 1 && code <= 254)) return false;
@@ -567,6 +815,7 @@ export class WindowsLister {
         child.stdin.write(`try { Add-Type -TypeDefinition '${READER_SOURCE}' -ErrorAction Stop } catch { }\n`);
         child.stdin.write(`try { Add-Type -TypeDefinition '${GLANCE_SOURCE}' -ErrorAction Stop } catch { }\n`);
         child.stdin.write(`try { Add-Type -TypeDefinition '${KEYS_SOURCE}' -ErrorAction Stop } catch { }\n`);
+        child.stdin.write(MEDIA_SETUP);
         this.child = child;
         this.fresh = true;
         return child;
@@ -631,7 +880,7 @@ export function sharedWindowsLister(): WindowsLister {
 
 /** The watcher's look: the open shell on Windows, `runningPrograms` elsewhere. */
 function watchedPrograms(): () => Promise<readonly Seen[]> {
-    if (process.platform !== "win32") return () => runningPrograms();
+    if (process.platform !== "win32") return () => programsElsewhere(process.platform);
     return () => sharedWindowsLister().list();
 }
 
@@ -728,7 +977,7 @@ export class GameWatcher {
         }
         const rules = this.kindRules();
         const counted = withoutApplications(programs.map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry)), rules);
-        const found = matchGame(counted, [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const found = matchGame(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
         this.followFront(counted, found?.key ?? null);
         const same = found && this.current && found.key === this.current.key && found.name === this.current.name && found.store === this.current.store;
         if (same) {

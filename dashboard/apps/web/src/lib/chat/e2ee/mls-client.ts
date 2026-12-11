@@ -41,7 +41,7 @@
  * 404 and no screen constructs a device.
  */
 
-import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
+import { MAX_STUCK_ROWS, MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
@@ -384,11 +384,23 @@ export interface MlsDeviceOptions {
     vouch?: (channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) => Promise<Set<string> | null>;
 }
 
+/** A message sealed and signed by this device, as `send-sealed` and `schedule-sealed` carry it. */
+type Seal = { clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string };
+/** The roster a send sealed without catching up names, for the server to check (`send-sealed`'s `current`). */
+type CurrentRoster = { accounts: string[]; devices: string[]; ciphersuite: 0x004f };
+
 export class MlsDevice {
     readonly address: string;
     private readonly ciphersuite: number;
     /** Messages read while catching up before a send, handed out by the next `sync`. */
     private readonly inbox: MlsApplication[] = [];
+    /**
+     * Conversations whose last catch-up before a send left nothing for the
+     * roster to do: the next send seals at once and the server checks what
+     * the catch-up would have found (`send-sealed` with `current`), one round
+     * trip instead of two (BUG-0224). A hint only: a refused send catches up.
+     */
+    private readonly settled = new Set<string>();
     /** Group ids and cursors belong to one member: a device whose store was lost starts with none. */
     private readonly scope: string;
     /** History keys this run holds, by `${channelId}/${epoch}` (the persisted ones load on first use). */
@@ -655,11 +667,12 @@ export class MlsDevice {
      * `reconcile` without the migrated history: the leaves brought in line
      * with the roster. `asked` is a roster answer for this very copy of the
      * group (same group, same epoch, so the same leaves), asked while it
-     * caught up; without it the roster is asked now.
+     * caught up; without it the roster is asked now. Answers whether it left
+     * nobody for a later send to add (`settled`).
      */
-    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<void> {
+    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<boolean> {
         const found = await (asked ?? this.askRoster(channelId, this.requireGroup(channelId)));
-        if (!found) return;
+        if (!found) return false;
         const { departed, joinable, retired } = found;
         departed.delete(this.options.userId);
         retired.delete(this.address);
@@ -673,13 +686,18 @@ export class MlsDevice {
         // here, its closed device would be one more leaf every later commit
         // encrypts to, and past the headroom no commit fits (docs row 12).
         const headroom = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
-        const adding = [...joinable]
-            .filter((id) => !present.has(id) && !departed.has(id))
-            .slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
-        if (!adding.length) return;
-        await this.addAccounts(channelId, adding).catch((caught: unknown) => {
-            console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
-        });
+        const newcomers = [...joinable].filter((id) => !present.has(id) && !departed.has(id));
+        const adding = newcomers.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
+        // Whether nobody is left for a later send to add: what lets that send skip the catch-up.
+        const everyone = adding.length === newcomers.length;
+        if (!adding.length) return everyone;
+        return this.addAccounts(channelId, adding).then(
+            () => everyone,
+            (caught: unknown) => {
+                console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
+                return false;
+            }
+        );
     }
 
     /** The device addresses holding a leaf in this copy of the group, this device's own among them. */
@@ -808,7 +826,7 @@ export class MlsDevice {
      */
     async sendSealed(
         channelId: string,
-        /** The content, or its promise: awaited only once the group is caught up, so what it waits on runs beside that. */
+        /** The content, or its promise: awaited only once the group is caught up (or known current), so what it waits on runs beside that. */
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: {
             clientKey?: string;
@@ -823,8 +841,8 @@ export class MlsDevice {
             forum?: { tagIds: readonly string[] };
         } = {}
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
-        const answer = await this.send({
+        const clientKey = options.clientKey ?? crypto.randomUUID();
+        const store = (seal: Seal, current?: CurrentRoster) => this.send({
             op: "send-sealed",
             channelId,
             device: this.options.device,
@@ -838,9 +856,34 @@ export class MlsDevice {
             epoch: seal.epoch,
             senderLeaf: seal.senderLeaf,
             ciphertext: seal.ciphertext,
-            signature: seal.signature
+            signature: seal.signature,
+            ...(current ? { current } : {})
         });
-        return String(answer.id);
+        // In a conversation whose last catch-up found nothing to do, sealed at
+        // once: the catch-up's round trip was most of what a sealed message
+        // took longer than a plain one to arrive (BUG-0224). The server stores
+        // it only over the group as it stands with nothing for the roster to
+        // do; anything else is refused and it is sealed again the long way.
+        const current = this.settled.has(channelId) ? this.currentRoster(channelId) : null;
+        if (current) {
+            try {
+                return String((await store(await this.sealHeld(channelId, plaintext, clientKey), current)).id);
+            } catch (caught) {
+                if (!(caught instanceof MlsRequestError && (caught.reason === "staleEpoch" || caught.reason === "rosterChanged"))) throw caught;
+                this.settled.delete(channelId);
+            }
+        }
+        return String((await store(await this.sealCurrent(channelId, plaintext, clientKey))).id);
+    }
+
+    /** This copy's roster as `send-sealed` checks it; null when it is past one `roster` page (asked the long way then). */
+    private currentRoster(channelId: string): CurrentRoster | null {
+        const groupId = this.groupOf(channelId);
+        if (!groupId) return null;
+        const accounts = this.rosterAccounts(groupId);
+        const devices = this.leafAddresses(groupId).filter((address) => address !== this.address);
+        if (!accounts.length || accounts.length > ROSTER_PAGE || devices.length > ROSTER_PAGE) return null;
+        return { accounts, devices, ciphersuite: this.ciphersuite as 0x004f };
     }
 
     /**
@@ -903,7 +946,7 @@ export class MlsDevice {
      * The group brought up to date, then `plaintext` sealed under its current
      * epoch's history key and signed by this device, bound to `clientKey`.
      */
-    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<{ clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string }> {
+    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
         const before = this.requireGroup(channelId);
         const epochBefore = this.member.epoch(before);
         // The roster is asked while the log is read, not after it: one round
@@ -915,7 +958,13 @@ export class MlsDevice {
         await this.pull(channelId);
         const caughtUp = this.requireGroup(channelId);
         const unmoved = toText(caughtUp) === toText(before) && this.member.epoch(caughtUp) === epochBefore;
-        await this.reconcileLeaves(channelId, unmoved ? ahead : undefined);
+        if (await this.reconcileLeaves(channelId, unmoved ? ahead : undefined)) this.settled.add(channelId);
+        else this.settled.delete(channelId);
+        return this.sealHeld(channelId, plaintext, clientKey);
+    }
+
+    /** `plaintext` sealed over the group as this copy holds it, with no catch-up first. */
+    private async sealHeld(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
         void this.shareEpochKeys(channelId);
@@ -1410,7 +1459,8 @@ export class MlsDevice {
     /**
      * The conversation's history key for an epoch: the one this device read or
      * made (this run, or kept from an earlier one), else the envelope sealed to
-     * this account. Null when none of them exists.
+     * this account, else - for an epoch past the one this device is at - the
+     * group's log read up to it. Null when none of them exists.
      */
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
@@ -1441,10 +1491,15 @@ export class MlsDevice {
             return kept;
         }
         const account = this.options.account;
-        if (!account) return null;
+        if (!account) {
+            const fromLog = await this.keyFromLog(channelId, epoch);
+            // The account key arrived while the log was read (a hand-over answered as the chat
+            // opened): every row waiting on this lookup opens with the account's envelope instead.
+            return fromLog ?? (this.options.account ? this.findHistoryKey(channelId, epoch) : null);
+        }
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
-        if (!found) return null;
+        if (!found) return this.keyFromLog(channelId, epoch);
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
         const envelope = fromText(found.envelope);
         let key: Uint8Array | null = null;
@@ -1458,6 +1513,29 @@ export class MlsDevice {
         this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
+    }
+
+    /**
+     * A key for an epoch this device's copy of the group has not reached yet,
+     * read where the group sends it: the device that moved the group on sends
+     * the epoch's key to the group as its next message. A row sealed in a later
+     * epoch than this device is at means commits wait in the log - another
+     * device joining after this one did (BUG-0232) - and nothing else reads the
+     * log here before the row is opened. A device without the account key had
+     * no other way to the key, and waited for good. Null for an epoch this
+     * device is already at or past, or a group it is not in: the log holds no
+     * key for those that it has not read already.
+     */
+    private async keyFromLog(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+        const groupId = this.groupOf(channelId);
+        if (!groupId || epoch <= this.member.epoch(groupId)) return null;
+        try {
+            await this.pull(channelId);
+        } catch (caught) {
+            console.warn("polaris: the conversation's log could not be read for a history key:", caught);
+            return null;
+        }
+        return this.historyKeys.get(`${channelId}/${epoch}`) ?? null;
     }
 
     /**
@@ -1528,19 +1606,25 @@ export class MlsDevice {
             sealed.add(recipient);
             envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
         };
+        const own = this.options.userId;
         if (this.options.account) {
-            await seal(this.options.userId, this.options.account.hpkePublicKey);
+            await seal(own, this.options.account.hpkePublicKey);
             this.ownChecked.add(`${channelId}/${epoch}`);
         }
-        // Never sealed to this account under a key the server handed out: its own is `account`.
-        sealed.add(this.options.userId);
-        const recipients = others.filter((id) => !sealed.has(id));
+        const recipients = others.filter((id) => id !== own && !sealed.has(id));
         // Only to keys the key log vouches for, when this device has the log's word to ask.
         const sealVouched = async (found: { userId: string; hpkePublicKey: string }[]) => {
             const served = found.map((f) => ({ userId: f.userId, hpkePublicKey: fromText(f.hpkePublicKey) }));
             const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
             if (this.options.vouch && !vouched) throw new Error("the key log could not be asked");
-            for (const key of served) if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            for (const key of served) {
+                // This account under a key the server handed out only when the key log vouches for it, and only
+                // on a device without the account key (its own is `account`). A device signed in before the key
+                // existed moves the group on when it joins, and sealed the new epoch to every member but its own
+                // account: the account's other devices outside the group never found that epoch's key (BUG-0259).
+                if (key.userId === own && (this.options.account || !vouched)) continue;
+                if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            }
         };
         if (recipients.length) {
             const answer = await this.send({ op: "account-keys", channelId, userIds: recipients });
@@ -1653,6 +1737,25 @@ export class MlsDevice {
         if (!distinct.length) return;
         await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch((caught: unknown) => {
             console.warn("polaris: the keys of waiting messages could not be asked for:", caught);
+        });
+    }
+
+    /**
+     * Tell the server that `rows` sealed messages of this conversation have
+     * waited on this device past the bound (`STUCK_AFTER_MS`, BUG-0232), and
+     * whether it holds the account key, so a device that never opens what it
+     * is sent shows in the server's log. Nothing a message says, and no key.
+     * Best effort.
+     */
+    async reportStuck(channelId: string, rows: number): Promise<void> {
+        await this.send({
+            op: "report-stuck",
+            channelId,
+            device: this.options.device,
+            rows: Math.min(Math.max(1, Math.floor(rows)), MAX_STUCK_ROWS),
+            holdsAccountKey: this.holdsAccountKey
+        }).catch((caught: unknown) => {
+            console.warn("polaris: messages stuck on this device could not be reported:", caught);
         });
     }
 

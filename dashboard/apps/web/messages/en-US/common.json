@@ -55,7 +55,7 @@
             "offlineBody": "It'll retry as soon as the connection is back.",
             "updatedTitle": "Polaris was updated while this page was open",
             "brokeTitle": "This page stopped working",
-            "updatedBody": "{surface, select, app {This window is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is lost.} other {This tab is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is lost.}}",
+            "updatedBody": "{surface, select, app {This window is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is kept.} other {This tab is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is kept.}}",
             "againBody": "It failed the same way again, so trying once more will not clear it. Reload to pick up a new build, or send what is below to whoever is looking at it.",
             "brokeBody": "{surface, select, app {The rest of Polaris is still running. Try again - and if an update landed under this window, Polaris says so at the corner of the screen.} other {The rest of Polaris is still running. Try again - and if an update landed under this tab, Polaris says so at the corner of the screen.}}",
             "reference": "Reference: {digest}",
@@ -321,7 +321,20 @@
         "notFound": "This is no longer here."
     },
     "slowSubmit": {
+        "securing": "Securing this device",
         "protecting": "Securing your account with encryption",
         "working": "Almost there..."
+    },
+    "copyFallback": {
+        "title": "Copy it by hand",
+        "description": "The copy was blocked. The text is selected: press and hold it and choose Copy, or use your keyboard's copy shortcut.",
+        "valueLabel": "Text to copy",
+        "copy": "Copy",
+        "close": "Close",
+        "stillBlocked": "Still blocked. Press and hold the text, then choose Copy."
+    },
+    "listFilter": {
+        "search": "Search this list",
+        "noMatch": "Nothing matches \"{query}\"."
     }
 }

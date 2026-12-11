@@ -91,14 +91,14 @@ describe("drawn from them", () => {
             ["Customer screen", "/hospitality/display", "Floor", null],
             ["Kitchen", "/hospitality/kitchen", "Kitchen", null],
             ["Pass", "/hospitality/pass", "Kitchen", null],
-            ["Register", "/hospitality/till", "Sales", "hospitality.manage"],
-            ["Reports", "/hospitality/reports", "Sales", "hospitality.manage"],
-            ["Customers", "/hospitality/customers", "Sales", "hospitality.manage"],
+            ["Register", "/hospitality/till", "Sales", "hospitality.cash.read"],
+            ["Reports", "/hospitality/reports", "Sales", "hospitality.reports.read"],
+            ["Customers", "/hospitality/customers", "Sales", "hospitality.customers.manage"],
             ["Menu", "/hospitality/menu", "Management", null],
-            ["Stock", "/hospitality/stock", "Management", "hospitality.manage"],
+            ["Stock", "/hospitality/stock", "Management", "hospitality.stock.read"],
             ["Clock", "/hospitality/clock", "Management", null],
-            ["Devices", "/hospitality/devices", "Administration", "hospitality.manage"],
-            ["Settings", "/hospitality/settings", "Administration", "hospitality.manage"]
+            ["Devices", "/hospitality/devices", "Administration", "hospitality.settings.read"],
+            ["Settings", "/hospitality/settings", "Administration", "hospitality.settings.read"]
         ]);
     });
 

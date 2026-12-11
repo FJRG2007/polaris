@@ -40,6 +40,7 @@ import { runAction } from "@/lib/run-action";
 import { ConversationList } from "@/lib/chat/conversation-list";
 import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
+import { keptList, keptSet } from "./kept-identity";
 
 /**
  * What this account may do in the chat beyond reading and writing in it.
@@ -319,10 +320,13 @@ export function ChatProvider({
             // previous one on screen, which is more use than an empty rail
             // and a red line.
             const fresh = result.channels ? receiveChannels(result.channels, ticket) : false;
-            if (result.spaces) setSpaces(result.spaces);
-            if (result.categories) setCategories(result.categories);
-            if (result.blocked) setBlocked(new Set(result.blocked));
-            if (result.friends) setFriends(new Set(result.friends));
+            // Kept when unchanged, so a read that found nothing new redraws
+            // nothing - see `kept-identity`.
+            const { spaces, categories, blocked, friends } = result;
+            if (spaces) setSpaces((current) => keptList(current, spaces));
+            if (categories) setCategories((current) => keptList(current, categories));
+            if (blocked) setBlocked((current) => keptSet(current, blocked));
+            if (friends) setFriends((current) => keptSet(current, friends));
             if (fresh && result.spaces && result.categories) {
                 keepLists({
                     channels: list.current!.server,

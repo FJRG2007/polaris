@@ -14,6 +14,25 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
+vi.mock("@/app/(app)/quicklink-actions", () => ({
+    listQuicklinksAction: async () => ({ quicklinks: [], orgs: [] }),
+    saveQuicklinkAction: async () => ({ quicklinks: [] }),
+    deleteQuicklinkAction: async () => ({ quicklinks: [] }),
+    importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
+vi.mock("@/app/(app)/snippet-actions", () => ({
+    listSnippetsAction: async () => ({ snippets: [], orgs: [] }),
+    saveSnippetAction: async () => ({ snippets: [] }),
+    deleteSnippetAction: async () => ({ snippets: [] }),
+    importSnippetsAction: async () => ({ snippets: [], added: 0, skipped: 0, rejected: 0 })
+}));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }));
 
 const { AppSettingsView } = await import("../../src/app/(app)/account/app/[category]/app-settings-view");

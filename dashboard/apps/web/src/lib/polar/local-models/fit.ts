@@ -267,3 +267,66 @@ export function quantFits(
         };
     });
 }
+
+/** What the settings screen needs of a model to say how much of it fits: its size and shape. */
+export interface FitFacts {
+    readonly weightsBytes: number;
+    readonly paramsB: number | null;
+    readonly shape: ModelShape | null;
+    /** The repeating blocks, `block_count`. */
+    readonly layers: number | null;
+}
+
+export interface LayerFit {
+    /** The context the figure is for. */
+    readonly context: number;
+    /** The model's layers, and how many of them fit on the cards at that context. */
+    readonly layers: number;
+    readonly fitting: number;
+    /** A shorter context at which every layer fits, when there is one and it is shorter. */
+    readonly suggestedContext: number | null;
+    /** The layer count to set, when the one set is not what fits. */
+    readonly suggestedLayers: number | null;
+}
+
+/**
+ * How many of a model's layers fit on the cards one engine is handed, at a
+ * context, for the line under its load settings: the cards' budget less the
+ * runtime's allowance and the projector, split into layers of equal weight and
+ * cache. With it, a shorter context that would put every layer on the cards,
+ * and the layer count to set when an explicit one is not what fits (`gpuLayers`
+ * -1 or unset leaves it to the engine, which needs no suggestion). Null with no
+ * card or no known layer count. An estimate: llama.cpp's `--fit` measures the
+ * real free memory when it loads. Pure.
+ */
+export function layerFit(
+    facts: FitFacts,
+    hardware: core.LocalHardware,
+    engine: FitEngine,
+    load: { readonly context: number; readonly kvCacheType?: KvCacheType; readonly gpuLayers?: number; readonly trainedContext?: number | null }
+): LayerFit | null {
+    const layers = facts.shape?.layers ?? facts.layers;
+    const budget = gpuBudgetFor(hardware, engine).bytes;
+    if (!layers || layers <= 0 || budget <= 0 || facts.weightsBytes <= 0) return null;
+    const input = { weightsBytes: facts.weightsBytes, paramsB: facts.paramsB, shape: facts.shape, kvCacheType: load.kvCacheType };
+    const context = Math.max(MIN_CONTEXT, Math.min(MAX_CONTEXT, Math.trunc(load.context)));
+    const perLayer = (facts.weightsBytes + kvCacheBytes(input, context)) / layers;
+    const fitting = Math.max(0, Math.min(layers, Math.floor((budget - OVERHEAD_BYTES) / perLayer)));
+    let suggestedContext: number | null = null;
+    if (fitting < layers) {
+        // Every layer on the cards: what is left after the weights, as whole KiB-tokens of cache.
+        const room = budget - OVERHEAD_BYTES - facts.weightsBytes;
+        const perToken = kvCacheBytes(input, 1);
+        const tokens = room > 0 && perToken > 0 ? Math.floor(room / perToken / 1024) * 1024 : 0;
+        const most = Math.min(tokens, load.trainedContext ?? MAX_CONTEXT, MAX_CONTEXT);
+        if (most >= 1024 && most < context) suggestedContext = most;
+    }
+    const set = load.gpuLayers;
+    const suggestedLayers = set !== undefined && set >= 0 && Math.min(set, layers) !== fitting ? fitting : null;
+    return { context, layers, fitting, suggestedContext, suggestedLayers };
+}
+
+/** A context as people say it: `16K` for 16384, the number itself otherwise. Pure. */
+export function contextLabel(tokens: number): string {
+    return tokens >= 1024 && tokens % 1024 === 0 ? `${tokens / 1024}K` : String(tokens);
+}

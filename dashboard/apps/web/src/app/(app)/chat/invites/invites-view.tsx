@@ -83,8 +83,8 @@ export function InvitesView() {
             </div>
             {failed ? (
                 <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                    <span className="min-w-0 flex-1">{t("groupInvites.loadFailed")}</span>
-                    <Button size="sm" variant="secondary" onClick={load}>
+                    <span className="min-w-0 flex-[1_1_16rem]">{t("groupInvites.loadFailed")}</span>
+                    <Button className="ms-auto" size="sm" variant="secondary" onClick={load}>
                         {t("groupInvites.retry")}
                     </Button>
                 </div>
@@ -107,7 +107,7 @@ export function InvitesView() {
                             key={invite.id}
                             className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2"
                         >
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-[1_1_16rem]">
                                 <span
                                     className="block truncate text-[0.8125rem]"
                                     title={invite.groupName || t("groupInvites.unnamed")}
@@ -121,7 +121,7 @@ export function InvitesView() {
                                     {t("groupInvites.from", { name: invite.inviterName })}
                                 </span>
                             </span>
-                            <span className="flex shrink-0 gap-2">
+                            <span className="ms-auto flex shrink-0 gap-2">
                                 <Button
                                     size="sm"
                                     variant="secondary"

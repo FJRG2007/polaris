@@ -98,7 +98,7 @@ export function GameRooms({ game: { id: game } }: { game: RoomGame }) {
 
     const refusal = (form: "create" | "join") =>
         failed?.form === form ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-danger">
                 {t(`gameRooms.refused.${failed.reason}`)}
             </p>
         ) : null;
@@ -163,7 +163,7 @@ export function GameRooms({ game: { id: game } }: { game: RoomGame }) {
                         className="font-mono uppercase tracking-wider"
                     />
                     {codeWrong && (
-                        <p className="text-sm text-destructive">{t("gameRooms.codeInvalid")}</p>
+                        <p className="text-sm text-danger">{t("gameRooms.codeInvalid")}</p>
                     )}
                     {refusal("join")}
                     <Button

@@ -1,0 +1,222 @@
+{
+    "name": "@polaris-app/remote-desktops",
+    "version": "0.1.2",
+    "private": true,
+    "type": "module",
+    "description": "Remote desktops: the office computers a person may use, opened in the browser over RDP or VNC, or a Polaris server's terminal over SSH. An installable Polaris app.",
+    "polaris": {
+        "id": "remote-desktops",
+        "hostApi": "1.20",
+        "extension": "src/lib/remote-desktops-extension.ts#remoteDesktopsExtension",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/remote-desktops/[[...path]]",
+                    "kind": null
+                }
+            ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "remote-desktops.computer",
+                "capabilities": [
+                    "connect"
+                ],
+                "table": "RemoteComputer",
+                "label": {
+                    "en-US": "a remote computer",
+                    "es-ES": "un equipo remoto"
+                }
+            }
+        ],
+        "catalog": {
+            "minPolaris": "0.4.5",
+            "name": {
+                "en-US": "Remote desktops",
+                "es-ES": "Escritorios remotos"
+            },
+            "summary": {
+                "en-US": "Open your office computers from the browser, in one click.",
+                "es-ES": "Abre los equipos de la oficina desde el navegador, con un clic."
+            },
+            "description": {
+                "en-US": "Administrators add the office computers once and choose who may use each one. Everybody else sees the computers they may use and opens one with a click, in a full window that follows its size, with copy and paste. Works over RDP and VNC, and opens a Polaris server's terminal over SSH. Every connection is logged with who opened it and when.",
+                "es-ES": "Los administradores añaden los equipos de la oficina una vez y eligen quién puede usar cada uno. Los demás ven sus equipos y abren uno con un clic, en una ventana completa que sigue su tamaño, con copiar y pegar. Funciona con RDP y VNC, y abre la terminal de un servidor de Polaris por SSH. Cada conexión queda registrada con quién y cuándo."
+            },
+            "permissions": [
+                "remote-desktops.use",
+                "remote-desktops.manage"
+            ],
+            "permissionDefs": [
+                {
+                    "key": "remote-desktops.use",
+                    "label": {
+                        "en-US": "Use the computers given to them",
+                        "es-ES": "Usar los equipos que se les dan"
+                    },
+                    "hint": {
+                        "en-US": "See the computers shared with them and open them in the browser.",
+                        "es-ES": "Ver los equipos compartidos con ellos y abrirlos en el navegador."
+                    }
+                },
+                {
+                    "key": "remote-desktops.manage",
+                    "label": {
+                        "en-US": "Add computers and choose who uses them",
+                        "es-ES": "Añadir equipos y elegir quién los usa"
+                    },
+                    "hint": {
+                        "en-US": "Add, change and remove computers, share them, open any of them and read the connection log.",
+                        "es-ES": "Añadir, cambiar y quitar equipos, compartirlos, abrir cualquiera y leer el registro de conexiones."
+                    },
+                    "implies": [
+                        "remote-desktops.use"
+                    ],
+                    "writes": true
+                }
+            ],
+            "feeds": {
+                "provides": [],
+                "consumes": [
+                    "cloud-power/1"
+                ]
+            },
+            "coreTables": true,
+            "category": "Productivity",
+            "icon": "Monitor",
+            "opensAt": "/remote-desktops",
+            "store": {
+                "released": "2026-12-02",
+                "rank": 14
+            },
+            "nav": {
+                "category": "work",
+                "permission": "remote-desktops.use",
+                "after": "translate",
+                "description": {
+                    "en-US": "Open your office computers in the browser",
+                    "es-ES": "Abre los equipos de la oficina en el navegador"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Computers",
+                        "es-ES": "Equipos"
+                    },
+                    "path": "/remote-desktops",
+                    "icon": "Monitor",
+                    "permission": "remote-desktops.use",
+                    "keywords": [
+                        {
+                            "en-US": "rdp"
+                        },
+                        {
+                            "en-US": "vnc"
+                        },
+                        {
+                            "en-US": "ssh"
+                        },
+                        {
+                            "en-US": "remote desktop",
+                            "es-ES": "escritorio remoto"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Networks",
+                        "es-ES": "Redes"
+                    },
+                    "path": "/remote-desktops/networks",
+                    "icon": "Globe",
+                    "permission": "remote-desktops.use",
+                    "keywords": [
+                        {
+                            "en-US": "jump host",
+                            "es-ES": "host de salto"
+                        },
+                        {
+                            "en-US": "network path",
+                            "es-ES": "ruta de red"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Connection log",
+                        "es-ES": "Registro"
+                    },
+                    "path": "/remote-desktops/activity",
+                    "icon": "History",
+                    "permission": "remote-desktops.manage",
+                    "keywords": [
+                        {
+                            "en-US": "sessions",
+                            "es-ES": "sesiones"
+                        },
+                        {
+                            "en-US": "audit",
+                            "es-ES": "auditoría"
+                        }
+                    ]
+                }
+            ],
+            "keywords": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "settingsAt": null,
+            "apiRoutes": [],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
+            }
+        },
+        "orgPermissionDefs": [
+            {
+                "key": "remote-desktops.manage",
+                "label": {
+                    "en-US": "Manage the organization's remote desktops",
+                    "es-ES": "Gestionar los escritorios remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            }
+        ]
+    },
+    "dependencies": {
+        "@devolutions/iron-remote-desktop": "0.12.0",
+        "@devolutions/iron-remote-desktop-rdp": "0.8.0",
+        "@novnc/novnc": "1.7.0",
+        "@polaris/app-host": "0.1.0",
+        "@polaris/core": "0.1.0",
+        "@polaris/db": "0.1.0",
+        "@polaris/ui": "0.1.0",
+        "lucide-react": "0.469.0",
+        "zod": "3.25.76"
+    },
+    "peerDependencies": {
+        "next": "*",
+        "react": "^19",
+        "react-dom": "^19"
+    }
+}

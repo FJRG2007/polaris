@@ -1,7 +1,7 @@
 /**
  * The booking and proposal tables for the Calendar feature tests, beside the
  * shared fake database (../../fixtures/fake-db.ts), which holds everything
- * else. `prisma` below is that fake's client with these five models added, so
+ * else. `prisma` below is that fake's client with these models added, so
  * a module under test reaches one database either way.
  *
  * Deliberately small and strict: it answers the queries lib/booking.ts and
@@ -49,6 +49,12 @@ const TABLES: Record<string, Table> = {
                 kind: "many",
                 foreignKey: "pageId",
                 cascade: true
+            },
+            links: {
+                model: "calendarBookingLink",
+                kind: "many",
+                foreignKey: "pageId",
+                cascade: true
             }
         },
         updatedAt: true
@@ -60,9 +66,33 @@ const TABLES: Record<string, Table> = {
             timezone: "",
             status: "pending",
             requester: "",
-            locale: ""
+            locale: "",
+            userId: null,
+            remindersSent: "[]",
+            guests: "[]",
+            hostId: null,
+            followUpsSent: "[]",
+            linkId: null,
+            phone: ""
         },
         relations: { page: { model: "calendarBookingPage", kind: "one", foreignKey: "pageId" } }
+    },
+    calendarBookingLink: {
+        defaults: { label: "", usedAt: null, bookingId: null },
+        relations: { page: { model: "calendarBookingPage", kind: "one", foreignKey: "pageId" } }
+    },
+    calendarRoutingForm: {
+        defaults: {
+            description: "",
+            questions: "[]",
+            routes: "[]",
+            fallbackPageId: null,
+            fallbackMessage: "",
+            askContact: true,
+            enabled: true
+        },
+        relations: {},
+        updatedAt: true
     },
     calendarProposal: {
         defaults: {

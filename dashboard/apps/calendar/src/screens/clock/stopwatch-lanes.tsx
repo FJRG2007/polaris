@@ -194,12 +194,13 @@ export function StopwatchLanes({ clock }: { clock: ClockRead }) {
         <section aria-label={t("time.lanes.title")} className="flex flex-col gap-2">
             {confirmNode}
             <div className="flex flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-[0.8125rem] font-medium">
                     {t("time.lanes.title")}
                 </h2>
                 {lanes.length > 0 ? (
                     <>
                         <Button
+                            className="ms-auto"
                             size="sm"
                             variant="outline"
                             disabled={!anyStopped}

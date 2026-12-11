@@ -223,12 +223,17 @@
         },
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
+        },
+        "finance": {
+            "description": "Cuentas, movimientos, facturas y presupuestos"
+        },
+        "remote-desktops": {
+            "description": "Abre los equipos de la oficina en el navegador"
         }
     },
     "labels": {
         "Device plugins": "Plugins de equipos",
         "Network filter": "Filtro de red",
-        "Your computers": "Tus equipos",
         "Your terminals": "Tus terminales",
         "AI assistants": "Asistentes de IA",
         "Polar settings": "Ajustes de Polar",
@@ -428,6 +433,7 @@
         "Connectivity": "Conexión",
         "Work": "Trabajo",
         "Home": "Hogar",
+        "Home network": "Red de casa",
         "Infrastructure": "Infraestructura",
         "Games": "Juegos",
         "Keyboard shortcuts": "Atajos de teclado",
@@ -469,6 +475,10 @@
         "Join a network": "Unirse a una red",
         "Network devices": "Dispositivos de red",
         "Translate": "Traductor",
+        "Remote desktops": "Escritorios remotos",
+        "Computers": "Equipos",
+        "Networks": "Redes",
+        "Connection log": "Registro",
         "Realtime": "En directo",
         "Pages": "Páginas",
         "Sources": "Fuentes",
@@ -490,7 +500,39 @@
         "Updates": "Versiones",
         "General settings": "Ajustes generales",
         "Seasonal themes": "Temas de temporada",
-        "Chat settings": "Ajustes del chat"
+        "Chat settings": "Ajustes del chat",
+        "Finance": "Finanzas",
+        "Money": "Dinero",
+        "Movements": "Movimientos",
+        "Contacts": "Contactos",
+        "Categories": "Categorías",
+        "Setup": "Ajustes",
+        "Bank connections": "Conexiones bancarias",
+        "Subscriptions": "Suscripciones",
+        "Plan": "Plan",
+        "Supplier prices": "Precios de compra",
+        "Venues": "Locales",
+        "Payments": "Pagos",
+        "New movement": "Nuevo movimiento",
+        "Venue and ticket": "Local y ticket",
+        "Venue": "Local",
+        "Team": "Equipo",
+        "Data": "Datos",
+        "This device": "Este dispositivo",
+        "Taxes and rounding": "Impuestos y redondeo",
+        "Stations and steps": "Partidas e impresión",
+        "Payments and tips": "Cobros y propinas",
+        "Invoices": "Facturas",
+        "Staff": "Personal",
+        "Printers": "Impresoras",
+        "Guest menu and ordering": "Carta y pedidos de clientes",
+        "Rooms": "Salas",
+        "Menus and extras": "Menús y extras",
+        "Gift cards and vouchers": "Tarjetas regalo y vales",
+        "Import from another POS": "Importar desde otro TPV",
+        "Profiles": "Perfiles",
+        "Custom actions": "Acciones propias",
+        "Official software": "Software oficial"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

@@ -29,6 +29,7 @@ vi.mock("@polaris/db", () => ({
         hospitalityVenue: { findMany: query("venues", () => db.venues), findUnique: query("delivery", () => null) },
         hospitalityCategory: { findMany: query("categories", () => []) },
         hospitalityProduct: { findMany: query("products", () => []) },
+        hospitalityModifierSet: { findMany: vi.fn(async () => []) },
         hospitalityPriceOverride: { findMany: query("overrides", () => []) },
         hospitalityStation: { findMany: query("stations", () => []) },
         hospitalityOrderLine: { groupBy: query("sales", () => []) },
@@ -89,7 +90,7 @@ describe("hospitality service first load", () => {
         db.venues = [];
         db.open();
         const view = await readServiceScreen(null);
-        expect(view).toEqual({ menu: { venues: [], venueId: null, categories: [], products: [] }, service: null });
+        expect(view).toEqual({ menu: { venues: [], venueId: null, categories: [], products: [], modifierSets: [], assignOrg: null }, service: null });
         expect(db.started).not.toContain("rooms");
     });
 });

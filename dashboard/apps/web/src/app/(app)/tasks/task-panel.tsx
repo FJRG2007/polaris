@@ -26,7 +26,7 @@ import { ShareDialog } from "./task-share";
 import { runAction } from "@/lib/run-action";
 import { writeTask, TASK_CREATE, TASK_UPDATE } from "./offline-writes";
 import { TaskNameField } from "./task-name-field";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { CopyButton } from "@/components/copy-button";
 import { HandToAgent } from "./hand-to-agent";
 import { TaskReminderButton } from "./task-reminders";
@@ -563,7 +563,7 @@ export function TaskPanel({
                                         );
                                         load(task.id);
                                     }}
-                                    className="rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70"
+                                    className="tap-target rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70"
                                 >
                                     {watching ? (
                                         <Bell className="size-4" />
@@ -578,7 +578,7 @@ export function TaskPanel({
                                                 type="button"
                                                 aria-label={t("panel.more")}
                                                 title={t("panel.more")}
-                                                className="rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
+                                                className="tap-target rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
                                             >
                                                 <MoreHorizontal className="size-4" />
                                             </button>

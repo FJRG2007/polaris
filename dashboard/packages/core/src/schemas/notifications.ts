@@ -439,7 +439,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "security.firewall",
         group: "security",
         label: "A server without a firewall",
-        description: "A server has no firewall on, and the review of what turning it on would close waits on you.",
+        description:
+            "A server has no firewall on, and the review of what turning it on would close waits on you.",
         level: "warning",
         target: "/apps/servers/security",
         defaults: { inapp: true, email: false }
@@ -448,7 +449,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "security.ssh",
         group: "security",
         label: "A server that takes passwords",
-        description: "A server still lets anyone try a password over SSH, and turning that off waits on you.",
+        description:
+            "A server still lets anyone try a password over SSH, and turning that off waits on you.",
         level: "warning",
         target: "/apps/servers/security",
         defaults: { inapp: true, email: false }
@@ -505,6 +507,29 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         level: "danger",
         target: "/account/sessions",
         critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "account.session.sharedDevice",
+        group: "security",
+        label: "A device you share was reported lost",
+        description:
+            "Someone else signed in on a device you also use reported it lost, and you were signed out there.",
+        // The account did nothing, and a session it may still be relying on is
+        // gone: it is told why, and never by whom.
+        level: "warning",
+        target: "/account/sessions",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "org.member.deviceLost",
+        group: "security",
+        label: "A member reported a lost device",
+        description:
+            "A member of an organization you run reported a device lost. Review the keys and secrets they can reach.",
+        level: "warning",
+        target: "/account/organizations/[slug]/people",
         defaults: { inapp: true, email: true }
     },
     {
@@ -607,6 +632,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Mail as well, unlike a friend request: nothing happens until this one
         // is answered, and an invitation that expires unseen in a bell nobody
         // opened is an invitation that was never sent.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "account.transfer",
+        group: "people",
+        label: "Ownership transfers",
+        description: "Somebody offered to hand you something, or answered your offer.",
+        level: "info",
+        target: "/account/organizations",
+        // Mailed like an invitation: nothing moves until it is answered, and the
+        // offer lapses after a day.
         defaults: { inapp: true, email: true }
     },
     {
@@ -966,6 +1002,24 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.speedSlow",
+        group: "network",
+        label: "The connection gets slow",
+        description: "Speed tests keep coming out well below what the line usually gives.",
+        level: "warning",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedBack",
+        group: "network",
+        label: "The connection's speed recovers",
+        description: "Speed tests are back to what the line usually gives.",
+        level: "success",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",
@@ -1119,7 +1173,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "agent.schedule",
         group: "agents",
         label: "A scheduled task finished",
-        description: "The turn one of your scheduled tasks asked for finished, or the task could not run.",
+        description:
+            "The turn one of your scheduled tasks asked for finished, or the task could not run.",
         level: "info",
         target: "/polar/scheduled",
         defaults: { inapp: true, email: false }
@@ -1295,11 +1350,13 @@ export interface AppNotificationKindDefinition {
     readonly level: NotificationLevel;
     /** The page it opens; must be one of the app's own (`/x/<id>` or `/<id>`, or what `own` says). */
     readonly target: string;
-    readonly defaults?: { readonly inapp: boolean; readonly email: boolean; };
+    readonly defaults?: { readonly inapp: boolean; readonly email: boolean };
     /** With `own`: the group it is filed under, one of its namespaces. */
     readonly group?: string;
     /** With `own`: the label and description in other languages. */
-    readonly words?: Readonly<Record<string, { readonly label: string; readonly description: string; }>>;
+    readonly words?: Readonly<
+        Record<string, { readonly label: string; readonly description: string }>
+    >;
     /** The page it links to does not show what it says (see `NotificationEventInfo`). */
     readonly unreadWhenViewing?: boolean;
 }
@@ -1335,7 +1392,7 @@ export interface AppNotificationKindOptions {
     };
 }
 
-type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string; };
+type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string };
 
 interface RegisteredGroup {
     readonly id: string;
@@ -1346,11 +1403,13 @@ interface RegisteredGroup {
     readonly after?: string;
 }
 
-const kindRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-kinds")] ??=
-    new Map()) as Map<string, RegisteredKind>;
+const kindRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-kinds")
+] ??= new Map()) as Map<string, RegisteredKind>;
 
-const groupRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-groups")] ??=
-    new Map()) as Map<string, RegisteredGroup>;
+const groupRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-groups")
+] ??= new Map()) as Map<string, RegisteredGroup>;
 
 /** What an alert kind's id looks like: `<namespace>.<kind>` (`server.space`, `ups.onBattery`, `<app>.sync-failed`). */
 const KIND_ID = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-zA-Z0-9.-]{0,63}$/;
@@ -1362,11 +1421,16 @@ const RESERVED_GROUPS: ReadonlySet<string> = new Set(["security", "alerts", "app
 const CORE_GROUPS: ReadonlySet<string> = new Set(NOTIFICATION_GROUPS);
 
 /** Whether `value` is a non-empty text of at most `max` characters. */
-const textOf = (max: number) => (value: unknown): value is string =>
-    typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const textOf =
+    (max: number) =>
+    (value: unknown): value is string =>
+        typeof value === "string" && value.trim().length > 0 && value.length <= max;
 
 /** The entries of an app's per-language words that are a language tag and a valid value, at most 16. */
-function cleanWords<T>(words: Readonly<Record<string, T>> | undefined, valid: (value: T) => boolean): Record<string, T> {
+function cleanWords<T>(
+    words: Readonly<Record<string, T>> | undefined,
+    valid: (value: T) => boolean
+): Record<string, T> {
     const out: Record<string, T> = {};
     for (const [locale, value] of Object.entries(words ?? {}).slice(0, 16)) {
         if (/^[a-z]{2}(-[A-Z]{2})?$/.test(locale) && valid(value)) out[locale] = value;
@@ -1382,12 +1446,15 @@ export function registerAppNotificationKinds(
     options: AppNotificationKindOptions = {}
 ): void {
     const source = options.source ?? "catalog";
-    for (const [id, kind] of kindRegistry) if (kind.app === app && kind.source === source) kindRegistry.delete(id);
-    for (const [id, group] of groupRegistry) if (group.app === app && group.source === source) groupRegistry.delete(id);
+    for (const [id, kind] of kindRegistry)
+        if (kind.app === app && kind.source === source) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.app === app && group.source === source) groupRegistry.delete(id);
     const own = options.own;
     const namespaces = new Set([app, ...(own?.namespaces ?? [])]);
     for (const group of (own?.groups ?? []).slice(0, 4)) {
-        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id)) continue;
+        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id))
+            continue;
         if (groupRegistry.has(group.id) || !textOf(40)(group.label)) continue;
         groupRegistry.set(group.id, {
             id: group.id,
@@ -1406,16 +1473,25 @@ export function registerAppNotificationKinds(
         const target = definition.target;
         const ownsTarget = own
             ? own.ownsTarget(target)
-            : target === `/x/${app}` || target.startsWith(`/x/${app}/`) || target === `/${app}` || target.startsWith(`/${app}/`);
+            : target === `/x/${app}` ||
+              target.startsWith(`/x/${app}/`) ||
+              target === `/${app}` ||
+              target.startsWith(`/${app}/`);
         if (!ownsTarget) continue;
         // Its own group only when it is one of its namespaces and a group exists there.
         const wanted = own ? definition.group : undefined;
         const group =
-            wanted && namespaces.has(wanted) && !RESERVED_GROUPS.has(wanted) && (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
+            wanted &&
+            namespaces.has(wanted) &&
+            !RESERVED_GROUPS.has(wanted) &&
+            (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
                 ? wanted
                 : null;
         const words = group
-            ? cleanWords(definition.words, (value) => textOf(160)(value?.label) && textOf(300)(value?.description))
+            ? cleanWords(
+                  definition.words,
+                  (value) => textOf(160)(value?.label) && textOf(300)(value?.description)
+              )
             : {};
         kindRegistry.set(definition.id, {
             id: definition.id,
@@ -1437,8 +1513,10 @@ export function registerAppNotificationKinds(
 /** Forget every app's kinds registered from `source` except those of `keep`. */
 export function retainAppNotificationKinds(keep: Iterable<string>, source = "catalog"): void {
     const kept = new Set(keep);
-    for (const [id, kind] of kindRegistry) if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
-    for (const [id, group] of groupRegistry) if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
+    for (const [id, kind] of kindRegistry)
+        if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
 }
 
 /**
@@ -1448,10 +1526,15 @@ export function retainAppNotificationKinds(keep: Iterable<string>, source = "cat
 export function notificationGroups(): readonly NotificationGroup[] {
     if (groupRegistry.size === 0) return NOTIFICATION_GROUPS;
     const groups: string[] = [...NOTIFICATION_GROUPS];
-    let pending = [...groupRegistry.values()].sort((left, right) => left.id.localeCompare(right.id));
+    let pending = [...groupRegistry.values()].sort((left, right) =>
+        left.id.localeCompare(right.id)
+    );
     while (pending.length > 0) {
         // One that follows another app's group waits for it; a cycle goes before "apps".
-        const ready = pending.filter((group) => !group.after || groups.includes(group.after) || !groupRegistry.has(group.after));
+        const ready = pending.filter(
+            (group) =>
+                !group.after || groups.includes(group.after) || !groupRegistry.has(group.after)
+        );
         const batch = ready.length > 0 ? ready : pending;
         for (const group of batch) {
             const at = group.after ? groups.indexOf(group.after) : -1;
@@ -1488,7 +1571,10 @@ export function notificationGroupLabel(id: string, locale = "en-US"): string {
 }
 
 /** An app kind's label and description in `locale`, or null for one with no words of its own there. */
-export function notificationEventWords(id: string, locale: string): { label: string; description: string; } | null {
+export function notificationEventWords(
+    id: string,
+    locale: string
+): { label: string; description: string } | null {
     return wordIn(kindRegistry.get(id)?.words, locale) ?? null;
 }
 
@@ -1510,7 +1596,9 @@ export function storedGroupIdKept(id: string): boolean {
 }
 /** Every kind an alert can be now: the built-in ones, then those installed apps registered. */
 export function notificationEvents(): readonly NotificationEventInfo[] {
-    return kindRegistry.size === 0 ? NOTIFICATION_EVENTS : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
+    return kindRegistry.size === 0
+        ? NOTIFICATION_EVENTS
+        : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
 }
 
 /** The catalog entry for an event id, or null when nothing declares it. */

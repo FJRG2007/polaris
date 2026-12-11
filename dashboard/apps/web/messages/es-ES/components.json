@@ -22,6 +22,7 @@
             "spotify": "Escuchando Spotify",
             "minecraft": "Jugando en un servidor local",
             "playing": "Jugando",
+            "using": "Usando",
             "music": "Escuchando música"
         },
         "by": "de {artist}",
@@ -31,7 +32,8 @@
         "trackPosition": "Posición",
         "short": {
             "listening": "Escuchando {name}",
-            "playing": "Jugando a {name}"
+            "playing": "Jugando a {name}",
+            "using": "Usando {name}"
         },
         "openInSpotify": "Abrir en Spotify",
         "fromStart": "Empieza desde el principio, no sincronizada.",
@@ -228,7 +230,7 @@
         "hintClear": "Borrar el comando",
         "hintCommands": "Comandos",
         "hintPeople": "Personas",
-        "hintCalculation": "Usar el resultado",
+        "hintCalculation": "Copiar",
         "keyUp": "Arriba",
         "keyDown": "Abajo",
         "keyEnter": "Intro",
@@ -304,6 +306,10 @@
             "records": {
                 "label": "Registros",
                 "placeholder": "Busca empresas, personas y oportunidades"
+            },
+            "files": {
+                "label": "Archivos",
+                "placeholder": "Buscar archivos en Drive"
             }
         },
         "hits": {
@@ -325,7 +331,23 @@
             "treatAsApp": "Tratar como aplicación",
             "keyControl": "Control",
             "keyCommand": "Comando",
-            "keyEscape": "Escape"
+            "keyEscape": "Escape",
+            "openNewTab": "Abrir en pestaña",
+            "copyLink": "Copiar enlace",
+            "copyName": "Copiar nombre",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar",
+            "openInDrive": "Abrir en Drive",
+            "download": "Descargar",
+            "share": "Compartir",
+            "favorite": "Añadir a favoritos",
+            "unfavorite": "Quitar de favoritos",
+            "moveUp": "Subir",
+            "moveDown": "Bajar",
+            "alias": "Poner alias",
+            "hotkey": "Poner atajo",
+            "copyDeeplink": "Copiar enlace app",
+            "resetRanking": "Reiniciar orden"
         },
         "calculator": "Calculadora",
         "host": {
@@ -356,9 +378,7 @@
         },
         "calculationCopied": "{value} copiado al portapapeles",
         "calculationCopyFailed": "No se pudo copiar el resultado. Prueba otra vez.",
-        "calculationLabel": "Copiar {value}",
-        "calculationUse": "Usar {value}. Ctrl+C o Cmd+C lo copia.",
-        "calculationCopy": "Copiar resultado",
+        "calculationUse": "{question} = {value}. Intro lo copia.",
         "calculationRateMissing": "Sin tipo de cambio {from} -> {to} ahora",
         "clock": {
             "timer": "Iniciar un temporizador de {length}",
@@ -372,9 +392,6 @@
             "failed": "No se pudo iniciar. Prueba otra vez."
         },
         "quickAi": {
-            "row": "Preguntar a Polar \"{query}\"",
-            "rowHint": "Responde aquí - Tab",
-            "hint": "Preguntar",
             "label": "Respuesta de Polar",
             "followUp": "Haz otra pregunta",
             "thinking": "Pensando...",
@@ -409,6 +426,267 @@
                 "provider_model": "{provider} no ofrece este modelo a tu clave. Elige otro en los ajustes de Polar.",
                 "subscription": "Tu suscripción de Claude no pudo responder. Abre Polar para ver por qué.",
                 "local": "El modelo de tu ordenador no respondió. Comprueba que está en marcha."
+            },
+            "fieldHint": "IA rápida",
+            "fieldHintLabel": "Pregunta a Polar"
+        },
+        "card": {
+            "answer": "Resultado",
+            "percentage": "Porcentaje",
+            "fraction": "Fracción",
+            "hexadecimal": "Hexadecimal",
+            "binary": "Binario",
+            "octal": "Octal",
+            "base": "Base {base}",
+            "rates": "{currency}, cambio del {date}",
+            "noRate": "Sin cambio",
+            "use": "Usar en la búsqueda",
+            "copyBoth": "Copiar pregunta y resultado",
+            "actions": "Acciones",
+            "useWith": "Usar \"{query}\" con..."
+        },
+        "emoji": {
+            "command": "Buscar emojis y símbolos",
+            "keywords": "emoji símbolos emoticono carita carácter",
+            "title": "Emojis y símbolos",
+            "placeholder": "Buscar emojis y símbolos...",
+            "back": "Volver a buscar",
+            "category": "Categoría",
+            "allCategories": "Todas",
+            "symbolCategory": "Símbolos: {name}",
+            "footerNamed": "Buscar emojis y símbolos - {name}",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar",
+            "favorited": "Añadido a favoritos",
+            "unfavorited": "Quitado de favoritos",
+            "loadFailed": "No cargaron los emojis.",
+            "retry": "Reintentar",
+            "empty": "Ningún emoji o símbolo.",
+            "tone": "Tono de piel: {tone}",
+            "tones": {
+                "default": "Normal",
+                "light": "Claro",
+                "mediumLight": "Medio claro",
+                "medium": "Medio",
+                "mediumDark": "Medio oscuro",
+                "dark": "Oscuro"
+            },
+            "actions": {
+                "copy": "Copiar",
+                "paste": "Pegar en la app",
+                "copyName": "Copiar nombre",
+                "copyCode": "Copiar código",
+                "favorite": "A favoritos",
+                "unfavorite": "Quitar de favoritos"
+            },
+            "sections": {
+                "favorites": "Favoritos",
+                "recent": "Recientes",
+                "results": "Resultados",
+                "smileys": "Caras y emociones",
+                "people": "Personas y cuerpo",
+                "nature": "Naturaleza",
+                "food": "Comida y bebida",
+                "travel": "Viajes y lugares",
+                "activities": "Actividades",
+                "objects": "Objetos",
+                "symbols": "Símbolos",
+                "flags": "Banderas",
+                "arrows": "Flechas",
+                "math": "Matemáticas",
+                "currency": "Monedas",
+                "punctuation": "Puntuación",
+                "shapes": "Formas"
+            }
+        },
+        "kinds": {
+            "command": "Comando",
+            "application": "Aplicación",
+            "game": "Juego",
+            "app": "App",
+            "page": "Página",
+            "link": "Enlace",
+            "quicklink": "Atajo",
+            "clipboard": "Portapapeles",
+            "ai": "IA",
+            "plugin": "Plugin",
+            "project": "Proyecto",
+            "service": "Servicio",
+            "database": "Base de datos",
+            "server": "Servidor",
+            "runner": "Runner"
+        },
+        "files": {
+            "typeName": "Escribe un nombre, *.pdf o una ruta",
+            "noSelection": "Elige un archivo para ver sus datos",
+            "details": "Datos de {name}",
+            "preview": "Vista de {name}",
+            "detailsFailed": "No se pudieron leer los datos",
+            "kind": "Tipo",
+            "size": "Tamaño",
+            "location": "Dónde",
+            "created": "Creado",
+            "modified": "Cambiado",
+            "duration": "Duración",
+            "dimensions": "Medidas",
+            "pixels": "{width} x {height} px",
+            "camera": "Cámara",
+            "lens": "Lente",
+            "taken": "Hecha",
+            "exposure": "Exposición",
+            "position": "Lugar",
+            "positionHidden": "Oculto",
+            "kinds": {
+                "folder": "Carpeta",
+                "file": "Archivo",
+                "images": "Imagen",
+                "audio": "Audio",
+                "video": "Vídeo",
+                "documents": "Documento",
+                "spreadsheets": "Hoja",
+                "presentations": "Presentación",
+                "text": "Texto",
+                "archives": "Comprimido"
+            }
+        },
+        "items": {
+            "favorites": "Favoritos",
+            "aliasGroup": "Alias",
+            "favorited": "En favoritos",
+            "unfavorited": "Fuera de favoritos",
+            "saved": "Guardado",
+            "rankingReset": "Orden reiniciado",
+            "aliasFor": "Alias de {title}",
+            "hotkeyFor": "Atajo de {title}",
+            "aliasHint": "Escribe una palabra corta y pulsa Enter. Vacío lo quita.",
+            "hotkeyHint": "Pulsa las teclas con Ctrl, Alt o Cmd. Retroceso lo quita.",
+            "title": "Favoritos, alias y atajos",
+            "intro": "Se crean con Ctrl+K en cualquier fila.",
+            "emptyTitle": "Aún no hay nada",
+            "emptyBody": "Abre Comet, elige una fila y pulsa Ctrl+K.",
+            "favorite": "Favorito",
+            "removeFavorite": "Quitar {title} de favoritos",
+            "removeAlias": "Quitar el alias de {title}",
+            "removeHotkey": "Quitar el atajo de {title}",
+            "errors": {
+                "aliasTaken": "Otra fila ya tiene ese alias",
+                "hotkeyTaken": "Otra fila ya tiene ese atajo",
+                "tooManyFavorites": "Favoritos llenos; quita uno antes",
+                "tooMany": "Demasiadas filas; quita algunas",
+                "failed": "No se pudo guardar",
+                "alias": "Usa letras, números, puntos o guiones",
+                "hotkey": "Eso no es una combinación"
+            }
+        },
+        "quicklinks": {
+            "group": "Enlaces",
+            "with": "Con \"{value}\"",
+            "argument": "{name} para {title}",
+            "argumentHint": "Escríbelo y pulsa Intro. Escape vuelve atrás.",
+            "argumentDefault": "Intro sin escribir nada usa \"{value}\".",
+            "options": "Una de: {options}",
+            "title": "Enlaces rápidos",
+            "intro": "Enlaces que se abren por su nombre desde Comet. Escribe '{argument}' donde va el texto.",
+            "add": "Añadir enlace",
+            "addTitle": "Nuevo enlace",
+            "editTitle": "Editar enlace",
+            "edit": "Editar {name}",
+            "delete": "Eliminar {name}",
+            "kind": "enlace",
+            "deleteShared": "Todos en {org} lo pierden.",
+            "readOnly": "Compartido contigo",
+            "emptyTitle": "Sin enlaces rápidos",
+            "emptyBody": "Añade uno o importa un archivo exportado de Raycast.",
+            "name": "Nombre",
+            "link": "Enlace",
+            "icon": "Icono",
+            "siteIcon": "El icono del sitio",
+            "openWith": "Abrir con",
+            "openWithHint": "La app de escritorio abre los enlaces con él si está instalado.",
+            "alias": "Alias",
+            "sharedWith": "Compartido con",
+            "justMe": "Solo yo",
+            "placeholderHint": "Marcadores: '{argument name=\"term\"}', '{clipboard}', '{date}', '{uuid}'.",
+            "asks": "Pide: {names}",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "import": "Importar",
+            "export": "Exportar",
+            "exportHint": "Tus enlaces, en un JSON que Raycast también lee",
+            "importTitle": "Importar enlaces",
+            "importIntro": "Un JSON de Raycast o de Exportar. Los que ya están se omiten.",
+            "importFile": "Elige un archivo JSON",
+            "importDrop": "Suelta el archivo aquí o haz clic para elegirlo",
+            "imported": "{added} añadidos, {skipped} ya estaban, {rejected} ilegibles",
+            "icons": {
+                "link": "Enlace",
+                "search": "Lupa",
+                "globe": "Globo",
+                "book": "Libro",
+                "code": "Código",
+                "mail": "Correo",
+                "calendar": "Calendario",
+                "map": "Mapa",
+                "music": "Música",
+                "video": "Vídeo",
+                "cart": "Carrito",
+                "file": "Archivo",
+                "star": "Estrella",
+                "bug": "Error"
+            },
+            "browsers": {
+                "default": "Por defecto",
+                "chrome": "Google Chrome",
+                "edge": "Microsoft Edge",
+                "firefox": "Firefox",
+                "brave": "Brave",
+                "opera": "Opera",
+                "vivaldi": "Vivaldi",
+                "safari": "Safari"
+            },
+            "errors": {
+                "aliasTaken": "Otro enlace rápido ya tiene ese alias",
+                "tooMany": "Demasiados enlaces rápidos; elimina alguno",
+                "notFound": "Ese enlace ya no existe",
+                "notAllowed": "Solo quien gestiona esa organización puede cambiar sus enlaces",
+                "link": "Empieza por https://, http:// o mailto:, con 3 argumentos como máximo",
+                "invalid": "Revisa el nombre y el enlace",
+                "file": "Ese archivo no es una lista de enlaces rápidos",
+                "failed": "No se pudo guardar",
+                "notOpenable": "Con esos valores el enlace no es una dirección web ni de correo"
+            }
+        },
+        "snippets": {
+            "group": "Fragmentos",
+            "title": "Textos de Comet",
+            "intro": "Texto que Comet inserta por nombre o palabra clave. En el escritorio se pega donde escribías.",
+            "add": "Añadir",
+            "addTitle": "Nuevo texto",
+            "editTitle": "Editar texto",
+            "kind": "fragmento",
+            "text": "Texto",
+            "keyword": "Clave",
+            "keywordHint": "Se escribe en Comet para encontrarlo, como ;firma",
+            "placeholderHint": "Marcadores: '{clipboard}', '{date}', '{time}', '{uuid}', '{argument name=\"x\"}'.",
+            "emptyTitle": "Sin fragmentos",
+            "emptyBody": "Añade uno o importa un archivo exportado de Raycast.",
+            "exportHint": "Tus fragmentos, en un JSON que Raycast también lee",
+            "copied": "Copiado, listo para pegar",
+            "importTitle": "Importar fragmentos",
+            "importIntro": "Un JSON de Raycast o de Exportar. Los que ya están se omiten.",
+            "importFile": "Elige un archivo JSON",
+            "importDrop": "Suelta el archivo aquí o haz clic para elegirlo",
+            "imported": "{added} añadidos, {skipped} ya estaban, {rejected} ilegibles",
+            "errors": {
+                "keywordTaken": "Otro fragmento ya tiene esa palabra clave",
+                "tooMany": "Demasiados fragmentos; elimina alguno",
+                "notFound": "Ese texto ya no existe",
+                "notAllowed": "Solo quien gestiona esa organización puede cambiar sus fragmentos",
+                "keyword": "Sin espacios ni comillas",
+                "text": "Escribe el texto a insertar",
+                "invalid": "Revisa el nombre y el texto",
+                "file": "Ese archivo no es una lista de fragmentos",
+                "failed": "No se pudo guardar"
             }
         }
     },
@@ -1228,7 +1506,9 @@
             "loading": "Cargando proveedores...",
             "none": "Nada coincide con esa búsqueda.",
             "failed": "No se pudieron cargar los proveedores. Reinténtalo.",
-            "more": "Ver más",
+            "loadingMore": "Cargando más proveedores...",
+            "moreFailed": "No se pudieron cargar más proveedores.",
+            "retry": "Reintentar",
             "methods": {
                 "key": "Pago por uso con una clave de API",
                 "login": "Usa un plan que ya pagas",
@@ -1391,7 +1671,23 @@
             "turnOff": "Desactivar",
             "deleteTitle": "{count, plural, one {¿Eliminar # clave?} other {¿Eliminar # claves?}}",
             "deleteBody": "{count, plural, one {Se deja de usar al instante. No se puede deshacer.} other {Se dejan de usar al instante. No se puede deshacer.}}"
-        }
+        },
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado",
+            "deprecatedNote": "{provider} se está retirando. {reason} Tus claves siguen funcionando, pero ya no se ofrece para claves nuevas.",
+            "removedNote": "{provider} se retiró. {reason} Las ejecuciones ya no usan esta clave; se conserva para que la veas y la cambies.",
+            "moveTo": "Pásate a {replacement}.",
+            "reason": {
+                "shutdown": "El proveedor lo está cerrando.",
+                "renamed": "Ahora tiene otro nombre.",
+                "merged": "Se unió a otro proveedor.",
+                "unsupported": "Polaris ya no puede conectarse a él como necesita.",
+                "unlisted": "El índice público de modelos ya no lo incluye."
+            }
+        },
+        "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",
@@ -1404,6 +1700,7 @@
         "typeHere": "Escribe aquí y pulsa Intro",
         "nameHint": "Cómo llamar aquí a esta cuenta. Déjalo vacío y Polaris la nombrará según a quién pertenezca.",
         "namePlaceholder": "Suscripción de trabajo",
+        "nameTaken": "Ya hay una clave con ese nombre.",
         "copyIn": "Cuando muestre tu acceso, cópialo aquí. Polaris no lo lee de la pantalla por ti: guardar la línea equivocada no se notaría hasta que una sesión no pudiera iniciar sesión.",
         "fileHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Polaris guarda cifrado el acceso que dejó la herramienta y lo repone en cada sesión que lo necesite.",
         "folderHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Esta cuenta guarda su propia carpeta y cada sesión iniciada con ella usa esa carpeta.",
@@ -1423,6 +1720,13 @@
         "ended": "El acceso se detuvo antes de terminar. Reinicia para otro código.",
         "expired": "Este acceso caducó. Reinicia para obtener otro código.",
         "restart": "Reiniciar",
+        "deviceSwitch": {
+            "notice": "El inicio de sesión con código de dispositivo debe estar activado en los ajustes de seguridad de ChatGPT.",
+            "open": "Abrir ajustes de seguridad de ChatGPT",
+            "offTitle": "Acceso por código desactivado",
+            "offBody": "Activa el inicio de sesión con código de dispositivo para Codex en los ajustes de seguridad de ChatGPT y vuelve a intentarlo.",
+            "retry": "Reintentar"
+        },
         "done": "Listo",
         "fellBack": "El acceso rápido no respondió, así que Polaris usa el de la propia herramienta.",
         "pasteStepOpen": "Abre la página de acceso y apruébalo.",
@@ -1458,6 +1762,11 @@
             "gateway": "Pasarelas",
             "listed": "Índice",
             "custom": "Tuyos"
+        },
+        "connected": "Conectado",
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado"
         }
     },
     "viewAs": {
@@ -1510,6 +1819,14 @@
             "breachResponse": {
                 "title": "Confirma que eres tú",
                 "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            },
+            "ownershipTransfer": {
+                "title": "Confirma que eres tú",
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+            },
+            "lowerSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
             }
         }
     },
@@ -2448,5 +2765,20 @@
             "reason": "Motivo",
             "error": "Error"
         }
+    },
+    "publicIpDomain": {
+        "title": "Polaris ya tiene dominio: {domain}",
+        "body": "Esta página está abierta en la IP pública, que solo tiene un certificado autofirmado. En el dominio vuelves a iniciar sesión.",
+        "switch": "Cambiar",
+        "dismiss": "Descartar"
+    },
+    "headerScopes": {
+        "title": "Elige qué mostrar",
+        "open": "Cambiar lo que se muestra: {current}"
+    },
+    "recentServers": {
+        "seeAll": "Ver servidores",
+        "hide": "Ocultarlos",
+        "local": "Jugado en local"
     }
 }

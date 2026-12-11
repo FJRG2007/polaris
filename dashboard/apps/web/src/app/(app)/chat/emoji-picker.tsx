@@ -34,7 +34,7 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { Loader2, Plus, Search, Smile, Star } from "lucide-react";
 import { EmojiPicture, type CustomEmojiEntry } from "@/components/rich-text/custom-emoji";
-import { EMOJI_GROUPS, searchEmoji } from "@/lib/chat/emoji";
+import { EMOJI_GROUPS, searchEmoji } from "@/lib/emoji/emoji";
 import type { SavedMediaView } from "@/lib/chat/saved-media";
 import {
     memo,

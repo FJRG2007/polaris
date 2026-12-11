@@ -3,7 +3,8 @@
 /**
  * Custom actions for a device's buttons and knob presses (docs/device-plugins.md,
  * "Custom actions"): open a file, folder or website, run a program, press a
- * hotkey, run a Polaris entry, or several of those with pauses, with an
+ * hotkey, run a Polaris entry, an automation or a Polaris action (polaris-steps.tsx),
+ * or several of those with pauses, with an
  * optional second state that the next press runs (Stream Deck's Open,
  * Website, Hotkey, Multi Action and Multi Action Switch). The desktop keeps
  * and checks them; this page only edits, and a new or changed one is
@@ -16,10 +17,15 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowDown, ArrowUp, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { CodeEditor } from "@/components/json-view";
+import { ActionStepEditor, AutomationStepEditor, blankPolarisStep, missingActionSetting, usePolarisStepChoices } from "./polaris-steps";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, settingType, Switch, useToast, useResetOnOpen } from "@polaris/ui";
 import {
     CUSTOM_ACTION_PREFIX,
     DEVICE_ACTION_KEYS,
+    DEVICE_ACTION_SHELLS,
+    DISCORD_STEP_OPS,
+    DISCORD_STEP_SWITCHES,
+    MAX_DEVICE_ACTION_COMMAND,
     deviceActionSchema,
     LAUNCHER_ACTION_PREFIX,
     PLUGIN_ACTIONS,
@@ -34,6 +40,17 @@ type Kind = Step["kind"];
 
 const KINDS: readonly Kind[] = ["open", "website", "run", "hotkey", "launcher", "polaris", "delay"];
 
+/** The kinds a step can be here: the ones that run in Polaris only when the desktop sends them, and an automation only for somebody who may run one. */
+function useKinds(): readonly Kind[] {
+    const current = useView();
+    const choices = usePolarisStepChoices(false);
+    // A command or typed text only where the app runs them: an older one would refuse to save the action.
+    const local = KINDS.slice(0, -1).concat(current?.localSteps ?? []);
+    if (!current?.polarisSteps) return [...local, "delay"];
+    const automations = choices.status !== "ready" || choices.data.canRunAutomations;
+    return [...local, ...(automations ? (["automation"] as const) : []), "action", "delay"];
+}
+
 function say(t: Words, key: string, values?: Record<string, string | number>): string {
     return (t as unknown as (key: string, values?: Record<string, string | number>) => string)(`plugins.actions.${key}`, values);
 }
@@ -46,10 +63,26 @@ function publish(next: DeviceActionsView | null): void {
     for (const listener of listeners) listener();
 }
 
-async function ask(bridge: PluginsBridge, request: unknown): Promise<{ ok: boolean; value?: unknown; error?: string }> {
+function useView(): DeviceActionsView | null {
+    return useSyncExternalStore(
+        (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        () => view,
+        () => null
+    );
+}
+
+async function ask(bridge: PluginsBridge, request: unknown): Promise<{ ok: boolean; value?: unknown; error?: string; message?: string }> {
     try {
-        const answer = (await bridge.actions?.(request)) as { ok?: unknown; value?: unknown; error?: unknown } | null;
-        return { ok: answer?.ok === true, value: answer?.value, error: typeof answer?.error === "string" ? answer.error : undefined };
+        const answer = (await bridge.actions?.(request)) as { ok?: unknown; value?: unknown; error?: unknown; message?: unknown } | null;
+        return {
+            ok: answer?.ok === true,
+            value: answer?.value,
+            error: typeof answer?.error === "string" ? answer.error : undefined,
+            message: typeof answer?.message === "string" && answer.message.trim() ? answer.message.slice(0, 300) : undefined
+        };
     } catch {
         return { ok: false, error: "failed" };
     }
@@ -107,12 +140,21 @@ export function blankStep(kind: Kind): Step {
             return { kind, file: "", args: [] };
         case "hotkey":
             return { kind, key: "m", ctrl: true, alt: false, shift: false, meta: false };
+        case "command":
+            return { kind, line: "", shell: "system", window: false };
+        case "text":
+            return { kind, text: "" };
+        case "discord":
+            return { kind, op: "mute", to: "toggle" };
         case "launcher":
             return { kind, entry: "system:lock" };
         case "polaris":
             return { kind, action: "call.mic" };
         case "delay":
             return { kind, ms: 200 };
+        case "automation":
+        case "action":
+            return blankPolarisStep(kind);
     }
 }
 
@@ -152,6 +194,7 @@ function ArgsField({ args, label, onChange }: { args: readonly string[]; label: 
 
 function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: PluginsBridge; step: Step; onChange: (step: Step) => void; launcher: DeviceActionsView["launcher"]; hotkeys: string | null }) {
     const t = useTranslations("account");
+    const choices = usePolarisStepChoices(false);
     const pick = async (what: "file" | "folder" | "program") => {
         const answer = await ask(bridge, { kind: "pick", what });
         return typeof answer.value === "string" ? answer.value : null;
@@ -190,6 +233,30 @@ function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: Plu
                     {hotkeys ? <p className={cn("w-full", settingType.hint)}>{say(t, "hotkeysUnsupported")}</p> : null}
                 </div>
             );
+        case "command":
+            return (
+                <div className="flex min-w-0 flex-col gap-2">
+                    <Input className="min-w-0 font-mono" value={step.line} maxLength={MAX_DEVICE_ACTION_COMMAND} placeholder={say(t, "field.command")} aria-label={say(t, "field.command")} onChange={(event) => onChange({ ...step, line: event.target.value })} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                        <Select value={step.shell} onValueChange={(shell) => onChange({ ...step, shell: shell as Extract<Step, { kind: "command" }>["shell"] })} aria-label={say(t, "field.shell")} className="w-56" options={DEVICE_ACTION_SHELLS.map((shell) => ({ value: shell, label: say(t, `shell.${shell}`) }))} />
+                        <label className={cn("flex items-center gap-2", settingType.body)}>
+                            <Switch checked={step.window} onChange={(window) => onChange({ ...step, window })} aria-label={say(t, "field.window")} />
+                            {say(t, "field.window")}
+                        </label>
+                    </div>
+                </div>
+            );
+        case "discord":
+            return (
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <Select value={step.op} onValueChange={(op) => onChange({ ...step, op: op as Extract<Step, { kind: "discord" }>["op"] })} aria-label={say(t, "field.discordOp")} className="w-56" options={DISCORD_STEP_OPS.map((op) => ({ value: op, label: say(t, `discord.${op}`) }))} />
+                    {step.op === "leave" ? null : (
+                        <Select value={step.to} onValueChange={(to) => onChange({ ...step, to: to as Extract<Step, { kind: "discord" }>["to"] })} aria-label={say(t, "field.discordTo")} className="w-56" options={DISCORD_STEP_SWITCHES.map((to) => ({ value: to, label: say(t, `discord.to.${to}`) }))} />
+                    )}
+                </div>
+            );
+        case "text":
+            return <CodeEditor value={step.text} language={null} label={say(t, "field.text")} placeholder={say(t, "field.text")} onChange={(text) => onChange({ ...step, text })} />;
         case "launcher":
             return <Select value={step.entry} onValueChange={(entry) => onChange({ ...step, entry })} aria-label={say(t, "kind.launcher")} className="w-full" options={launcher.map((item) => ({ value: item.entry, label: item.label }))} />;
         case "polaris":
@@ -202,6 +269,10 @@ function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: Plu
                     options={PLUGIN_ACTIONS.filter((action) => action !== "call.leave").map((action) => ({ value: action, label: (t as unknown as (key: string) => string)(`plugins.action.${action.slice("call.".length)}`) }))}
                 />
             );
+        case "automation":
+            return <AutomationStepEditor step={step} onChange={onChange} choices={choices} />;
+        case "action":
+            return <ActionStepEditor step={step} onChange={onChange} choices={choices} />;
         case "delay":
             return <Input type="number" min={0} max={10_000} step={50} value={String(step.ms)} aria-label={say(t, "field.ms")} onChange={(event) => onChange({ ...step, ms: Math.max(0, Math.min(10_000, Math.round(Number(event.target.value) || 0))) })} />;
     }
@@ -209,6 +280,7 @@ function StepEditor({ bridge, step, onChange, launcher, hotkeys }: { bridge: Plu
 
 function StepsEditor({ bridge, steps, onChange, launcher, hotkeys }: { bridge: PluginsBridge; steps: Step[]; onChange: (steps: Step[]) => void; launcher: DeviceActionsView["launcher"]; hotkeys: string | null }) {
     const t = useTranslations("account");
+    const kinds = useKinds();
     const set = (index: number, step: Step) => onChange(steps.map((item, at) => (at === index ? step : item)));
     const move = (index: number, by: number) => {
         const next = [...steps];
@@ -221,7 +293,7 @@ function StepsEditor({ bridge, steps, onChange, launcher, hotkeys }: { bridge: P
             {steps.map((step, index) => (
                 <li key={index} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3">
                     <div className="flex min-w-0 items-center gap-2">
-                        <Select value={step.kind} onValueChange={(kind) => set(index, blankStep(kind as Kind))} aria-label={say(t, "field.kind")} className="min-w-0 flex-1" options={KINDS.map((kind) => ({ value: kind, label: say(t, `kind.${kind}`) }))} />
+                        <Select value={step.kind} onValueChange={(kind) => set(index, blankStep(kind as Kind))} aria-label={say(t, "field.kind")} className="min-w-0 flex-1" options={(kinds.includes(step.kind) ? kinds : [...kinds, step.kind]).map((kind) => ({ value: kind, label: say(t, `kind.${kind}`) }))} />
                         <Button variant="ghost" size="icon" aria-label={say(t, "up")} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp className="size-4 shrink-0" /></Button>
                         <Button variant="ghost" size="icon" aria-label={say(t, "down")} disabled={index === steps.length - 1} onClick={() => move(index, 1)}><ArrowDown className="size-4 shrink-0" /></Button>
                         <Button variant="ghost" size="icon" aria-label={say(t, "removeStep")} disabled={steps.length === 1} onClick={() => onChange(steps.filter((_, at) => at !== index))}><X className="size-4 shrink-0" /></Button>
@@ -244,10 +316,13 @@ function ActionDialog({ bridge, draft, onClose, launcher, hotkeys }: { bridge: P
     });
     const [saving, setSaving] = useState(false);
     useEffect(() => setEdit(draft), [draft]);
+    const choices = usePolarisStepChoices(false);
+    const known = choices.status === "ready" ? choices.data.actions : undefined;
     const parsed = edit ? deviceActionSchema.safeParse({ id: edit.id, name: edit.name, steps: edit.steps, ...(edit.off ? { off: edit.off } : {}) }) : null;
-    const problem = parsed && !parsed.success ? (parsed.error.issues[0]?.path.join(".") ?? "") : null;
+    const unset = edit !== null && [...edit.steps, ...(edit.off ?? [])].some((step) => missingActionSetting(step, known));
+    const problem = parsed && !parsed.success ? (parsed.error.issues[0]?.path.join(".") ?? "") : unset ? "options" : null;
     const save = async () => {
-        if (!parsed?.success) return;
+        if (!parsed?.success || unset) return;
         setSaving(true);
         const answer = await ask(bridge, { kind: "save", action: parsed.data });
         setSaving(false);
@@ -289,7 +364,7 @@ function ActionDialog({ bridge, draft, onClose, launcher, hotkeys }: { bridge: P
                 ) : null}
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>{say(t, "cancel")}</Button>
-                    <Button onClick={save} disabled={!parsed?.success || saving} aria-disabled={!parsed?.success}>{say(t, "save")}</Button>
+                    <Button onClick={save} disabled={!parsed?.success || unset || saving} aria-disabled={!parsed?.success || unset}>{say(t, "save")}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -302,14 +377,9 @@ export function PluginActions({ bridge }: { bridge: PluginsBridge }) {
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
     const [draft, setDraft] = useState<Draft | null>(null);
-    const current = useSyncExternalStore(
-        (listener) => {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-        },
-        () => view,
-        () => null
-    );
+    const current = useView();
+    // Read with the panel, so a Polaris step's picker fills at once when one is added.
+    usePolarisStepChoices(current?.polarisSteps === true);
     useEffect(() => {
         void reload(bridge);
     }, [bridge]);
@@ -323,7 +393,7 @@ export function PluginActions({ bridge }: { bridge: PluginsBridge }) {
         const outcome = typeof answer.value === "string" ? answer.value : "failed";
         if (outcome === "ran") toast.show({ title: say(t, "ran") });
         else if (outcome === "disabled") toast.show({ title: say(t, "disabledRun") });
-        else if (outcome !== "declined" && outcome !== "busy") toast.show({ title: say(t, "runFailed") });
+        else if (outcome !== "declined" && outcome !== "busy") toast.show({ title: say(t, "runFailed"), ...(answer.message ? { body: answer.message } : {}) });
         await reload(bridge);
     };
     // One that came with an imported profile runs nothing until it is turned on here.

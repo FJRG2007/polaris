@@ -7,6 +7,7 @@
 import { POLARIS_APPS } from "@/lib/apps";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { BY_MANAGE } from "@polaris-app/hospitality/src/lib/own-permission";
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ prefetch: () => {} }),
@@ -27,7 +28,9 @@ const href = (path: string) => (path ? `/hospitality/${path}` : "/hospitality");
 
 describe("Hospitality in Polaris' rail", () => {
     it("lists all fourteen screens for a manager", () => {
-        const html = renderToStaticMarkup(<AppSidebar appIds={APPS} held={["hospitality.manage"]} installed={["hospitality"]} />);
+        // What the host's can() answers for a manager: the coarse key and every finer key it grants.
+        const held = ["hospitality.manage", ...BY_MANAGE];
+        const html = renderToStaticMarkup(<AppSidebar appIds={APPS} held={held} installed={["hospitality"]} />);
         for (const path of [...EVERYONE, ...MANAGER]) expect(html, path).toContain(`href="${href(path)}"`);
     });
 

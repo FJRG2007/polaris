@@ -98,6 +98,7 @@ const PROVIDER_KINDS: Readonly<Record<FailureKind, QuickAskError>> = {
     busy: "provider_busy",
     down: "provider_down",
     model: "provider_model",
+    content: "failed",
     other: "failed"
 };
 

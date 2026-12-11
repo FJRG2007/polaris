@@ -3,7 +3,7 @@
 /**
  * A shared handheld asking who is serving, used the way a waiter would: no
  * question by default, one tap on a name, the PIN pad when the venue wants it,
- * and the question again after a round reaches the kitchen.
+ * and the question again after a round reaches the kitchen when the venue opted in.
  */
 
 import userEvent from "@testing-library/user-event";
@@ -32,7 +32,7 @@ const { ORDER_SENT_EVENT } = await import("@polaris-app/hospitality/src/model/st
 
 const ana = { id: "a", name: "Ana", color: "sky", role: "waiter", hasPin: false };
 const luis = { id: "l", name: "Luis", color: "red", role: "waiter", hasPin: true };
-const duty = (mode: string, current: string | null = null) => ({ ok: true, duty: { mode, staff: [ana, luis], current } });
+const duty = (mode: string, current: string | null = null, askAfterSend = false) => ({ ok: true, duty: { mode, staff: [ana, luis], current, idleSeconds: 120, askAfterSend } });
 
 beforeEach(() => {
     actions.takeOverAction.mockImplementation(async (input: { staffId: string; pin?: string }) =>
@@ -61,8 +61,26 @@ describe("StaffGate", () => {
         expect(screen.getByText("service")).toBeTruthy();
     });
 
-    it("takes one tap on a name, then asks again once a round is sent", async () => {
+    it("says orders go out under the device's name when the list cannot be read", async () => {
+        actions.readOnDutyAction.mockRejectedValue(new Error("offline"));
+        render(<StaffGate><p>service</p></StaffGate>);
+        expect((await screen.findByRole("status")).textContent).toBe("staff.unavailable");
+    });
+
+    it("keeps a tapped name after a send unless the venue opted in to asking again", async () => {
         actions.readOnDutyAction.mockResolvedValue(duty("tap"));
+        const user = userEvent.setup();
+        render(<StaffGate><p>service</p></StaffGate>);
+        await user.click(await screen.findByRole("button", { name: /Ana/ }));
+        expect(await screen.findByText('staff.serving {"name":"Ana"}')).toBeTruthy();
+        await act(async () => void window.dispatchEvent(new Event(ORDER_SENT_EVENT)));
+        expect(screen.getByText("service")).toBeTruthy();
+        expect(screen.queryByText("staff.who")).toBeNull();
+        expect(actions.goOffDutyAction).not.toHaveBeenCalled();
+    });
+
+    it("takes one tap on a name, then asks again once a round is sent when the venue opted in", async () => {
+        actions.readOnDutyAction.mockResolvedValue(duty("tap", null, true));
         const user = userEvent.setup();
         render(<StaffGate><p>service</p></StaffGate>);
         await user.click(await screen.findByRole("button", { name: /Ana/ }));

@@ -186,6 +186,7 @@
             "cannotPreview": "This session cannot preview a role."
         },
         "aiKeys": {
+            "cloudForm": "Add this connection from its own sign-in form, with the method and region it needs.",
             "catalogUnreachable": "The catalog could not be reached.",
             "catalogEmpty": "The catalog listed no usable models.",
             "checkKey": "Check the key",
@@ -350,6 +351,18 @@
                 "notInCall": "You are not in a call right now.",
                 "mayNotRecord": "Only the host can record this call."
             }
+        }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Too many Polaris steps in a minute. Wait a moment.",
+            "badRequest": "This step could not be read. Open the action and save it again.",
+            "unknownAction": "This step's action is not available any more. Edit the action and pick another one.",
+            "notAllowed": "You cannot do this in Polaris. Ask an administrator for access.",
+            "badOptions": "This step is not set up completely. Edit the action.",
+            "notRunnable": "This action only shows a value and cannot be a step.",
+            "refused": "Polaris could not do that just now.",
+            "reconnect": "You need access to: {what}."
         }
     },
     "mobile": {

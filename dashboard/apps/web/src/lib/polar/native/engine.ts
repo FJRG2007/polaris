@@ -50,6 +50,10 @@ import { NO_OUTCOME, postToolText, promptWithContext, type HookOutcome } from "@
 import { generateText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import type { WebClient } from "@/lib/polar/native/web";
 import { drainMonitors, monitorsArmed } from "@/lib/polar/native/monitor";
+import { LoopGuard } from "@/lib/polar/native/loop-guard";
+import { stepLimitText } from "@/lib/polar/turn-stops";
+import type { CheckpointStore } from "@/lib/polar/native/checkpoint-store";
+import { HUNK_TEXT_MOST } from "@/lib/polar/hunks";
 import {
     NATIVE_TOOLS,
     TOOL_ALIASES,
@@ -197,6 +201,13 @@ export interface NativeSessionOptions {
     readonly environment: Omit<PromptEnvironment, "cwd" | "model" | "planMode">;
     readonly mode?: PermissionMode;
     readonly maxSteps?: number;
+    /** Messages the person handed into the running turn from outside this
+     *  process (the runner's steer folder), as one text, or null; read
+     *  before each model call of a top-level turn. */
+    readonly steerInbox?: () => string | null;
+    /** Where the file checkpoints outlive the process (`checkpoint-store.ts`);
+     *  absent keeps them in memory only. */
+    readonly checkpointStore?: CheckpointStore;
     readonly compactAtChars?: number;
     readonly maxOutputTokens?: number;
     /** For a subagent: its tools, its sidechain transcript, no further Task. */
@@ -229,6 +240,9 @@ export interface NativeSessionOptions {
     /** A model by id, for an Agent call or a subagent type that names one;
      *  null when it cannot be had, and the session's model runs instead. */
     readonly modelFor?: (name: string) => LanguageModel | null;
+    /** The model a subagent type runs on when neither the call nor the type
+     *  names one (the "Subagent models" setting); absent keeps the session's. */
+    readonly roleModels?: Readonly<Record<string, string>>;
     /** The custom subagent types (`agent-tool.ts`). */
     readonly subagentTypes?: readonly SubagentType[];
     /** Folders added beside the workspace, and read-only ones. */
@@ -254,6 +268,8 @@ export interface TurnResult {
     readonly steps: number;
     /** A UserPromptSubmit hook refused the prompt: its reason. */
     readonly blocked?: string;
+    /** The loop guard stopped the turn (`loop-guard.ts`): the sentence why. */
+    readonly loop?: string;
 }
 
 /** A conversation as plain text: who said what, and each tool call and
@@ -293,6 +309,10 @@ export class NativeSession {
     private halt: string | null = null;
     /** Watch events found while a turn waited, for its next step. */
     private pendingEvents: string | null = null;
+    /** Messages the person sent into the running turn (`steer`), oldest first. */
+    private steered: string[] = [];
+    /** Whether a turn is running now, so a steer has one to join. */
+    private running = false;
     /** One per prompt, newest last (`rewind`). */
     private readonly checkpoints: Checkpoint[] = [];
     private checkpointBytes = 0;
@@ -328,6 +348,19 @@ export class NativeSession {
             Boolean(options.child)
         );
         this.agentSlots = new Semaphore(Math.max(1, options.maxAgents ?? AGENTS_AT_ONCE_DEFAULT));
+        if (options.checkpointStore && !options.child) {
+            this.checkpoints.push(...options.checkpointStore.load().slice(-CHECKPOINTS_MOST));
+            this.checkpointBytes = this.keptBytes();
+        }
+    }
+
+    private keptBytes(): number {
+        return this.checkpoints.reduce((sum, entry) => sum + [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0), 0);
+    }
+
+    /** The checkpoints written where the next process reads them. */
+    private persistCheckpoints(): void {
+        if (!this.options.child) this.options.checkpointStore?.save(this.checkpoints);
     }
 
     /** The conversation as the model reads it; for tests and resume. */
@@ -542,6 +575,33 @@ export class NativeSession {
         return lines.length ? lines.join("\n\n") : null;
     }
 
+    /**
+     * A message from the person into the turn that is running, read by the
+     * model at its next step instead of waiting for the turn to end. False
+     * when no turn is running, so the caller sends it as a prompt instead.
+     */
+    steer(text: string): boolean {
+        const said = text.trim();
+        if (!this.running || this.options.child || !said) return false;
+        this.steered.push(said);
+        return true;
+    }
+
+    /** The steered messages as one text for the next step, emptied; null when none waits. */
+    private takeSteered(): string | null {
+        this.readSteerInbox();
+        const waiting = this.steered.splice(0);
+        if (waiting.length === 0) return null;
+        for (const said of waiting) this.transcript.user(said);
+        return waiting.join("\n\n");
+    }
+
+    private readSteerInbox(): void {
+        if (this.options.child) return;
+        const said = this.options.steerInbox?.()?.trim();
+        if (said) this.steered.push(said);
+    }
+
     /** Every prompt the session can rewind to, oldest first. */
     rewindPoints(): readonly { readonly index: number; readonly prompt: string; readonly at: number; readonly files: number }[] {
         return this.checkpoints.map((point, index) => ({ index, prompt: point.prompt, at: point.at, files: point.files.size }));
@@ -580,7 +640,9 @@ export class NativeSession {
             this.transcript.compacted(`This session continues from an earlier conversation that was rewound to before "${point.prompt.slice(0, 200)}". What came before, as it stood:\n\n${conversationText(this.messages).slice(-100_000)}`);
         } else if (code) {
             for (const later of this.checkpoints.slice(index)) later.files.clear();
+            this.checkpointBytes = this.keptBytes();
         }
+        if (code || conversation) this.persistCheckpoints();
         return { restored, failed };
     }
 
@@ -602,6 +664,7 @@ export class NativeSession {
         if (info && !before) return;
         point.files.set(where.path, before);
         this.checkpointBytes += before?.length ?? 0;
+        this.persistCheckpoints();
     }
 
     /**
@@ -646,8 +709,25 @@ export class NativeSession {
         return JSON.stringify(this.messages).length > (this.options.compactAtChars ?? COMPACT_AT_CHARS);
     }
 
-    /** One user turn, to its end, an interruption, or the step ceiling. */
+    /** One user turn, to its end, an interruption, the step ceiling or the
+     *  loop guard. */
     async turn(prompt: string, signal: AbortSignal): Promise<TurnResult> {
+        try {
+            return await this.runTurn(prompt, signal);
+        } finally {
+            if (!this.options.child) this.running = false;
+        }
+    }
+
+    /** Messages steered in too late for the turn that just ended, as one
+     *  text for a turn of their own; null when none is left. */
+    takeLateSteers(): string | null {
+        this.readSteerInbox();
+        const waiting = this.steered.splice(0);
+        return waiting.length ? waiting.join("\n\n") : null;
+    }
+
+    private async runTurn(prompt: string, signal: AbortSignal): Promise<TurnResult> {
         if (!this.options.child) {
             await this.options.hooks.event({ ...this.base("UserPromptSubmit"), prompt });
             // A new prompt, a new budget: its own ceiling, else the guideline.
@@ -669,6 +749,7 @@ export class NativeSession {
                 const dropped = this.checkpoints.shift()!;
                 this.checkpointBytes -= [...dropped.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0);
             }
+            this.persistCheckpoints();
         }
         this.turnStart = this.messages.length;
         this.messages.push({ role: "user", content: promptWithContext(prompt, submitted.context) });
@@ -676,6 +757,11 @@ export class NativeSession {
         let text = "";
         let steps = 0;
         let stopBlocks = 0;
+        const guard = new LoopGuard();
+        if (!this.options.child) {
+            this.running = true;
+            this.steered = [];
+        }
         try {
             while (steps < maxSteps) {
                 if (signal.aborted) throw signal.reason ?? new Error("aborted");
@@ -683,7 +769,7 @@ export class NativeSession {
                     await this.compact(signal, "auto");
                     this.turnStart = 0;
                 }
-                const events = [this.pendingEvents, this.options.child?.inbox?.() ?? null, drainMonitors(this.state), drainShells(this.state), this.drainAgents()]
+                const events = [this.pendingEvents, this.takeSteered(), this.options.child?.inbox?.() ?? null, drainMonitors(this.state), drainShells(this.state), this.drainAgents()]
                     .filter(Boolean)
                     .join("\n\n");
                 this.pendingEvents = null;
@@ -735,6 +821,10 @@ export class NativeSession {
                         this.pendingEvents = mail;
                         continue;
                     }
+                    // A message the person steered in as the model answered
+                    // is read at the next step, before the turn may end.
+                    this.readSteerInbox();
+                    if (this.steered.length > 0) continue;
                     // Stop hooks may keep the turn going, their reason the next instruction.
                     if (stopBlocks >= STOP_BLOCK_CAP) break;
                     const stopping = await this.userHook(
@@ -748,6 +838,17 @@ export class NativeSession {
                     this.transcript.user(feedback);
                     this.messages.push({ role: "user", content: feedback });
                     continue;
+                }
+                // The same call with the same input again and again: stuck.
+                const looped = calls.map((call) => guard.record(call.name, call.input)).find((reason) => reason !== null) ?? null;
+                if (looped) {
+                    this.closeOpenCalls(`Not run: ${looped}`);
+                    this.transcript.toolResults(
+                        calls.map((call): TranscriptBlockToolResult => ({ type: "tool_result", tool_use_id: call.id, content: `Not run: ${looped}`, is_error: true }))
+                    );
+                    this.stoppedShort(looped);
+                    await this.stop();
+                    return { text: looped, interrupted: false, stepLimit: false, steps, loop: looped };
                 }
                 const outputs = await this.runCalls(calls, signal);
                 this.transcript.toolResults(
@@ -789,6 +890,7 @@ export class NativeSession {
                 }
                 if (steps >= maxSteps) {
                     text = `${text}\n\n[Stopped after ${maxSteps} steps.]`.trim();
+                    if (!this.options.child) this.stoppedShort(stepLimitText(maxSteps));
                     await this.stop();
                     return { text, interrupted: false, stepLimit: true, steps };
                 }
@@ -803,6 +905,17 @@ export class NativeSession {
         }
         await this.stop();
         return { text, interrupted: false, stepLimit: false, steps };
+    }
+
+    /**
+     * Ends a turn that stopped short with a sentence saying why, as the
+     * agent's last words: in the conversation, so a Continue picks up knowing
+     * it, and in the transcript, where the thread reads it to offer Continue
+     * (`turn-stops.ts`).
+     */
+    private stoppedShort(why: string): void {
+        this.messages.push({ role: "assistant", content: why });
+        this.transcript.assistant([{ type: "text", text: why }], this.modelName);
     }
 
     /** Waits for a watch's next event while one is armed; true when there is
@@ -835,7 +948,7 @@ export class NativeSession {
 
     /** After an interruption mid-call, every call the model made gets a result,
      *  or the next request is malformed for most providers. */
-    private closeOpenCalls(): void {
+    private closeOpenCalls(reason = "Interrupted by the user before it finished."): void {
         const last = this.messages.at(-1);
         if (!last || last.role !== "assistant" || typeof last.content === "string") return;
         const open = last.content.filter((part) => part.type === "tool-call");
@@ -846,7 +959,7 @@ export class NativeSession {
                 type: "tool-result" as const,
                 toolCallId: (part as { toolCallId: string }).toolCallId,
                 toolName: (part as { toolName: string }).toolName,
-                output: { type: "error-text" as const, value: "Interrupted by the user before it finished." }
+                output: { type: "error-text" as const, value: reason }
             }))
         });
     }
@@ -915,6 +1028,8 @@ export class NativeSession {
         }
         const pre = { ...this.base("PreToolUse"), tool_name: call.name, tool_input: input, tool_use_id: call.id };
         let answer: Record<string, unknown> | undefined;
+        /** What the person's answer adds to the result the model reads. */
+        let note = "";
         if (entry.gate === "ask" && hooked.decision === "allow" && hooked.updatedInput) {
             // A hook answered the question itself (Claude Code: allow with updatedInput).
             answer = input;
@@ -933,9 +1048,17 @@ export class NativeSession {
             answer = decision.updatedInput ?? input;
         } else {
             await this.options.hooks.event(pre);
-            const refusal =
+            const permitted =
                 hooked.decision === "allow" ? null : await this.permit(entry, call.name, input, call.id, signal, hooked.decision === "ask");
-            if (refusal) return { text: refusal, isError: true };
+            if (typeof permitted === "string") return { text: permitted, isError: true };
+            if (permitted) {
+                // Allowed with a changed input: the hunks of an edit the
+                // person kept, the rest rejected.
+                const changed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown } }).safeParse(permitted.input);
+                if (!changed.success) return { text: `The answer changed the input of ${call.name} into one it does not take, so it did not run.`, isError: true };
+                input = changed.data as Record<string, unknown>;
+                note = permitted.note;
+            }
         }
         await this.remember(call.name, input).catch(() => undefined);
         let output: ToolOutput;
@@ -959,6 +1082,7 @@ export class NativeSession {
             if (signal.aborted) throw error;
             output = { text: `${call.name} failed: ${(error as Error).message}`, isError: true };
         }
+        if (note && !output.isError) output = { ...output, text: `${output.text}\n\n${note}` };
         await this.options.hooks.event({
             ...this.base(output.isError ? "PostToolUseFailure" : "PostToolUse"),
             tool_name: call.name,
@@ -979,7 +1103,8 @@ export class NativeSession {
         return after.ran > 0 ? { ...output, text: postToolText(output.text, after) } : output;
     }
 
-    /** Null when the call may run, or the refusal the model reads. */
+    /** Null when the call may run as asked, the refusal the model reads, or
+     *  the input it runs with instead and what the model is told of it. */
     private async permit(
         entry: NativeTool<never>,
         name: string,
@@ -988,7 +1113,7 @@ export class NativeSession {
         signal: AbortSignal,
         /** A PreToolUse hook said "ask": the person is asked whatever stands. */
         forceAsk = false
-    ): Promise<string | null> {
+    ): Promise<string | null | { readonly input: Record<string, unknown>; readonly note: string }> {
         if (!forceAsk) {
             if (entry.gate === "none") return null;
             if (this.state.mode === "bypassPermissions") return null;
@@ -1009,6 +1134,7 @@ export class NativeSession {
                     tool_name: name,
                     tool_input: input,
                     tool_use_id: id,
+                    ...(await this.fileBefore(name, input)),
                     permission_suggestions: [
                         { type: "addRules", rules: [{ toolName: name }], behavior: "allow", destination: "session" }
                     ]
@@ -1018,10 +1144,30 @@ export class NativeSession {
         );
         if (decision.behavior === "allow") {
             if (decision.always) this.allowed.add(name);
-            return null;
+            return decision.updatedInput ? { input: decision.updatedInput, note: decision.message } : null;
         }
         if (decision.behavior === "deny") return decision.message || "The user denied this.";
         return "Nobody answered the permission prompt in time, so this did not run. Ask again later or try another approach.";
+    }
+
+    /**
+     * What a Write is about to replace, so the prompt can show it as hunks to
+     * keep or reject one by one: `file_before` is the file's text, null for a
+     * new file; nothing when it cannot be read or is too large to offer.
+     */
+    private async fileBefore(name: string, input: Record<string, unknown>): Promise<{ file_before?: string | null }> {
+        if (name !== "Write" || typeof input.file_path !== "string" || typeof input.content !== "string") return {};
+        try {
+            const where = await confinedPath(this.options.ws, this.state, input.file_path, "write");
+            if ("error" in where) return {};
+            const info = await this.options.ws.stat(where.path);
+            if (!info) return { file_before: null };
+            if (info.kind !== "file" || info.size + input.content.length > HUNK_TEXT_MOST) return {};
+            const before = await this.options.ws.readFile(where.path);
+            return { file_before: before.toString("utf8") };
+        } catch {
+            return {};
+        }
     }
 
     private async subagent(task: TaskInput, signal: AbortSignal): Promise<string> {
@@ -1156,7 +1302,8 @@ export class NativeSession {
             tree = made;
             cwd = made.path;
         }
-        const wanted = task.model ?? custom?.model;
+        // The call's own model, then the type's, then the role table's.
+        const wanted = task.model ?? custom?.model ?? this.options.roleModels?.[agentType];
         const named = wanted && !/^(inherit|sonnet|opus|haiku|fable)$/i.test(wanted) ? (this.options.modelFor?.(wanted) ?? null) : null;
         const child = new NativeSession({
             ...this.options,
@@ -1215,6 +1362,7 @@ export class NativeSession {
         this.messages = [];
         this.checkpoints.splice(0);
         this.checkpointBytes = 0;
+        this.persistCheckpoints();
         this.state.read.clear();
         this.state.todos = [];
         this.state.tasks.clear();
@@ -1262,6 +1410,7 @@ export class NativeSession {
         this.usage.lastInputTokens = 0;
         this.checkpoints.splice(0);
         this.checkpointBytes = 0;
+        this.persistCheckpoints();
         this.transcript.compacted(summary);
     }
 }

@@ -1,0 +1,119 @@
+{
+    "analytics": [
+        "analytics"
+    ],
+    "apps": [
+        "deploy-project",
+        "deploy",
+        "deploy-logs"
+    ],
+    "arcade": [
+        "arcade"
+    ],
+    "automations": [
+        "automations"
+    ],
+    "calendar": [
+        "calendar",
+        "calendar-time"
+    ],
+    "chat": [
+        "chat",
+        "chat-thread",
+        "chat-media",
+        "chat-poll",
+        "chat-direct",
+        "chat-group",
+        "chat-channel-settings",
+        "chat-rules",
+        "chat-privacy",
+        "call",
+        "in-call",
+        "call-meeting",
+        "call-group",
+        "call-direct",
+        "soundboard"
+    ],
+    "cloud-servers": [
+        "cloud-servers"
+    ],
+    "crm": [
+        "crm"
+    ],
+    "dns-blocker": [
+        "network-filter"
+    ],
+    "drive": [
+        "drive",
+        "drive-links"
+    ],
+    "finance": [
+        "finance"
+    ],
+    "game-servers": [
+        "games",
+        "game-players",
+        "game-inventory",
+        "game-events",
+        "game-console"
+    ],
+    "home": [
+        "places"
+    ],
+    "hospitality": [
+        "hospitality"
+    ],
+    "mail": [
+        "mail",
+        "mail-thread"
+    ],
+    "mail-server": [
+        "mail-server"
+    ],
+    "notes": [
+        "notes"
+    ],
+    "office": [
+        "office",
+        "office-doc"
+    ],
+    "polar": [
+        "polar",
+        "polar-side-panel"
+    ],
+    "remote-desktops": [
+        "remote-desktops"
+    ],
+    "router": [
+        "router"
+    ],
+    "security-scans": [
+        "security-scans"
+    ],
+    "status-pages": [
+        "status-pages"
+    ],
+    "tasks": [
+        "tasks",
+        "task-panel"
+    ],
+    "telemetry": [
+        "telemetry"
+    ],
+    "tools": [
+        "tools"
+    ],
+    "translate": [
+        "translate"
+    ],
+    "vault": [
+        "vault",
+        "vault-sends"
+    ],
+    "vpn": [
+        "vpn"
+    ],
+    "watch": [
+        "watch"
+    ]
+}

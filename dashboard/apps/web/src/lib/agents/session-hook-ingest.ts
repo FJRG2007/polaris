@@ -37,6 +37,7 @@ import { handleTurnFailure, noteTurnFinished, turnAccountName } from "@/lib/agen
 import { pushPermissionRequest } from "@/lib/agents/agent-notices";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as asks from "@/lib/agents/session-asks";
+import * as hunks from "@/lib/polar/hunks";
 import { dispatchSessionHook } from "@/lib/polar/custom-tools/plugins";
 import { TERMINAL_BACK_EVENT } from "@/lib/agents/acp/handoff";
 import { reconcileTerminalBack, snapshotTypedPrompt } from "@/lib/agents/session-runtime";
@@ -152,11 +153,26 @@ export async function decidePermissionHook(
     if (ruled) return permissions.hookDecision(ruled, asked.tool, null) as Record<string, unknown>;
 
     try {
-        const requestId = await permissions.openPermissionRequest(id, { ...asked, carriesReason: true });
+        // An edit with several hunks can be kept in part (`lib/polar/hunks`).
+        const call = (payload ?? {}) as { tool_name?: unknown; tool_input?: unknown; file_before?: unknown };
+        const input =
+            call.tool_input && typeof call.tool_input === "object" && !Array.isArray(call.tool_input)
+                ? (call.tool_input as Record<string, unknown>)
+                : {};
+        const offered = hunks.hunkDiffOf(String(call.tool_name ?? ""), input, call.file_before);
+        const requestId = await permissions.openPermissionRequest(id, {
+            ...asked,
+            carriesReason: true,
+            ...(offered ? { input: { hunks: offered } } : {})
+        });
         void dispatchSessionHook(id, "permission.request", { tool: asked.tool, detail: asked.detail }).catch(() => undefined);
         void pushPermissionRequest(id, requestId, asked.detail);
         const answer = await permissions.awaitPermission(requestId, id, permissions.PERMISSION_WAIT_MS, signal);
-        return permissions.hookDecision(answer.status, answer.tool, answer.suggestions, answer.answer) as Record<string, unknown>;
+        const kept = offered && answer.status === "allow" ? permissions.keptHunks(answer.answer) : null;
+        // Allowed with no hunk kept is the whole edit rejected.
+        if (kept && kept.length === 0) return permissions.hookDecision("deny", answer.tool, null) as Record<string, unknown>;
+        const partial = kept ? hunks.partialInput(String(call.tool_name ?? ""), input, call.file_before, kept) : null;
+        return permissions.hookDecision(answer.status, answer.tool, answer.suggestions, answer.answer, partial) as Record<string, unknown>;
     } catch (error) {
         console.error(`[agent-session] ${id}: permission prompt could not be relayed:`, error);
         return {};

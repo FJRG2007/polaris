@@ -15,8 +15,11 @@
  */
 
 import { prisma } from "@polaris/db";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import * as hostCookies from "@polaris/core/host-cookies";
+import { serveOnTheWire } from "./wire.js";
 import { passkey } from "@better-auth/passkey";
 import { setSessionCookie } from "better-auth/cookies";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -25,7 +28,15 @@ import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { emailLinkSignInAllowed, passwordConfirmed } from "./security.js";
+import {
+    advancedProtectionEnrolled,
+    advancedProtectionOwesKey,
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    emailLinkSignInAllowed,
+    passwordConfirmed,
+    removePasskeyAboveFloor,
+    sessionOpenedWithPasskey
+} from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
@@ -109,7 +120,10 @@ export const MIN_PASSWORD_LENGTH = 10;
  * assertion stamps the credential it used, so a passkey nobody recognizes can be
  * told apart from one that has simply been forgotten.
  */
-function passkeyPlugin(address: string, appOrigins: readonly string[] = []): BetterAuthPlugin | null {
+function passkeyPlugin(
+    address: string,
+    appOrigins: readonly string[] = []
+): BetterAuthPlugin | null {
     const rpID = passkeyRelyingPartyId(address);
     if (!rpID) return null;
     return passkey({
@@ -195,7 +209,11 @@ async function stampPasskeyUse(credentialId: string, origin: DeviceOrigin): Prom
  * overwritten - and `originSeenAt` marks the facts as first seen on use, so the
  * screen does not pass them off as the registration.
  */
-export async function backfillPasskeyOrigin(credentialId: string, origin: DeviceOrigin, at: Date): Promise<void> {
+export async function backfillPasskeyOrigin(
+    credentialId: string,
+    origin: DeviceOrigin,
+    at: Date
+): Promise<void> {
     if (!origin.userAgent) return;
     const { count } = await prisma.passkey.updateMany({
         where: { credentialID: credentialId, userAgent: null },
@@ -208,7 +226,10 @@ export async function backfillPasskeyOrigin(credentialId: string, origin: Device
     });
     // An address recorded at registration is kept; only a missing one is filled.
     if (count > 0 && origin.ip) {
-        await prisma.passkey.updateMany({ where: { credentialID: credentialId, ip: null }, data: { ip: origin.ip } });
+        await prisma.passkey.updateMany({
+            where: { credentialID: credentialId, ip: null },
+            data: { ip: origin.ip }
+        });
     }
 }
 
@@ -225,31 +246,40 @@ export async function backfillPasskeyOrigin(credentialId: string, origin: Device
 function twoFactorPlugin(options: AuthOptions): BetterAuthPlugin {
     const send = options.sendTwoFactorCode;
     if (!send) return describeTrustedDevices(gateOtherSignIns(twoFactor({ issuer: "Polaris" })));
-    return gateCodeSends(options, describeTrustedDevices(
-        gateOtherSignIns(
-            twoFactor({
-                issuer: "Polaris",
-                otpOptions: {
-                    period: TWO_FACTOR_CODE_TTL_MINUTES,
-                    allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
-                    // The code is a short-lived, low-entropy secret; store it the
-                    // way any other one is rather than in the clear next to the
-                    // account it opens.
-                    storeOTP: "hashed",
-                    sendOTP: async ({ user, otp }, ctx) => {
-                        const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
-                        const result = await send({ userId: user.id, requested, code: otp, headers: ctx?.headers ?? undefined });
-                        // better-auth answers send-otp the same way whether or not
-                        // this callback managed anything, so a failure is only ever
-                        // recorded here. Telling the caller would say which methods
-                        // an account has, to somebody who has not finished proving
-                        // who they are.
-                        if (result.error) console.error("two-factor code not sent:", result.error);
+    return gateCodeSends(
+        options,
+        describeTrustedDevices(
+            gateOtherSignIns(
+                twoFactor({
+                    issuer: "Polaris",
+                    otpOptions: {
+                        period: TWO_FACTOR_CODE_TTL_MINUTES,
+                        allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
+                        // The code is a short-lived, low-entropy secret; store it the
+                        // way any other one is rather than in the clear next to the
+                        // account it opens.
+                        storeOTP: "hashed",
+                        sendOTP: async ({ user, otp }, ctx) => {
+                            const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
+                            const result = await send({
+                                userId: user.id,
+                                requested,
+                                code: otp,
+                                headers: ctx?.headers ?? undefined
+                            });
+                            // better-auth answers send-otp the same way whether or not
+                            // this callback managed anything, so a failure is only ever
+                            // recorded here. Telling the caller would say which methods
+                            // an account has, to somebody who has not finished proving
+                            // who they are.
+                            if (result.error)
+                                console.error("two-factor code not sent:", result.error);
+                        }
                     }
-                }
-            })
+                })
+            )
         )
-    ));
+    );
 }
 
 /** The path a sent second-factor code is asked for on. */
@@ -291,20 +321,22 @@ function gateCodeSends(options: AuthOptions, plugin: BetterAuthPlugin): BetterAu
 
 /** What every Polaris cookie is named under. Also the value handed to better-auth
  *  as its cookiePrefix; the two must not drift, so there is one of them. */
-const COOKIE_PREFIX = "polaris";
+const COOKIE_PREFIX = hostCookies.AUTH_COOKIE_PREFIX;
 
 /** better-auth's own name for the cookie naming a remembered browser's pass. */
 const TRUST_DEVICE_COOKIE = "trust_device";
 
 /**
- * That cookie as it appears in a jar, both ways it can be named: a deployment
- * with secure cookies on gets the `__Secure-` prefix, and better-auth reads
- * either. Exported because the account page resolves which pass the browser
- * holds from the request's own cookies, outside better-auth's request handling.
+ * That cookie as it can appear in a jar: under its stem, which is what
+ * `readWireCookies` hands every translated request, and the `__Host-` and
+ * `__Secure-` names an untranslated one still carries (strongest first).
+ * Exported because the account page resolves which pass the browser holds from
+ * the request's own cookies, outside better-auth's request handling.
  */
 export const TRUST_DEVICE_COOKIE_NAMES = [
+    `${hostCookies.HOST_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
     `${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
-    `__Secure-${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
+    `${hostCookies.SECURE_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
 ] as const;
 
 /** The two challenge answers that name themselves. The third - a code Polaris
@@ -668,9 +700,7 @@ function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[]
     // Registered only when the app can send at all. Whether a channel is
     // nominated right now is the send callback's business.
     if (options.sendMail) {
-        plugins.push(
-            emailLinkPlugin({ allowed: emailLinkSignInAllowed, send: options.sendMail })
-        );
+        plugins.push(emailLinkPlugin({ allowed: emailLinkSignInAllowed, send: options.sendMail }));
     }
     // Last, so its hook sees the session every plugin before it settled on: a
     // sign-in the second factor is still holding has none, and the QR flow's
@@ -709,7 +739,10 @@ export interface AuthOptions {
      * which paths it guards; anything it passes on must go through `run`.
      * Absent, requests are served as they arrive.
      */
-    readonly credentialGuard?: (request: Request, run: (request: Request) => Promise<Response>) => Promise<Response>;
+    readonly credentialGuard?: (
+        request: Request,
+        run: (request: Request) => Promise<Response>
+    ) => Promise<Response>;
 
     /**
      * Origins a passkey ceremony may also report beyond this address's own: the
@@ -835,7 +868,9 @@ async function paddedFrom(began: number, floorMs: number): Promise<void> {
  * fallback had a record to try nor whether the address exists. A match is
  * never padded: whoever sent it already knows the password.
  */
-export function passwordHasher(options: Pick<AuthOptions, "passwordFallback" | "passwordCheckFloorMs">) {
+export function passwordHasher(
+    options: Pick<AuthOptions, "passwordFallback" | "passwordCheckFloorMs">
+) {
     const floor = () => {
         try {
             return options.passwordCheckFloorMs?.() ?? 0;
@@ -983,9 +1018,12 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
         },
         advanced: {
             cookiePrefix: COOKIE_PREFIX,
-            // Off by default so sign-in works over plain HTTP (polaris.local on the
-            // LAN); set POLARIS_SECURE_COOKIES=true for an HTTPS deployment.
-            useSecureCookies: env.POLARIS_SECURE_COOKIES,
+            // Always the bare names inside: the prefix a cookie goes out under
+            // depends on the request (`__Host-` over HTTPS, the bare name on the
+            // LAN, `__Secure-` where POLARIS_SECURE_COOKIES asks for it) and is
+            // applied at the boundary - `handle` below for better-auth's own
+            // responses, `@polaris/core/host-cookies` for everything else.
+            useSecureCookies: false,
             // The id columns are native uuid; better-auth generates the ids for its
             // own tables (User/Session/Account/Verification), so emit UUIDs here to
             // match. App-owned tables get UUIDv7 from the Prisma @default.
@@ -1038,19 +1076,23 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         return instance;
     }
 
+    const secureFallback = loadEnv().POLARIS_SECURE_COOKIES;
+
     return {
         auth: shared,
-        handle: async (request) => {
-            const refusal = await refuseProtectedEndpoint(shared, request);
-            if (refusal) return refusal;
-            const serve = async (incoming: Request): Promise<Response> => {
-                const address = await resolvePasskeyAddress(incoming, options);
-                const response = await instanceFor(address).handler(incoming);
-                return address ? recordPasskeyOrigin(incoming, response, address) : response;
-            };
-            return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
-        }
+        handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer)
     };
+
+    async function answer(request: Request): Promise<Response> {
+        const refusal = await refuseProtectedEndpoint(shared, request);
+        if (refusal) return refusal;
+        const serve = async (incoming: Request): Promise<Response> => {
+            const address = await resolvePasskeyAddress(incoming, options);
+            const response = await instanceFor(address).handler(incoming);
+            return address ? recordPasskeyOrigin(incoming, response, address) : response;
+        };
+        return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
+    }
 }
 
 /**
@@ -1190,6 +1232,7 @@ async function sessionHeldBack(
  * a policy that cannot be read is the stored defaults, which require nothing.
  */
 async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean> {
+    if (await advancedProtectionOwesKey(userId, sessionId)) return true;
     const row = await prisma.setting.findUnique({
         where: { key: INSTANCE_SECURITY_SETTING_KEY },
         select: { value: true }
@@ -1205,11 +1248,7 @@ async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
     if (!phishingResistantApplies(scope, user?.isAdmin === true)) return false;
-    const state = await prisma.sessionState.findUnique({
-        where: { sessionId },
-        select: { signInMethod: true }
-    });
-    return state?.signInMethod !== "passkey";
+    return !(await sessionOpenedWithPasskey(sessionId));
 }
 
 /**
@@ -1303,7 +1342,10 @@ export async function refuseProtectedEndpoint(
             );
         }
     }
-    if (STEP_UP_ENDPOINTS.has(endpoint) && !(await deviceStepUpGranted(session.user.id, session.session.id))) {
+    if (
+        STEP_UP_ENDPOINTS.has(endpoint) &&
+        !(await deviceStepUpGranted(session.user.id, session.session.id))
+    ) {
         return refused(
             "Confirm it is you first. Open Polaris and try again from Sessions or Security.",
             "STEP_UP_REQUIRED"
@@ -1336,7 +1378,57 @@ export async function refuseProtectedEndpoint(
     ) {
         return refused("Confirm your password before adding a passkey.", "PASSWORD_NOT_CONFIRMED");
     }
+    // Advanced protection keeps a spare, here where the browser calls it
+    // directly as well as on the screen that offers it. The count and the
+    // removal have to be one step, or two removals at once both see a spare,
+    // so this door removes it itself instead of handing it to better-auth.
+    if (
+        endpoint === "/passkey/delete-passkey" &&
+        (await advancedProtectionEnrolled(session.user.id))
+    ) {
+        return removeKeepingSpare(request, session.user.id);
+    }
     return null;
+}
+
+const deletePasskeyBody = z.object({ id: z.string().min(1) });
+
+/** better-auth's `/passkey/delete-passkey`, held to advanced protection's floor,
+ *  answered the way better-auth answers it. */
+async function removeKeepingSpare(request: Request, userId: string): Promise<Response> {
+    const body = deletePasskeyBody.safeParse(
+        await request
+            .clone()
+            .json()
+            .catch(() => null)
+    );
+    if (!body.success)
+        return Response.json(
+            { code: "VALIDATION_ERROR", message: "Invalid body." },
+            { status: 400 }
+        );
+    switch (await removePasskeyAboveFloor(userId, body.data.id, ADVANCED_PROTECTION_MIN_PASSKEYS)) {
+        case "removed":
+            return Response.json({ status: true });
+        case "floor":
+            return refused(
+                "Advanced protection keeps at least two passkeys. Add another before removing this one.",
+                "ADVANCED_PROTECTION_KEYS"
+            );
+        case "gone":
+            return Response.json(
+                { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" },
+                { status: 404 }
+            );
+        case "retry":
+            return Response.json(
+                {
+                    code: "PASSKEY_REMOVAL_CONFLICT",
+                    message: "Another change to your passkeys got there first. Try again."
+                },
+                { status: 409 }
+            );
+    }
 }
 
 /**

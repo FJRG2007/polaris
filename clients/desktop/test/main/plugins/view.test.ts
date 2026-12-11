@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, VIEW_CSP } from "@/main/plugins/view";
+import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, viewPrograms, VIEW_CSP } from "@/main/plugins/view";
 
 const root = resolve("/plugins/packages/hercules-stream100/0.2.0");
 
@@ -55,10 +55,37 @@ describe("a call from a view", () => {
         expect(judgeViewCall([], "driver.remove", undefined)).toEqual({ ok: false, error: "unknown-method" });
     });
 
+    it("may look at the programs that run, which the app answers from its device's live state", () => {
+        expect(judgeViewCall([], "programs.look", undefined)).toEqual({ ok: true, kind: "programs" });
+    });
+
     it("is judged like its process's own call otherwise", () => {
         expect(judgeViewCall([], "polaris.action", { action: "call.mic" })).toEqual({ ok: false, error: "permission" });
         expect(judgeViewCall(["polaris-actions"], "polaris.action", { action: "call.mic" })).toEqual({ ok: true, kind: "call", method: "polaris.action", params: { action: "call.mic" } });
         expect(judgeViewCall(["polaris-actions"], "polaris.action", { action: "sound.play" })).toEqual({ ok: false, error: "bad-params" });
         expect(judgeViewCall(["polaris-actions"], "fs.read", {})).toEqual({ ok: false, error: "unknown-method" });
+    });
+});
+
+describe("the programs a view lists", () => {
+    const live = { knobs: [], programs: [{ name: "Spotify.exe", playing: true, category: "music" as const }, { name: "C:\\Games\\javaw.exe", playing: false, category: "other" as const }] };
+
+    it("lists what the device can move first, with no folder and no .exe, then the rest once", () => {
+        expect(viewPrograms(live, ["discord.exe", "SPOTIFY.EXE", "/usr/bin/zed", "", "JAVAW"])).toEqual([
+            { name: "Spotify", playing: true, category: "music" },
+            { name: "javaw", playing: false, category: "other" },
+            { name: "discord", playing: false, category: null },
+            { name: "zed", playing: false, category: null }
+        ]);
+    });
+
+    it("lists only what runs when the device has said nothing, and never more than it can hold", () => {
+        expect(viewPrograms(null, ["b.exe", "a.exe"])).toEqual([
+            { name: "a", playing: false, category: null },
+            { name: "b", playing: false, category: null }
+        ]);
+        const many = Array.from({ length: 900 }, (_, index) => `p${index}.exe`);
+        expect(viewPrograms(null, many)).toHaveLength(400);
+        expect(viewPrograms(null, ["x".repeat(81)])).toEqual([]);
     });
 });

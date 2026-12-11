@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "./i18n";
+import { shelfForUser, venueIsOnShelf } from "./shelf";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpResourceHandler = AppHostTypes["AppMcpResourceHandler"];
@@ -34,7 +35,7 @@ const menu: AppMcpResourceHandler = async () => {
 };
 
 /** One order with its lines: what was asked, how many, at what price, and where each line stands. */
-const order: AppMcpResourceHandler = async (values) => {
+const order: AppMcpResourceHandler = async (values, context) => {
     const orderId = z.string().uuid().safeParse(values.orderId);
     if (!orderId.success) return { refused: (await hospitalityT())("automation.notAnOrder") };
     const found = await prisma.hospitalityOrder.findUnique({
@@ -55,7 +56,8 @@ const order: AppMcpResourceHandler = async (values) => {
             }
         }
     });
-    if (!found) return { refused: (await hospitalityT())("automation.orderGone") };
+    // An order of another organization's venue reads as gone.
+    if (!found || !(await venueIsOnShelf(await shelfForUser(context.userId), found.venueId))) return { refused: (await hospitalityT())("automation.orderGone") };
     return { data: found };
 };
 

@@ -1,0 +1,774 @@
+{
+    "operators": {
+        "+": [
+            "más"
+        ],
+        "-": [
+            "menos"
+        ],
+        "*": [
+            "por",
+            "multiplicado por"
+        ],
+        "/": [
+            "entre",
+            "dividido por",
+            "dividido entre"
+        ],
+        "mod": [
+            "módulo"
+        ],
+        "^": [
+            "elevado a",
+            "elevado a la"
+        ]
+    },
+    "percent": [
+        "por ciento",
+        "porciento"
+    ],
+    "keywords": {
+        "percentOf": [
+            "de",
+            "del"
+        ],
+        "percentOn": [
+            "de recargo sobre",
+            "de aumento sobre"
+        ],
+        "percentOff": [
+            "de descuento sobre",
+            "de descuento en"
+        ],
+        "convert": [
+            "en",
+            "a",
+            "como"
+        ],
+        "is": [
+            "es"
+        ],
+        "what": [
+            "qué",
+            "cuánto"
+        ],
+        "article": [
+            "un",
+            "una"
+        ],
+        "the": [
+            "el",
+            "la",
+            "los",
+            "las"
+        ],
+        "asShare": [
+            "como"
+        ],
+        "changeTo": [
+            "a"
+        ],
+        "roundTo": [
+            "a"
+        ],
+        "rounded": [
+            "redondeado",
+            "redondeada",
+            "redondear",
+            "redondea"
+        ],
+        "nearest": [
+            "más cercano",
+            "más cercana"
+        ],
+        "decimals": [
+            "decimal",
+            "decimales",
+            "cifra decimal",
+            "cifras decimales"
+        ],
+        "fraction": [
+            "fracción",
+            "fracciones"
+        ],
+        "squareRootOf": [
+            "raíz cuadrada de",
+            "raíz de"
+        ],
+        "cubeRootOf": [
+            "raíz cúbica de"
+        ],
+        "squarePrefix": [],
+        "cubicPrefix": [],
+        "squareSuffix": [
+            "cuadrado",
+            "cuadrados",
+            "cuadrada",
+            "cuadradas"
+        ],
+        "cubicSuffix": [
+            "cúbico",
+            "cúbicos",
+            "cúbica",
+            "cúbicas"
+        ],
+        "base": [
+            "base"
+        ],
+        "connector": [
+            "en",
+            "de",
+            "del",
+            "el",
+            "la",
+            "los",
+            "las",
+            "aquí",
+            "es",
+            "qué",
+            "a",
+            "como",
+            "sobre"
+        ]
+    },
+    "time": {
+        "timeAt": [
+            "hora en",
+            "la hora en",
+            "qué hora es en",
+            "hora de",
+            "la hora de",
+            "ahora en"
+        ],
+        "timeSuffix": [],
+        "diff": [
+            "diferencia",
+            "diferencia horaria"
+        ],
+        "diffWith": [
+            "con",
+            "en"
+        ],
+        "diffAnd": [
+            "y",
+            "desde"
+        ],
+        "clockTo": [
+            "en",
+            "a"
+        ],
+        "until": [
+            "hasta",
+            "para"
+        ],
+        "since": [
+            "desde"
+        ],
+        "between": [
+            "entre"
+        ],
+        "and": [
+            "y"
+        ],
+        "inFuture": [
+            "en",
+            "dentro de",
+            "hora en"
+        ],
+        "agoBefore": [
+            "hace"
+        ],
+        "agoAfter": [
+            "atrás"
+        ],
+        "fromNow": [
+            "después",
+            "más tarde",
+            "a partir de hoy"
+        ],
+        "one": [
+            "un",
+            "una"
+        ],
+        "now": [
+            "ahora"
+        ],
+        "noon": [
+            "mediodía"
+        ],
+        "midnight": [
+            "medianoche"
+        ],
+        "next": [
+            "próximo",
+            "próxima"
+        ],
+        "last": [],
+        "this": [
+            "este",
+            "esta"
+        ],
+        "nextAfter": [
+            "que viene",
+            "próximo",
+            "próxima"
+        ],
+        "lastAfter": [
+            "pasado",
+            "pasada"
+        ],
+        "article": [
+            "el",
+            "la"
+        ],
+        "dateJoin": [
+            "de"
+        ],
+        "ordinal": [
+            "º",
+            "ª"
+        ]
+    },
+    "days": {
+        "0": [
+            "hoy"
+        ],
+        "1": [
+            "mañana"
+        ],
+        "2": [
+            "pasado mañana"
+        ],
+        "-2": [
+            "anteayer",
+            "antes de ayer",
+            "antier"
+        ],
+        "-1": [
+            "ayer"
+        ]
+    },
+    "holidays": {
+        "12-25": [
+            "navidad",
+            "día de navidad"
+        ],
+        "01-01": [
+            "año nuevo",
+            "día de año nuevo"
+        ]
+    },
+    "weekdays": {
+        "0": [
+            "domingo"
+        ],
+        "1": [
+            "lunes"
+        ],
+        "2": [
+            "martes"
+        ],
+        "3": [
+            "miércoles"
+        ],
+        "4": [
+            "jueves"
+        ],
+        "5": [
+            "viernes"
+        ],
+        "6": [
+            "sábado"
+        ]
+    },
+    "months": {
+        "1": [
+            "ene",
+            "enero"
+        ],
+        "2": [
+            "febrero"
+        ],
+        "3": [
+            "marzo"
+        ],
+        "4": [
+            "abr",
+            "abril"
+        ],
+        "5": [
+            "mayo"
+        ],
+        "6": [
+            "junio"
+        ],
+        "7": [
+            "julio"
+        ],
+        "8": [
+            "ago",
+            "agosto"
+        ],
+        "9": [
+            "septiembre",
+            "setiembre"
+        ],
+        "10": [
+            "octubre"
+        ],
+        "11": [
+            "noviembre"
+        ],
+        "12": [
+            "dic",
+            "diciembre"
+        ]
+    },
+    "roundingSteps": {
+        "1": [
+            "entero",
+            "número entero",
+            "unidad"
+        ],
+        "10": [
+            "decena"
+        ],
+        "100": [
+            "centena"
+        ],
+        "1000": [
+            "millar"
+        ],
+        "1000000": [
+            "millón"
+        ],
+        "0.1": [
+            "décima"
+        ],
+        "0.01": [
+            "centésima"
+        ],
+        "0.001": [
+            "milésima"
+        ]
+    },
+    "bases": {
+        "2": [
+            "binario"
+        ],
+        "8": [
+            "octal"
+        ],
+        "10": [
+            "decimal"
+        ],
+        "16": [
+            "hexadecimal",
+            "hex"
+        ]
+    },
+    "currencies": {
+        "USD": [
+            "dólar",
+            "dólares"
+        ],
+        "EUR": [
+            "euro",
+            "euros"
+        ],
+        "JPY": [
+            "yen",
+            "yenes"
+        ],
+        "CNY": [
+            "yuan",
+            "yuanes"
+        ],
+        "INR": [
+            "rupia",
+            "rupias"
+        ],
+        "KRW": [
+            "won",
+            "wones"
+        ],
+        "PLN": [
+            "esloti",
+            "zloty"
+        ],
+        "CHF": [
+            "franco suizo",
+            "francos suizos"
+        ],
+        "GBP": [
+            "libra esterlina",
+            "libras esterlinas"
+        ],
+        "BTC": [
+            "bitcoin",
+            "bitcoins"
+        ],
+        "ETH": [
+            "ether",
+            "ethereum"
+        ]
+    },
+    "units": {
+        "mm": [
+            "milímetro",
+            "milímetros"
+        ],
+        "cm": [
+            "centímetro",
+            "centímetros"
+        ],
+        "m": [
+            "metro",
+            "metros"
+        ],
+        "km": [
+            "kilómetro",
+            "kilómetros"
+        ],
+        "in": [
+            "pulgada",
+            "pulgadas"
+        ],
+        "ft": [
+            "pie",
+            "pies"
+        ],
+        "yd": [
+            "yarda",
+            "yardas"
+        ],
+        "mi": [
+            "milla",
+            "millas"
+        ],
+        "mg": [
+            "miligramo",
+            "miligramos"
+        ],
+        "g": [
+            "gramo",
+            "gramos"
+        ],
+        "kg": [
+            "kilogramo",
+            "kilogramos"
+        ],
+        "t": [
+            "tonelada",
+            "toneladas"
+        ],
+        "oz": [
+            "onza",
+            "onzas"
+        ],
+        "lb": [
+            "libra",
+            "libras"
+        ],
+        "ml": [
+            "mililitro",
+            "mililitros"
+        ],
+        "cl": [
+            "centilitro",
+            "centilitros"
+        ],
+        "dl": [
+            "decilitro",
+            "decilitros"
+        ],
+        "l": [
+            "litro",
+            "litros"
+        ],
+        "gal": [
+            "galones",
+            "galón"
+        ],
+        "pt": [
+            "pinta",
+            "pintas"
+        ],
+        "cup": [
+            "taza",
+            "tazas"
+        ],
+        "tbsp": [
+            "cucharada",
+            "cucharadas"
+        ],
+        "tsp": [
+            "cucharadita",
+            "cucharaditas"
+        ],
+        "kn": [
+            "nudo",
+            "nudos"
+        ],
+        "ha": [
+            "hectárea",
+            "hectáreas"
+        ],
+        "ms": [
+            "milisegundo",
+            "milisegundos"
+        ],
+        "s": [
+            "segundo",
+            "segundos"
+        ],
+        "min": [
+            "minuto",
+            "minutos"
+        ],
+        "h": [
+            "hora",
+            "horas"
+        ],
+        "d": [
+            "día",
+            "días"
+        ],
+        "wk": [
+            "semana",
+            "semanas"
+        ],
+        "mo": [
+            "mes",
+            "meses"
+        ],
+        "yr": [
+            "año",
+            "años"
+        ],
+        "nm": [
+            "nanómetro",
+            "nanómetros"
+        ],
+        "µm": [
+            "micrómetro",
+            "micrómetros",
+            "micra",
+            "micras"
+        ],
+        "nmi": [
+            "milla náutica",
+            "millas náuticas"
+        ],
+        "m³": [
+            "metro cúbico",
+            "metros cúbicos"
+        ],
+        "qt": [
+            "cuarto de galón",
+            "cuartos de galón"
+        ],
+        "fl oz": [
+            "onza líquida",
+            "onzas líquidas"
+        ],
+        "°C": [
+            "grado celsius",
+            "grados celsius",
+            "centígrado",
+            "centígrados",
+            "grados centígrados"
+        ],
+        "°F": [
+            "grado fahrenheit",
+            "grados fahrenheit"
+        ],
+        "B": [
+            "octeto",
+            "octetos"
+        ],
+        "fortnight": [
+            "quincena",
+            "quincenas"
+        ]
+    },
+    "places": {
+        "Europe/London": [
+            "londres",
+            "reino unido",
+            "inglaterra"
+        ],
+        "Europe/Dublin": [
+            "irlanda"
+        ],
+        "Europe/Lisbon": [
+            "lisboa",
+            "oporto"
+        ],
+        "Europe/Madrid": [
+            "españa",
+            "sevilla",
+            "málaga"
+        ],
+        "Atlantic/Canary": [
+            "canarias"
+        ],
+        "Europe/Paris": [
+            "parís",
+            "francia",
+            "marsella"
+        ],
+        "Europe/Berlin": [
+            "berlín",
+            "alemania",
+            "múnich"
+        ],
+        "Europe/Amsterdam": [
+            "ámsterdam",
+            "holanda",
+            "países bajos"
+        ],
+        "Europe/Brussels": [
+            "bruselas",
+            "bélgica"
+        ],
+        "Europe/Zurich": [
+            "zúrich",
+            "ginebra",
+            "suiza"
+        ],
+        "Europe/Rome": [
+            "roma",
+            "italia",
+            "milán"
+        ],
+        "Europe/Vienna": [
+            "viena"
+        ],
+        "Europe/Prague": [
+            "praga"
+        ],
+        "Europe/Warsaw": [
+            "varsovia",
+            "polonia"
+        ],
+        "Europe/Stockholm": [
+            "estocolmo",
+            "suecia"
+        ],
+        "Europe/Oslo": [
+            "noruega"
+        ],
+        "Europe/Copenhagen": [
+            "copenhague",
+            "dinamarca"
+        ],
+        "Europe/Helsinki": [
+            "finlandia"
+        ],
+        "Europe/Athens": [
+            "atenas",
+            "grecia"
+        ],
+        "Europe/Istanbul": [
+            "estambul",
+            "turquía"
+        ],
+        "Europe/Kyiv": [
+            "ucrania"
+        ],
+        "Europe/Moscow": [
+            "moscú"
+        ],
+        "Africa/Cairo": [
+            "el cairo",
+            "egipto"
+        ],
+        "Africa/Johannesburg": [
+            "johannesburgo",
+            "sudáfrica"
+        ],
+        "Africa/Casablanca": [
+            "marruecos"
+        ],
+        "Asia/Dubai": [
+            "dubái"
+        ],
+        "Asia/Riyadh": [
+            "riad"
+        ],
+        "Asia/Jerusalem": [
+            "jerusalén"
+        ],
+        "Asia/Tehran": [
+            "teherán"
+        ],
+        "Asia/Kolkata": [
+            "nueva delhi"
+        ],
+        "Asia/Bangkok": [
+            "tailandia"
+        ],
+        "Asia/Jakarta": [
+            "yakarta"
+        ],
+        "Asia/Singapore": [
+            "singapur"
+        ],
+        "Asia/Kuala_Lumpur": [
+            "malasia"
+        ],
+        "Asia/Manila": [
+            "filipinas"
+        ],
+        "Asia/Shanghai": [
+            "pekín"
+        ],
+        "Asia/Taipei": [
+            "taiwán"
+        ],
+        "Asia/Seoul": [
+            "seúl",
+            "corea"
+        ],
+        "Asia/Tokyo": [
+            "tokio",
+            "japón"
+        ],
+        "Australia/Sydney": [
+            "sídney"
+        ],
+        "Pacific/Auckland": [
+            "nueva zelanda"
+        ],
+        "Pacific/Honolulu": [
+            "hawái"
+        ],
+        "America/Los_Angeles": [
+            "los ángeles"
+        ],
+        "America/Mexico_City": [
+            "ciudad de méxico",
+            "méxico"
+        ],
+        "America/New_York": [
+            "nueva york"
+        ],
+        "America/Havana": [
+            "la habana"
+        ],
+        "America/Bogota": [
+            "bogotá",
+            "medellín"
+        ],
+        "America/Lima": [
+            "perú"
+        ],
+        "America/Santiago": [
+            "santiago de chile"
+        ],
+        "America/Sao_Paulo": [
+            "brasil"
+        ]
+    }
+}

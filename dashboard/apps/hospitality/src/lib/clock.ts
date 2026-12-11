@@ -19,12 +19,14 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { createHash } from "node:crypto";
 import { prisma, type Prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { checkStaffPin } from "./staff";
 import { publishHospitalityChange } from "./live";
 import { audit, ownVenue, type Actor } from "./audit";
+import { openVenueShelf, venueShelfWhere } from "./shelf";
 import { venueZone } from "../model/availability";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import {
@@ -75,8 +77,10 @@ const VENUE_SELECT = { id: true, name: true, businessName: true, taxId: true, co
 /** The venue whoever is acting may clock at: a device's own, or the one asked for (else the first). */
 export async function clockVenue(actor: Actor, venueId: string | null, readerZone?: string | null): Promise<ClockVenue | null> {
     const wanted = actor.device ? (actor.venueId ?? null) : venueId;
-    const own = wanted ? await prisma.hospitalityVenue.findUnique({ where: { id: wanted }, select: VENUE_SELECT }) : null;
-    const row = own ?? (actor.device ? null : await prisma.hospitalityVenue.findFirst({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    // A person clocks only at a venue of the open workspace; a device's shelf is its own venue.
+    const shelf = venueShelfWhere(await openVenueShelf(actor));
+    const own = wanted ? await prisma.hospitalityVenue.findFirst({ where: { id: wanted, ...shelf }, select: VENUE_SELECT }) : null;
+    const row = own ?? (actor.device ? null : await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null, ...shelf }, select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
     if (!row) return null;
     ownVenue(actor, row.id);
     return {
@@ -162,7 +166,7 @@ export async function readClockBoard(actor: Actor, venueId: string | null, now =
     if (!venue) return { venueId: null, people: [] };
     const [staff, tags, events] = await Promise.all([
         prisma.hospitalityStaff.findMany({
-            where: { venueId: venue.id, active: true },
+            where: { ...worksAt(venue.id), active: true },
             orderBy: { name: "asc" },
             select: { id: true, name: true, color: true, role: true, pinHash: true },
             take: STAFF_CAP
@@ -282,7 +286,7 @@ async function record(
 }
 
 async function activePerson(venueId: string, staffId: string): Promise<Person> {
-    const person = await prisma.hospitalityStaff.findFirst({ where: { id: staffId, venueId, active: true }, select: { id: true, name: true, pinHash: true } });
+    const person = await prisma.hospitalityStaff.findFirst({ where: { id: staffId, ...worksAt(venueId), active: true }, select: { id: true, name: true, pinHash: true } });
     if (!person) throw new HospitalityRefusal("staff.gone");
     return person;
 }
@@ -372,7 +376,7 @@ export async function monthReport(venue: ClockVenue, month: string, staffId?: st
     const effective = effectiveEvents(eventRows(events), amendmentRows(amendments));
     const ids = [...new Set(effective.map((e) => e.staffId))];
     const staff = await prisma.hospitalityStaff.findMany({
-        where: { venueId: venue.id, ...(staffId ? { id: staffId } : { OR: [{ active: true }, { id: { in: ids } }] }) },
+        where: { AND: [worksAt(venue.id), staffId ? { id: staffId } : { OR: [{ active: true }, { id: { in: ids } }] }] },
         select: { id: true, name: true, weeklyMinutes: true, active: true },
         orderBy: { name: "asc" },
         take: STAFF_CAP + ids.length
@@ -437,7 +441,7 @@ export async function amend(input: AmendInput, actor: Actor, now = Date.now()): 
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true } });
     if (!venue) throw new HospitalityRefusal("clock.noVenue");
     // A removed person's records can still be corrected.
-    const person = await prisma.hospitalityStaff.findFirst({ where: { id: input.staffId, venueId: venue.id }, select: { id: true, name: true } });
+    const person = await prisma.hospitalityStaff.findFirst({ where: { id: input.staffId, ...worksAt(venue.id) }, select: { id: true, name: true } });
     if (!person) throw new HospitalityRefusal("staff.gone");
     const at = input.at === undefined ? null : Date.parse(input.at);
     if (at !== null && at > now + FUTURE_SLACK_MS) throw new HospitalityRefusal("clock.future");

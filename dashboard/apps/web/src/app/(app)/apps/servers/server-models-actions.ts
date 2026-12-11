@@ -30,7 +30,7 @@ export async function serverModelCatalogueAction(): Promise<core.ModelCatalogue>
  *  pause, cancel or delete a model. */
 export async function serverModelInstallAction(serverId: unknown, action: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("system.manage");
-    const t = await getTranslations("account");
+    const t = await getTranslations("polar");
     const parsedId = core.serverIdSchema.safeParse(serverId);
     const parsedAction = core.localInstallActionSchema.safeParse(action);
     if (!parsedId.success) return { error: t("computers.install.server.errors.gone") };

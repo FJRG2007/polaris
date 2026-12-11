@@ -36,6 +36,7 @@ import { sweepRetention } from "@/lib/retention-service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
+import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
@@ -70,7 +71,7 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
-import { sweepSilentSessions } from "@/lib/agents/session-runtime";
+import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
 import { sweepSessionQueue } from "@/lib/agents/session-queue";
 import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
 import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
@@ -262,6 +263,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two samplers would each announce the same outage.
         leaseMs: 2 * MINUTE,
         run: sampleConnectivity
+    },
+    {
+        key: "connectivity-speed",
+        // Every five minutes it only asks whether a test is due; the schedule,
+        // the budget and a busy line decide whether one actually runs.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would each spend the line on a test.
+        // Longer than the five-minute cadence, as every lease here is: a capped
+        // test ends well inside it and releases it on the way out.
+        leaseMs: 10 * MINUTE,
+        run: () => runScheduledSpeedTest()
     },
     {
         key: "lan-address-follow",
@@ -704,12 +716,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-spotify",
-        // Every fifteen seconds, and almost every pass asks nothing: each linked
+        // Every five seconds, and almost every pass asks nothing: each linked
         // account carries its own next moment (a track's end, at most thirty
-        // seconds on, backing off to five minutes when nothing plays), and only
-        // accounts that are here with sharing on - or listening along - are
-        // asked at all. With no Spotify app connected it reads one row.
-        everyMs: 15_000,
+        // seconds on, never sooner than five, backing off to five minutes when
+        // nothing plays), and only accounts that are here with sharing on - or
+        // listening along - are asked at all. With no Spotify app connected it
+        // reads one row.
+        everyMs: 5_000,
         // Leased: two runners would ask Spotify everything twice, and put every
         // listen-along song on twice.
         leaseMs: 2 * MINUTE,
@@ -717,10 +730,10 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-lastfm",
-        // Every fifteen seconds, and each person is asked at most once in thirty
+        // Every five seconds, and each person is asked at most once in ten
         // (longer while nothing plays). Only people here, sharing music, with no
         // Spotify link of their own. With no Last.fm key connected it reads one row.
-        everyMs: 15_000,
+        everyMs: 5_000,
         // Leased: two runners would ask Last.fm about everybody twice.
         leaseMs: 2 * MINUTE,
         run: () => pollLastfm()
@@ -1024,6 +1037,19 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/domain-address-sync")).syncZoneAddress()
     },
     {
+        key: "polaris-cloud",
+        // Two minutes: an address change reaches the instance's Polaris Cloud name
+        // within that. A pass on an instance that is not linked reads one setting
+        // and makes no call; a linked one probes the address and only talks to the
+        // service when the address moved or a sparse keep-alive is due.
+        everyMs: 2 * MINUTE,
+        // Leased, and long enough for a certificate order (DNS settle and Let's
+        // Encrypt's validation) to finish inside it: two web containers during an
+        // update must not order twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/polaris-cloud/service")).runCloudPass()
+    },
+    {
         key: "backup-access",
         // Every minute: three failed checks in a row move the domain to the backup
         // path, so this is what sets how long visitors wait. A quiet pass is two
@@ -1243,6 +1269,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
             const sent = await outbound.runOutboundHooks();
             return { ...sent, receiptsPruned: await inbound.pruneInboundReceipts() };
         }
+    },
+    {
+        key: "model-marketplace",
+        // Daily: the public catalogs change by the day, and a failed source keeps its rows.
+        everyMs: 24 * HOUR,
+        leaseMs: 25 * HOUR,
+        run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
 
@@ -1295,6 +1328,8 @@ async function sweepAgentQueue(): Promise<void> {
 
 async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
+    // Sessions that never came up, ended with the reason (BUG-0279).
+    await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.

@@ -14,14 +14,17 @@ use polaris_stream100::audio::{backend_status, AudioError, AudioSessions, Sessio
 use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::native::input::Input;
 use polaris_stream100::plugin::Locale;
+use polaris_stream100::remember::{Remembered, MAX_STORED_BYTES};
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{self, Call, NowPlaying};
 use polaris_stream100::settings::{schema, Settings};
 use polaris_stream100::transport::TransportError;
 use polaris_stream100::{manifest, native, ownership, plugin};
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn json(value: &impl serde::Serialize) -> napi::Result<String> {
     serde_json::to_string(value).map_err(|error| napi::Error::from_reason(error.to_string()))
@@ -35,6 +38,26 @@ fn audio_error(error: AudioError) -> napi::Error {
 #[napi(catch_unwind)]
 pub fn manifest_json() -> napi::Result<String> {
     json(&manifest::manifest())
+}
+
+/// Presses the keys of Discord's "Toggle Mute" (`"mute"`) or "Toggle Deafen"
+/// (`"deafen"`) keybind: the fallback while Discord's local RPC is not
+/// connected. False for anything else, which has no keybind.
+#[napi(catch_unwind)]
+pub fn press_discord_keys(action: String) -> bool {
+    use polaris_stream100::device_actions::{discord_keys, DiscordAction};
+    let action = match action.as_str() {
+        "mute" => DiscordAction::Mute,
+        "deafen" => DiscordAction::Deafen,
+        _ => return false,
+    };
+    match discord_keys(action) {
+        Some(keys) => matches!(
+            std::panic::catch_unwind(|| native::keys::press(keys)),
+            Ok(Ok(()))
+        ),
+        None => false,
+    }
 }
 
 /// The declarative settings schema the plugin's settings page draws.
@@ -114,6 +137,68 @@ pub fn request_audio_access() {
 pub struct Controller {
     engine: Engine,
     mixer: Option<Box<dyn AudioSessions>>,
+    /// Where the knobs' remembered levels are kept; none keeps them in memory only.
+    levels_file: Option<PathBuf>,
+    /// The monotonic clock [`Controller::keep`] times settling sessions by.
+    started: Instant,
+}
+
+/// The stored levels, at most [`MAX_STORED_BYTES`] of them; a missing or
+/// unreadable file is nothing remembered.
+fn read_levels(path: &Path) -> Remembered {
+    let mut text = String::new();
+    let read = std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_STORED_BYTES + 1).read_to_string(&mut text));
+    match read {
+        Ok(_) => Remembered::from_json(&text),
+        Err(_) => Remembered::default(),
+    }
+}
+
+/// Written beside the file and renamed over it, so an interrupted write never
+/// leaves half a file to read back.
+fn write_levels(path: &Path, json: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".{}.tmp", std::process::id()));
+    let temp = PathBuf::from(temp);
+    std::fs::write(&temp, json)?;
+    std::fs::rename(&temp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })
+}
+
+/// Applies the volume and mute changes through `mixer` and answers the deck
+/// action ids among them. A change the backend refuses (the app closed
+/// meanwhile) is skipped.
+fn apply_commands(mixer: &mut Box<dyn AudioSessions>, commands: Vec<Command>) -> Vec<String> {
+    let mut actions = Vec::new();
+    for command in commands {
+        let _ = match command {
+            Command::SetVolume { id, volume } => mixer.set_volume(&id, volume),
+            Command::SetMuted { id, muted } => mixer.set_muted(&id, muted),
+            Command::SetOutputVolume { volume } => mixer.set_output_volume(volume),
+            Command::SetOutputMuted { muted } => mixer.set_output_muted(muted),
+            Command::Action { id } => {
+                actions.push(id);
+                Ok(())
+            }
+            Command::Media { key } => {
+                // Off the report thread: the media session can take a moment to answer.
+                std::thread::spawn(move || {
+                    let _ = std::panic::catch_unwind(|| native::media::control(key));
+                });
+                Ok(())
+            }
+            Command::Keys { keys } => {
+                let _ = std::panic::catch_unwind(|| native::keys::press(keys));
+                Ok(())
+            }
+        };
+    }
+    actions
 }
 
 impl Controller {
@@ -144,7 +229,47 @@ impl Controller {
         Self {
             engine: Engine::new(Settings::from_json(&settings), KnobMap::default()),
             mixer: None,
+            levels_file: None,
+            started: Instant::now(),
         }
+    }
+
+    /// Keeps the knobs' levels in the file at `path` from now on, and reads
+    /// back what it holds: the level each knob was last set to, given to apps
+    /// that start later ([`Controller::keep`]).
+    #[napi(catch_unwind)]
+    pub fn remember(&mut self, path: String) {
+        let path = PathBuf::from(path);
+        self.engine.set_remembered(read_levels(&path));
+        self.levels_file = Some(path);
+    }
+
+    /// Once a second: brings each app that started playing since the last
+    /// call, or within the last moments (`remember::SETTLE_MS`), to the level
+    /// its knob was last set to, and stores the levels when
+    /// a knob changed one. Answers how many changes it made.
+    #[napi(catch_unwind)]
+    pub fn keep(&mut self) -> napi::Result<u32> {
+        let sessions: Vec<Session> = self.mixer()?.sessions().map_err(audio_error)?;
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let commands = self.engine.restore(&sessions, now_ms);
+        let count = commands.len() as u32;
+        if !commands.is_empty() {
+            let (volume, muted) = self.mixer()?.output_volume().map_err(audio_error)?;
+            screen::post(
+                self.engine
+                    .screen(&sessions, Output { volume, muted }, &commands),
+            );
+            apply_commands(self.mixer()?, commands);
+        }
+        if let Some(json) = self.engine.take_remembered() {
+            if let Some(path) = &self.levels_file {
+                write_levels(path, &json).map_err(|error| {
+                    napi::Error::from_reason(format!("could not keep the knobs' levels: {error}"))
+                })?;
+            }
+        }
+        Ok(count)
     }
 
     #[napi(catch_unwind)]
@@ -197,6 +322,14 @@ impl Controller {
         }
     }
 
+    /// Whether the computer is locked: the look's lock page shows while it is.
+    #[napi(catch_unwind)]
+    pub fn set_locked(&mut self, locked: bool) {
+        if self.engine.set_locked(locked) {
+            self.repaint();
+        }
+    }
+
     /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
     /// (`actions` in the app's `polaris.state` answer), for the action zone.
     /// Anything not of that shape names nothing.
@@ -233,11 +366,43 @@ impl Controller {
         json(&self.engine.levels(&sessions, &peaks, output))
     }
 
+    /// [`Controller::levels_json`], also handed to the device's meter at
+    /// `nowMs` (the look's `meterStyle`): the screen follows when a level
+    /// or a held peak moved, through its palette alone.
+    #[napi(catch_unwind)]
+    pub fn meter_json(&mut self, now_ms: f64) -> napi::Result<String> {
+        let now = if now_ms.is_finite() && now_ms > 0.0 {
+            now_ms as u64
+        } else {
+            0
+        };
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        let output = mixer.output_peak().map_err(audio_error)?;
+        let levels = self.engine.levels(&sessions, &peaks, output);
+        if self.engine.set_meter(levels, now) {
+            self.repaint();
+        }
+        json(&levels)
+    }
+
     /// The apps playing audio now, as `Session[]` JSON.
     #[napi(catch_unwind)]
     pub fn sessions_json(&mut self) -> napi::Result<String> {
         let sessions = self.mixer()?.sessions().map_err(audio_error)?;
         json(&sessions)
+    }
+
+    /// The programs with audio open, once each, with the category they count
+    /// in after the overrides and whether they are making sound, as
+    /// `{ name, playing, category }[]` JSON for the settings view.
+    #[napi(catch_unwind)]
+    pub fn programs_json(&mut self) -> napi::Result<String> {
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        json(&self.engine.programs(&sessions, &peaks))
     }
 
     /// One input report. Applies its volume and mute changes and answers the
@@ -260,28 +425,34 @@ impl Controller {
             self.engine
                 .screen(&sessions, Output { volume, muted }, &commands),
         );
-        let mixer = self.mixer()?;
-        let mut actions = Vec::new();
-        for command in commands {
-            let _ = match command {
-                Command::SetVolume { id, volume } => mixer.set_volume(&id, volume),
-                Command::SetMuted { id, muted } => mixer.set_muted(&id, muted),
-                Command::SetOutputVolume { volume } => mixer.set_output_volume(volume),
-                Command::SetOutputMuted { muted } => mixer.set_output_muted(muted),
-                Command::Action { id } => {
-                    actions.push(id);
-                    Ok(())
-                }
-                Command::Media { key } => {
-                    // Off the report thread: the media session can take a moment to answer.
-                    std::thread::spawn(move || {
-                        let _ = std::panic::catch_unwind(|| native::media::control(key));
-                    });
-                    Ok(())
-                }
-            };
+        Ok(apply_commands(self.mixer()?, commands))
+    }
+
+    /// Time passing with no report: runs a held button's hold once it is due
+    /// (the controller sends nothing while a button stays down). Nothing to do,
+    /// and nothing read, while no button with a hold action is down.
+    #[napi]
+    pub fn tick(&mut self, now_ms: f64) -> napi::Result<Vec<String>> {
+        if !self.engine.holds_pending() {
+            return Ok(Vec::new());
         }
-        Ok(actions)
+        let now = if now_ms.is_finite() && now_ms > 0.0 {
+            now_ms as u64
+        } else {
+            0
+        };
+        let mixer = self.mixer()?;
+        let sessions: Vec<Session> = mixer.sessions().map_err(audio_error)?;
+        let (volume, muted) = mixer.output_volume().map_err(audio_error)?;
+        let commands = self.engine.tick(now, &sessions, Output { volume, muted });
+        if commands.is_empty() {
+            return Ok(Vec::new());
+        }
+        screen::post(
+            self.engine
+                .screen(&sessions, Output { volume, muted }, &commands),
+        );
+        Ok(apply_commands(self.mixer()?, commands))
     }
 }
 
@@ -306,20 +477,23 @@ pub fn latest_screen_json() -> String {
     read.to_string()
 }
 
-/// The page shown, for the plugin's drawing of the device to follow: on the
-/// second, each button and press reads from its `page2` setting.
+/// The page shown, for the plugin's drawing of the device to follow: on a
+/// later page, each knob, button and press reads from its paged setting
+/// (`button1@2` for the first button of page 2).
 fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
     if mark.count < 2 {
         return None;
     }
     let mut slots = serde_json::Map::new();
-    if mark.index == 1 {
+    if mark.index > 0 {
+        let page = mark.index + 1;
         for index in 1..=4 {
-            slots.insert(
-                format!("button{index}"),
-                format!("page2Button{index}").into(),
-            );
-            slots.insert(format!("press{index}"), format!("page2Press{index}").into());
+            for kind in ["button", "press", "knob"] {
+                slots.insert(
+                    format!("{kind}{index}"),
+                    format!("{kind}{index}@{page}").into(),
+                );
+            }
         }
     }
     Some(serde_json::json!({ "index": mark.index, "count": mark.count, "slots": slots }))

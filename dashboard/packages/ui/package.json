@@ -11,6 +11,10 @@
         },
         "./styles.css": "./src/styles/tokens.css",
         "./preset": "./src/tailwind-preset.ts",
+        "./title-tooltips": {
+            "types": "./src/lib/title-tooltips.ts",
+            "import": "./src/lib/title-tooltips.ts"
+        },
         "./zoom": {
             "types": "./src/lib/zoom.ts",
             "import": "./src/lib/zoom.ts"
@@ -214,6 +218,10 @@
         "./search-panel": {
             "types": "./src/search/search-panel.tsx",
             "import": "./src/search/search-panel.tsx"
+        },
+        "./calculation-card": {
+            "types": "./src/search/calculation-card.tsx",
+            "import": "./src/search/calculation-card.tsx"
         },
         "./search-match": {
             "types": "./src/search/search-match.ts",

@@ -24,10 +24,15 @@ import { PagedPicker } from "@/components/paged-picker";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
-import { LayoutGrid, Plus, RefreshCw, SearchX, X } from "lucide-react";
+import { CalendarClock, LayoutGrid, ListFilter, Plus, RefreshCw, SearchX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BoardAnswer, BoardCard, DonePage } from "@/lib/polar/code-board";
-import { BoardColumnBody, boardColumnLabel, boardColumnTone } from "@/components/polar/code-board/board-column";
+import {
+    BoardColumnBody,
+    boardColumnLabel,
+    boardColumnTone
+} from "@/components/polar/code-board/board-column";
+import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { useSessionTags } from "@/components/polar/session-lifecycle/use-session-tags";
 
 const FILTERS_KEY = "polar.board.filters";
@@ -71,7 +76,9 @@ export function SessionBoard({
     const [answer, setAnswer] = useState<BoardAnswer | null>(null);
     const [failed, setFailed] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
-    const [moreDone, setMoreDone] = useState<{ cards: BoardCard[]; next: string | null } | null>(null);
+    const [moreDone, setMoreDone] = useState<{ cards: BoardCard[]; next: string | null } | null>(
+        null
+    );
     const [loadingDone, setLoadingDone] = useState(false);
     const [column, setColumn] = useState<board.BoardColumn>("needs_you");
     const query = filters ? board.filterQuery(filters) : null;
@@ -161,7 +168,10 @@ export function SessionBoard({
                 "/api/polar/code/board",
                 Object.fromEntries(new URLSearchParams(board.filterQuery(filters, doneNext)))
             );
-            setMoreDone((before) => ({ cards: [...(before?.cards ?? []), ...page.cards], next: page.doneNext }));
+            setMoreDone((before) => ({
+                cards: [...(before?.cards ?? []), ...page.cards],
+                next: page.doneNext
+            }));
         } catch {
             toast.show({ title: t("board.loadFailed") });
         } finally {
@@ -170,7 +180,9 @@ export function SessionBoard({
     };
 
     const grouped = useMemo(() => {
-        const out = new Map<board.BoardColumn, BoardCard[]>(board.BOARD_COLUMNS.map((key) => [key, []]));
+        const out = new Map<board.BoardColumn, BoardCard[]>(
+            board.BOARD_COLUMNS.map((key) => [key, []])
+        );
         const seen = new Set<string>();
         for (const card of [...(answer?.cards ?? []), ...(moreDone?.cards ?? [])]) {
             if (seen.has(card.id)) continue;
@@ -180,47 +192,87 @@ export function SessionBoard({
         return out;
     }, [answer, moreDone]);
 
-    const filtered = Boolean(filters && (filters.repo || filters.agent || filters.person || filters.tag));
+    const filtered = Boolean(
+        filters && (filters.repo || filters.agent || filters.person || filters.tag)
+    );
     const loading = answer === null && !failed;
     const empty = answer !== null && answer.cards.length === 0;
     const count = (key: board.BoardColumn) => grouped.get(key)?.length ?? 0;
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-            <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                    <LayoutGrid className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <h1 className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight">
-                        {t("board.title")}
-                    </h1>
-                    {refreshing && answer ? (
+            <CodeScreenHeader
+                icon={<LayoutGrid />}
+                title={t("board.title")}
+                status={
+                    refreshing && answer ? (
                         <RefreshCw
                             className="size-3.5 shrink-0 text-foreground-subtle motion-safe:animate-spin"
+                            role="img"
                             aria-label={t("board.refreshing")}
                         />
-                    ) : null}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    {canStart ? null : (
-                        <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
-                            <Link href="/polar" prefetch={false}>
-                                {t("board.openCode")}
-                            </Link>
-                        </ui.Button>
-                    )}
-                    {canStart ? (
-                        <ui.Button asChild variant="primary" size="sm" className="[@media(pointer:coarse)]:h-11">
-                            <Link href="/polar?session=new" prefetch={false}>
-                                <Plus className="size-4" aria-hidden />
-                                {t("code.newTask")}
-                            </Link>
-                        </ui.Button>
-                    ) : null}
-                </div>
-            </header>
+                    ) : null
+                }
+            >
+                {canRead ? (
+                    <ui.Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="[@media(pointer:coarse)]:h-11"
+                    >
+                        <Link href="/polar/sessions" prefetch={false}>
+                            <ListFilter className="size-4" aria-hidden />
+                            {t("sessionLifecycle.sessions.short")}
+                        </Link>
+                    </ui.Button>
+                ) : null}
+                {canStart ? (
+                    <ui.Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="[@media(pointer:coarse)]:h-11"
+                    >
+                        <Link href="/polar/scheduled" prefetch={false}>
+                            <CalendarClock className="size-4" aria-hidden />
+                            {t("sessionLifecycle.scheduled.short")}
+                        </Link>
+                    </ui.Button>
+                ) : null}
+                {canStart ? null : (
+                    <ui.Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="[@media(pointer:coarse)]:h-11"
+                    >
+                        <Link href="/polar" prefetch={false}>
+                            {t("board.openCode")}
+                        </Link>
+                    </ui.Button>
+                )}
+                {canStart ? (
+                    <ui.Button
+                        asChild
+                        variant="primary"
+                        size="sm"
+                        className="[@media(pointer:coarse)]:h-11"
+                    >
+                        <Link href="/polar?session=new" prefetch={false}>
+                            <Plus className="size-4" aria-hidden />
+                            {t("code.newTask")}
+                        </Link>
+                    </ui.Button>
+                ) : null}
+            </CodeScreenHeader>
 
             {!canRead ? (
-                <ui.EmptyState icon={<LayoutGrid />} title={t("board.noAccess")} description={t("board.noAccessHint")} />
+                <ui.EmptyState
+                    icon={<LayoutGrid />}
+                    title={t("board.noAccess")}
+                    description={t("board.noAccessHint")}
+                />
             ) : (
                 <>
                     <BoardFilters filters={filters} onChange={change} filtered={filtered} />
@@ -239,7 +291,11 @@ export function SessionBoard({
                             icon={<RefreshCw />}
                             title={t("board.loadFailed")}
                             action={
-                                <ui.Button variant="outline" size="sm" onClick={() => query !== null && void read(query)}>
+                                <ui.Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => query !== null && void read(query)}
+                                >
                                     {t("code.retry")}
                                 </ui.Button>
                             }
@@ -292,10 +348,18 @@ export function SessionBoard({
                                                 : "text-muted-foreground hover:bg-card-hover hover:text-foreground"
                                         )}
                                     >
-                                        <span className={ui.cn("size-1.5 rounded-full", TONE_DOT[boardColumnTone(key)])} aria-hidden />
+                                        <span
+                                            className={ui.cn(
+                                                "size-1.5 rounded-full",
+                                                TONE_DOT[boardColumnTone(key)]
+                                            )}
+                                            aria-hidden
+                                        />
                                         {boardColumnLabel(t, key)}
                                         {loading ? null : (
-                                            <span className="tabular-nums text-foreground-subtle">{count(key)}</span>
+                                            <span className="tabular-nums text-foreground-subtle">
+                                                {count(key)}
+                                            </span>
                                         )}
                                     </button>
                                 ))}
@@ -311,8 +375,14 @@ export function SessionBoard({
                                             column === key ? "flex" : "hidden"
                                         )}
                                     >
-                                        <div className="flex min-w-0 shrink-0 items-center gap-2 px-3 pb-1 pt-2.5">
-                                            <span className={ui.cn("size-2 shrink-0 rounded-full", TONE_DOT[boardColumnTone(key)])} aria-hidden />
+                                        <div className="flex min-w-0 shrink-0 items-center gap-2 px-3 pb-1 pt-2.5 max-md:sr-only">
+                                            <span
+                                                className={ui.cn(
+                                                    "size-2 shrink-0 rounded-full",
+                                                    TONE_DOT[boardColumnTone(key)]
+                                                )}
+                                                aria-hidden
+                                            />
                                             <h2
                                                 id={`board-column-${key}-title`}
                                                 className="min-w-0 truncate text-[0.8125rem] font-medium"
@@ -390,7 +460,7 @@ function BoardFilters({
         [t, tags]
     );
     return (
-        <div className="grid min-w-0 shrink-0 grid-cols-1 gap-2 sm:grid-cols-[repeat(4,minmax(0,12rem))_auto] sm:items-center [@media(pointer:coarse)]:[&_button]:min-h-11">
+        <div className="grid min-w-0 shrink-0 grid-cols-2 gap-2 sm:grid-cols-[repeat(4,minmax(0,12rem))_auto] sm:items-center [@media(pointer:coarse)]:[&_button]:min-h-11">
             <PagedPicker<Option>
                 read={boardOptionsAction}
                 scope={{ kind: "repo" }}
@@ -432,7 +502,12 @@ function BoardFilters({
                 disabled={filters === null || tags === null}
             />
             {filtered ? (
-                <ui.Button variant="ghost" size="sm" className="justify-self-start" onClick={() => onChange({})}>
+                <ui.Button
+                    variant="ghost"
+                    size="sm"
+                    className="col-span-2 justify-self-start sm:col-span-1"
+                    onClick={() => onChange({})}
+                >
                     <X className="size-4" aria-hidden />
                     {t("board.clearFilters")}
                 </ui.Button>

@@ -26,6 +26,11 @@ vi.mock("@/app/(app)/drive/transfer-actions", () => ({
     transferOrgsAction: (...args: unknown[]) => transferOrgsAction(...args)
 }));
 
+// The proof a move asks for is its own screen's business: here the gate passes the action straight through.
+vi.mock("@/components/use-step-up-gate", () => ({
+    useStepUpGate: () => ({ run: <T,>(attempt: () => Promise<T>) => attempt(), cancel: () => {}, dialog: null, panel: null, pending: false })
+}));
+
 afterEach(cleanup);
 
 beforeEach(() => {

@@ -25,13 +25,11 @@ import type {
     SpaceResult,
     VolumeLocationView
 } from "@/lib/storage-moves/service";
-import type { StorageMode, StoragePolicy } from "@/lib/storage-moves/placement";
 import {
     Badge,
     Button,
     Card,
     CardBody,
-    Checkbox,
     CardHeader,
     CardTitle,
     ConfirmDeleteDialog,
@@ -46,7 +44,6 @@ import {
     SegmentedControl,
     Select,
     Skeleton,
-    Switch,
     cn,
     settingType
 } from "@polaris/ui";
@@ -602,7 +599,7 @@ function MoveRow({
             ) : null}
             {move.state === "moved" ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>
+                    <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>
                         {move.originShared
                             ? t("storage.moves.sharedHint", {
                                   origin: serverName(move.originLabel)
@@ -610,6 +607,7 @@ function MoveRow({
                             : t("storage.moves.keptHint", { origin: serverName(move.originLabel) })}
                     </p>
                     <Button
+                        className="ms-auto"
                         size="sm"
                         variant="ghost"
                         disabled={pending !== null}
@@ -660,204 +658,6 @@ function MoveRow({
                 onConfirm={() => void answer("remove")}
             />
         </li>
-    );
-}
-
-/** A policy's default as one select value: `server`, `park:<id>` or `nas:<id>`. */
-function defaultValue(policy: StoragePolicy): string {
-    return policy.defaultMode === "server" || !policy.defaultConnectionId
-        ? "server"
-        : `${policy.defaultMode}:${policy.defaultConnectionId}`;
-}
-
-function samePolicy(left: StoragePolicy, right: StoragePolicy): boolean {
-    const allowed = (policy: StoragePolicy) =>
-        policy.allowedConnectionIds === null
-            ? null
-            : [...policy.allowedConnectionIds].sort().join(",");
-    return (
-        defaultValue(left) === defaultValue(right) &&
-        left.ownersChoose === right.ownersChoose &&
-        allowed(left) === allowed(right)
-    );
-}
-
-/**
- * Where game servers keep their worlds: the default for new ones, which NAS
- * locations their owners may pick, and whether owners pick at all.
- */
-function GamePolicyCard({ t, nas }: { t: T; nas: { id: string; name: string }[] }) {
-    const policy = useLiveRead<StoragePolicy>({
-        load: useCallback(() => actions.gamePolicyAction(), []),
-        cacheKey: "admin-storage-game-policy",
-        intervalMs: 120_000
-    });
-    const outOfReach = useLiveRead<string[]>({
-        load: useCallback(() => actions.gamePolicyOutOfReachAction(), []),
-        cacheKey: "admin-storage-game-policy-out-of-reach",
-        intervalMs: 120_000
-    });
-    const [draft, setDraft] = useState<StoragePolicy | null>(null);
-    const [pending, setPending] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [saved, setSaved] = useState(false);
-    useEffect(() => {
-        if (policy.data) setDraft(policy.data);
-    }, [policy.data]);
-
-    const options = useMemo(
-        () => [
-            { value: "server", label: t("storage.policy.server") },
-            ...nas.flatMap((location) => [
-                {
-                    value: `park:${location.id}`,
-                    label: t("storage.policy.park", { nas: location.name })
-                },
-                {
-                    value: `nas:${location.id}`,
-                    label: t("storage.policy.nas", { nas: location.name })
-                }
-            ])
-        ],
-        [nas, t]
-    );
-
-    const save = async () => {
-        if (!draft) return;
-        setPending(true);
-        setError(null);
-        setSaved(false);
-        const result = await runAction(() => actions.saveGamePolicyAction(draft), setError);
-        setPending(false);
-        if (!result) return;
-        if (result.error) return setError(result.error);
-        setSaved(true);
-        policy.refresh();
-        outOfReach.refresh();
-    };
-
-    const allowed = (id: string) =>
-        draft?.allowedConnectionIds === null || Boolean(draft?.allowedConnectionIds?.includes(id));
-    const toggleAllowed = (id: string, on: boolean) => {
-        if (!draft) return;
-        const current = draft.allowedConnectionIds ?? nas.map((location) => location.id);
-        const next = on ? [...new Set([...current, id])] : current.filter((value) => value !== id);
-        setSaved(false);
-        setDraft({ ...draft, allowedConnectionIds: next.length === nas.length ? null : next });
-    };
-
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t("storage.policy.title")}</CardTitle>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("storage.policy.description")}</p>
-            </CardHeader>
-            <CardBody className={cn(settingType.body, "flex flex-col gap-4")}>
-                {policy.error && !draft ? (
-                    <p className="text-danger-ink">{t("storage.loadFailed")}</p>
-                ) : !draft ? (
-                    <Skeleton className="h-24 w-full" />
-                ) : (
-                    <>
-                        <label className="flex flex-col gap-1">
-                            <span className="font-medium">{t("storage.policy.default")}</span>
-                            <Select
-                                value={defaultValue(draft)}
-                                onValueChange={(value) => {
-                                    const [mode, id] = value.split(":") as [StorageMode, string?];
-                                    setSaved(false);
-                                    setDraft({
-                                        ...draft,
-                                        defaultMode: mode,
-                                        defaultConnectionId: id ?? null
-                                    });
-                                }}
-                                aria-label={t("storage.policy.default")}
-                                options={options}
-                            />
-                            <span className={settingType.hint}>
-                                {t("storage.policy.defaultHint")}
-                            </span>
-                        </label>
-                        {outOfReach.data && outOfReach.data.length > 0 ? (
-                            <p className={cn(settingType.small, "break-words text-warning-ink")}>
-                                {t("storage.policy.outOfReach", {
-                                    count: outOfReach.data.length,
-                                    servers: outOfReach.data.join(", ")
-                                })}
-                            </p>
-                        ) : null}
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="font-medium">{t("storage.policy.ownersChoose")}</p>
-                                <p className={settingType.hint}>
-                                    {draft.ownersChoose
-                                        ? t("storage.policy.ownersChooseOn")
-                                        : t("storage.policy.ownersChooseOff")}
-                                </p>
-                            </div>
-                            <Switch
-                                checked={draft.ownersChoose}
-                                onChange={(checked) => {
-                                    setSaved(false);
-                                    setDraft({ ...draft, ownersChoose: checked });
-                                }}
-                                aria-label={t("storage.policy.ownersChoose")}
-                            />
-                        </div>
-                        {nas.length > 0 ? (
-                            <fieldset className="flex flex-col gap-2">
-                                <legend className="mb-1 font-medium">
-                                    {t("storage.policy.allowed")}
-                                </legend>
-                                {nas.map((location) => (
-                                    <label
-                                        key={location.id}
-                                        className="flex min-w-0 items-center gap-2"
-                                    >
-                                        <Checkbox
-                                            checked={allowed(location.id)}
-                                            onChange={(event) =>
-                                                toggleAllowed(location.id, event.target.checked)
-                                            }
-                                        />
-                                        <span className="truncate" title={location.name}>
-                                            {location.name}
-                                        </span>
-                                    </label>
-                                ))}
-                            </fieldset>
-                        ) : (
-                            <p className={settingType.hint}>
-                                {t("storage.policy.noNas")}
-                            </p>
-                        )}
-                        {error ? (
-                            <p role="alert" className="text-danger-ink">
-                                {error}
-                            </p>
-                        ) : null}
-                        <div className="flex items-center justify-end gap-3">
-                            {saved ? (
-                                <span className={settingType.hint}>
-                                    {t("storage.policy.saved")}
-                                </span>
-                            ) : null}
-                            <Button
-                                size="sm"
-                                disabled={pending || !policy.data || samePolicy(draft, policy.data)}
-                                onClick={() => void save()}
-                            >
-                                {pending ? (
-                                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                                ) : null}
-                                {t("storage.policy.save")}
-                            </Button>
-                        </div>
-                    </>
-                )}
-            </CardBody>
-        </Card>
     );
 }
 
@@ -996,11 +796,6 @@ export function StorageView() {
                 </CardBody>
             </Card>
 
-            <GamePolicyCard
-                t={t}
-                nas={(locations.data?.nas ?? []).map((nas) => ({ id: nas.id, name: nas.name }))}
-            />
-
             <Card>
                 <CardHeader>
                     <CardTitle>{t("storage.moves.title")}</CardTitle>
@@ -1066,7 +861,7 @@ export function StorageView() {
                                         key={volume.id}
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
                                     >
-                                        <div className="min-w-0 flex-1">
+                                        <div className="min-w-0 flex-[1_1_16rem]">
                                             <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
                                                 <Link
                                                     href={`/apps/deploy/${volume.projectId}?service=${encodeURIComponent(volume.applicationId)}`}
@@ -1098,6 +893,7 @@ export function StorageView() {
                                             {serverName(volume.locationLabel)}
                                         </span>
                                         <Button
+                                            className="ms-auto"
                                             size="sm"
                                             variant="secondary"
                                             disabled={blocked !== null}

@@ -20,6 +20,7 @@
  */
 
 import { TOUCH } from "./touch";
+import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { SWATCH } from "./swatch";
 import { LoadFailed } from "./states";
 import { PinPad, pinReady } from "./pin-pad";
@@ -33,7 +34,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Clock3, Coffee, LogIn, LogOut, Nfc, Search, UserRound } from "lucide-react";
-import { Button, EmptyState, Input, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, EmptyState, Input, cn, useToast } from "@polaris/ui";
 import { bindTagAction, clockAction, clockTagAction, readClockBoardAction, readMyClockAction } from "../actions/clock";
 import { allowedKinds, nextState, type ClockKind, type WorkerMonth } from "../model/clock";
 import type { ClockBoard, ClockPerson } from "../lib/clock";
@@ -173,7 +174,7 @@ export function ClockTerminal() {
     const people = useMemo(() => board?.people ?? [], [board]);
     const person = picked ? people.find((p) => p.id === picked) ?? null : null;
     if (failed && board === null) return <LoadFailed message={failed} onRetry={load} />;
-    if (board === null) return <Skeleton className="m-4 h-40" />;
+    if (board === null) return <div className="p-4"><ListSkeleton count={5} framed /></div>;
     if (board.venueId === null) return <EmptyState title={t("clock.noVenue")} />;
     if (person) {
         return <PersonPanel person={person} venueId={board.venueId} nfc={nfc} onBack={() => setPicked(null)} onClock={clockPerson} />;
@@ -184,7 +185,7 @@ export function ClockTerminal() {
     return (
         <div className="flex min-w-0 flex-col gap-4 p-4">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("clock.title")}</h2>
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold">{t("clock.title")}</h2>
                 {queue.waiting > 0 ? <span className="text-xs text-muted-foreground">{t("clock.waiting", { count: queue.waiting })}</span> : null}
                 {nfc ? (
                     scanning ? (
@@ -329,7 +330,7 @@ function PersonPanel(props: {
             {p.hasPin ? (
                 <PinPad pin={pin} onPin={setPin} error={error} errorId="clock-pin-error" autoFocus onSubmit={() => kinds[0] && act(kinds[0])} />
             ) : error ? (
-                <p role="alert" className="w-full max-w-md text-sm text-destructive">{error}</p>
+                <p role="alert" className="w-full max-w-md text-sm text-danger-ink">{error}</p>
             ) : null}
             <div className="grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2">
                 {kinds.map((kind, i) => {
@@ -400,19 +401,19 @@ function MyHours(props: { person: ClockPerson; pin: string; venueId: string; onB
                 <Button type="button" variant="ghost" size="icon" className={cn("shrink-0", TOUCH)} aria-label={t("staff.back")} onClick={props.onBack}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <h2 id="clock-my-hours" className="min-w-0 flex-1 truncate text-lg font-semibold" title={person.name}>
+                <h2 id="clock-my-hours" className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold" title={person.name}>
                     {t("clock.hoursOf", { name: person.name })}
                 </h2>
                 <MonthNav month={month} onMonth={setMonth} />
             </div>
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger-ink">{error}</p> : null}
             {data ? (
                 <>
                     <MonthTotals worker={data} />
                     <WorkerDays worker={data} />
                 </>
             ) : error ? null : (
-                <Skeleton className="h-40" />
+                <TableSkeleton rows={5} columns={4} />
             )}
         </section>
     );

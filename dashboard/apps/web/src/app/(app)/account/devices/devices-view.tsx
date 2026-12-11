@@ -46,9 +46,13 @@ import {
 import { useMicrophones } from "@/app/(app)/chat/mic-device";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
-import { useSoundboardVolume } from "@/app/(app)/chat/soundboard-prefs";
+import {
+    setSoundboardEnabled,
+    useSoundboardPrefs,
+    useSoundboardVolume
+} from "@/app/(app)/chat/soundboard-prefs";
 import { MicLevelMeter } from "@/app/(app)/chat/mic-level-meter";
-import { Button, Card, CardBody, Select, Switch, cn, settingType } from "@polaris/ui";
+import { useSliderFormat, Slider, Button, Card, CardBody, Select, Switch, cn, settingType } from "@polaris/ui";
 import { useMicGain, GAIN_MAX, GAIN_MIN } from "@/app/(app)/chat/mic-gain";
 import { NOISE_LEVELS, micConstraints, useMicCleanup } from "@/app/(app)/chat/mic-cleanup";
 import {
@@ -352,19 +356,15 @@ function MicrophoneCard({
                 </label>
 
                 <div className="flex flex-col gap-1">
-                    <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                        {t("devices.mic.volume")}
-                        <span className="tabular-nums text-muted-foreground">{percent(gain)}</span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className={settingType.body}>{t("devices.mic.volume")}</span>
+                    <Slider
                         min={GAIN_MIN * 100}
                         max={GAIN_MAX * 100}
                         step={5}
                         value={Math.round(gain * 100)}
                         aria-label={t("devices.mic.volumeLabel")}
-                        onChange={(event) => setGain(Number(event.target.value) / 100)}
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                        format={(level) => percent(level / 100)}
+                        onValueChange={(level) => setGain(level / 100)}
                     />
                     <span className={settingType.hint}>
                         {t("devices.mic.volumeHint")}
@@ -732,6 +732,7 @@ function CameraCard() {
 }
 /** How the microphone decides whether it is sending. */
 function InputModeCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Change }) {
+    const releaseFormat = useSliderFormat("milliseconds");
     const [listening, setListening] = useState(false);
     const t = useTranslations("account");
     const tChat = useTranslations("chat");
@@ -792,23 +793,15 @@ function InputModeCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Ch
 
                 {voice.inputMode === "activity" ? (
                     <div className="flex flex-col gap-1">
-                        <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                            {t("devices.input.threshold")}
-                            <span className="tabular-nums text-muted-foreground">
-                                {voice.activityThreshold}
-                            </span>
-                        </span>
-                        <input
-                            type="range"
+                        <span className={settingType.body}>{t("devices.input.threshold")}</span>
+                        <Slider
                             min={0}
                             max={100}
                             step={1}
                             value={voice.activityThreshold}
                             aria-label={t("devices.input.thresholdLabel")}
-                            onChange={(event) =>
-                                setVoice({ activityThreshold: Number(event.target.value) })
-                            }
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                            format={String}
+                            onValueChange={(activityThreshold) => setVoice({ activityThreshold })}
                         />
                         <span className={settingType.hint}>
                             {t("devices.input.thresholdHint")}
@@ -818,23 +811,15 @@ function InputModeCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Ch
 
                 {voice.inputMode !== "open" ? (
                     <div className="flex flex-col gap-1">
-                        <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                            {t("devices.input.release")}
-                            <span className="tabular-nums text-muted-foreground">
-                                {voice.pttReleaseMs} ms
-                            </span>
-                        </span>
-                        <input
-                            type="range"
+                        <span className={settingType.body}>{t("devices.input.release")}</span>
+                        <Slider
                             min={0}
                             max={1000}
                             step={50}
                             value={voice.pttReleaseMs}
                             aria-label={t("devices.input.releaseLabel")}
-                            onChange={(event) =>
-                                setVoice({ pttReleaseMs: Number(event.target.value) })
-                            }
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                            format={releaseFormat}
+                            onValueChange={(pttReleaseMs) => setVoice({ pttReleaseMs })}
                         />
                         <span className={settingType.hint}>
                             {t("devices.input.releaseHint")}
@@ -854,6 +839,7 @@ function InputModeCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Ch
 function SoundboardCard() {
     const t = useTranslations("account");
     const [volume, setVolume] = useSoundboardVolume();
+    const { enabled } = useSoundboardPrefs();
     return (
         <Card>
             <CardBody className="flex flex-col gap-3">
@@ -861,22 +847,23 @@ function SoundboardCard() {
                     <h2 className="text-sm font-medium">{t("devices.soundboard.title")}</h2>
                     <p className={settingType.hint}>{t("devices.soundboard.intro")}</p>
                 </div>
+                <Toggle
+                    label={t("devices.soundboard.play")}
+                    note={t("devices.soundboard.playNote")}
+                    checked={enabled}
+                    onChange={setSoundboardEnabled}
+                />
                 <div className="flex flex-col gap-1">
-                    <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                        {t("devices.soundboard.volume")}
-                        <span className="tabular-nums text-muted-foreground">
-                            {percent(volume)}
-                        </span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className={settingType.body}>{t("devices.soundboard.volume")}</span>
+                    <Slider
                         min={0}
                         max={100}
                         step={5}
                         value={Math.round(volume * 100)}
+                        disabled={!enabled}
                         aria-label={t("devices.soundboard.volume")}
-                        onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                        format={(level) => percent(level / 100)}
+                        onValueChange={(level) => setVolume(level / 100)}
                     />
                 </div>
             </CardBody>
@@ -933,23 +920,15 @@ function AdvancedCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Cha
                 />
                 {voice.attenuate ? (
                     <div className="flex flex-col gap-1">
-                        <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                            {t("devices.advanced.howFar")}
-                            <span className="tabular-nums text-muted-foreground">
-                                {voice.attenuation}%
-                            </span>
-                        </span>
-                        <input
-                            type="range"
+                        <span className={settingType.body}>{t("devices.advanced.howFar")}</span>
+                        <Slider
                             min={0}
                             max={100}
                             step={5}
                             value={voice.attenuation}
                             aria-label={t("devices.advanced.howFarLabel")}
-                            onChange={(event) =>
-                                setVoice({ attenuation: Number(event.target.value) })
-                            }
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                            format={(level) => `${level}%`}
+                            onValueChange={(attenuation) => setVoice({ attenuation })}
                         />
                         <span className={settingType.hint}>
                             {t("devices.advanced.howFarHint")}
@@ -957,23 +936,15 @@ function AdvancedCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Cha
                     </div>
                 ) : null}
                 <div className="flex flex-col gap-1">
-                    <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                        {t("devices.advanced.stream")}
-                        <span className="tabular-nums text-muted-foreground">
-                            {voice.streamAttenuation}%
-                        </span>
-                    </span>
-                    <input
-                        type="range"
+                    <span className={settingType.body}>{t("devices.advanced.stream")}</span>
+                    <Slider
                         min={0}
                         max={100}
                         step={5}
                         value={voice.streamAttenuation}
                         aria-label={t("devices.advanced.streamLabel")}
-                        onChange={(event) =>
-                            setVoice({ streamAttenuation: Number(event.target.value) })
-                        }
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                        format={(level) => `${level}%`}
+                        onValueChange={(streamAttenuation) => setVoice({ streamAttenuation })}
                     />
                     <span className={settingType.hint}>
                         {t("devices.advanced.streamHint")}

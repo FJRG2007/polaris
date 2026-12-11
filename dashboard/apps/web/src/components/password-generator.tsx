@@ -18,6 +18,7 @@ import { Button, Input, Select, Checkbox } from "@polaris/ui";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LOWER = "abcdefghijkmnopqrstuvwxyz";
 const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -146,7 +147,7 @@ export function PasswordGenerator({ onUse }: { onUse?: (value: string) => void }
                     title={t("ui.copy")}
                     aria-label={t("generator.copy")}
                     onClick={async () => {
-                        await navigator.clipboard.writeText(value);
+                        await writeClipboardText(value);
                         setCopied(true);
                     }}
                 >

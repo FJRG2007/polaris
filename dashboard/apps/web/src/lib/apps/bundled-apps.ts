@@ -16,11 +16,12 @@
 
 import generated from "./bundled-apps.generated.json";
 import type { NotificationGroup, Permission } from "@polaris/core";
-import type { AppEntry, AppSection } from "@/lib/apps";
+import type { AppEntry, AppSection, AppSubapp } from "@/lib/apps";
 import type { AppCapability, AppCategory, AppManifest } from "./catalog";
 import {
     Activity,
     AlarmClock,
+    ArrowLeftRight,
     BatteryCharging,
     Bell,
     Bike,
@@ -39,17 +40,23 @@ import {
     CreditCard,
     Earth,
     EyeOff,
+    FileInput,
+    FileText,
     Gamepad2,
     Gauge,
+    Gift,
     Globe,
     HandPlatter,
+    HandCoins,
     Handshake,
     HardDrive,
     History,
     Hourglass,
     House,
     Joystick,
+    Landmark,
     Languages,
+    Layers,
     LayoutDashboard,
     LayoutGrid,
     Link2,
@@ -58,16 +65,25 @@ import {
     MessageCircle,
     MessageSquare,
     Monitor,
+    MonitorSmartphone,
     Package,
+    Percent,
+    PiggyBank,
+    Plus,
     Power,
+    Printer,
+    QrCode,
     Repeat,
     ScanFace,
     Server,
+    Settings,
     ShieldCheck,
     SlidersHorizontal,
     SquareTerminal,
+    Store,
     Sunrise,
     TabletSmartphone,
+    Tags,
     Target,
     Timer,
     ToggleRight,
@@ -75,7 +91,9 @@ import {
     Users,
     UtensilsCrossed,
     Video,
+    Wallet,
     Watch,
+    Wifi,
     Workflow,
     type LucideIcon
 } from "lucide-react";
@@ -94,7 +112,11 @@ export interface AppStoreMeta {
     /** The captures under `public/marketplace`, by slug, in the order shown. */
     readonly screenshots?: readonly string[];
     /** The products it does the job of, each with its tile under `public/logos/brands`. */
-    readonly replaces?: readonly { readonly name: string; readonly logo: string; readonly section?: string }[];
+    readonly replaces?: readonly {
+        readonly name: string;
+        readonly logo: string;
+        readonly section?: string;
+    }[];
 }
 
 /** One bundled app's manifest, as `scripts/app-catalog.mjs` copies it. */
@@ -128,21 +150,37 @@ export interface BundledApp {
         readonly favorites?: boolean;
     };
     /** Its screens, for its rail and for search. */
-    readonly sections?: readonly {
+    readonly sections?: readonly BundledSection[];
+    /**
+     * A part of it with screens of its own - its settings - that takes the rail
+     * over while one of them is open, with a way back to the app, the way
+     * Runners does inside Apps (`AppSubapp`).
+     */
+    readonly subapps?: readonly {
+        readonly id: string;
         readonly label: Localized;
-        readonly path: string;
         readonly icon?: string;
-        readonly group?: string;
-        readonly permission?: string;
-        readonly requiresApp?: string;
-        readonly keywords: readonly Localized[];
-        readonly hidden?: boolean;
+        /** The path it owns; every screen under it shows this rail. */
+        readonly base: string;
+        readonly sections: readonly BundledSection[];
     }[];
     readonly store?: AppStoreMeta;
     /** What uninstalling it says beyond the usual sentence, with `{name}` for its name. */
     readonly uninstallWarning?: Localized;
     /** Said as well when its data is deleted with it. */
     readonly uninstallWarningWhenDeleting?: boolean;
+}
+
+/** One screen of an app, as its manifest declares it. */
+interface BundledSection {
+    readonly label: Localized;
+    readonly path: string;
+    readonly icon?: string;
+    readonly group?: string;
+    readonly permission?: string;
+    readonly requiresApp?: string;
+    readonly keywords: readonly Localized[];
+    readonly hidden?: boolean;
 }
 
 /** Every app this image carries, sorted by id. */
@@ -156,6 +194,7 @@ export const BUNDLED_APPS: readonly BundledApp[] = generated as unknown as reado
 export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     Activity,
     AlarmClock,
+    ArrowLeftRight,
     BatteryCharging,
     Bell,
     Bike,
@@ -174,17 +213,23 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     CreditCard,
     Earth,
     EyeOff,
+    FileInput,
+    FileText,
     Gamepad2,
     Gauge,
+    Gift,
     Globe,
     HandPlatter,
+    HandCoins,
     Handshake,
     HardDrive,
     History,
     Hourglass,
     House,
     Joystick,
+    Landmark,
     Languages,
+    Layers,
     LayoutDashboard,
     LayoutGrid,
     Link2,
@@ -193,16 +238,25 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     MessageCircle,
     MessageSquare,
     Monitor,
+    MonitorSmartphone,
     Package,
+    Percent,
+    PiggyBank,
+    Plus,
     Power,
+    Printer,
+    QrCode,
     Repeat,
     ScanFace,
     Server,
+    Settings,
     ShieldCheck,
     SlidersHorizontal,
     SquareTerminal,
+    Store,
     Sunrise,
     TabletSmartphone,
+    Tags,
     Target,
     Timer,
     ToggleRight,
@@ -210,7 +264,9 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     Users,
     UtensilsCrossed,
     Video,
+    Wallet,
     Watch,
+    Wifi,
     Workflow
 };
 
@@ -219,7 +275,15 @@ export function appIcon(name: string | undefined): LucideIcon {
     return (name ? APP_ICONS[name] : undefined) ?? Package;
 }
 
-const MARKETPLACE_CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+const MARKETPLACE_CATEGORIES: readonly AppCategory[] = [
+    "Messaging",
+    "Productivity",
+    "AI",
+    "Games",
+    "Game servers",
+    "Home",
+    "Tools"
+];
 
 /** A bundled app as the catalog reads a manifest: in English, its other languages in `words`. */
 export function bundledManifest(app: BundledApp): AppManifest {
@@ -229,7 +293,9 @@ export function bundledManifest(app: BundledApp): AppManifest {
         summary: app.summary["en-US"],
         description: app.description["en-US"],
         words: { name: app.name, summary: app.summary, description: app.description },
-        category: (MARKETPLACE_CATEGORIES as readonly string[]).includes(app.category) ? (app.category as AppCategory) : "Tools",
+        category: (MARKETPLACE_CATEGORIES as readonly string[]).includes(app.category)
+            ? (app.category as AppCategory)
+            : "Tools",
         icon: appIcon(app.icon),
         ...(app.opensAt ? { opensAt: app.opensAt } : {}),
         ...(app.settingsAt ? { settingsAt: app.settingsAt } : {}),
@@ -254,7 +320,10 @@ export interface NavSource {
 }
 
 /** The switcher entry a manifest's nav describes, with the entry it follows. */
-export function navEntry(source: NavSource, categories: ReadonlySet<string>): { entry: AppEntry; after?: string } {
+export function navEntry(
+    source: NavSource,
+    categories: ReadonlySet<string>
+): { entry: AppEntry; after?: string } {
     const { nav } = source;
     const entry: AppEntry = {
         id: nav.id ?? source.id,
@@ -266,7 +335,9 @@ export function navEntry(source: NavSource, categories: ReadonlySet<string>): { 
         // Checked against this dashboard's permissions by `appEntryFit` before a published entry gets here.
         permission: nav.permission as Permission,
         requiresApp: source.id,
-        ...(nav.notificationGroups?.length ? { notificationGroups: nav.notificationGroups as NotificationGroup[] } : {}),
+        ...(nav.notificationGroups?.length
+            ? { notificationGroups: nav.notificationGroups as NotificationGroup[] }
+            : {}),
         ...(nav.favorites ? { favorites: true } : {})
     };
     return nav.after ? { entry, after: nav.after } : { entry };
@@ -276,11 +347,19 @@ export function navEntry(source: NavSource, categories: ReadonlySet<string>): { 
  * `core` with each of `extra` placed after the entry it names, or at the end
  * when that entry is not there. An entry may follow another one of `extra`.
  */
-export function placeNavEntries(core: readonly AppEntry[], extra: readonly { entry: AppEntry; after?: string }[]): AppEntry[] {
+export function placeNavEntries(
+    core: readonly AppEntry[],
+    extra: readonly { entry: AppEntry; after?: string }[]
+): AppEntry[] {
     const placed = [...core];
     let pending = [...extra];
     while (pending.length) {
-        const next = pending.filter((item) => item.after && !placed.some((entry) => entry.id === item.after) && pending.some((other) => other.entry.id === item.after));
+        const next = pending.filter(
+            (item) =>
+                item.after &&
+                !placed.some((entry) => entry.id === item.after) &&
+                pending.some((other) => other.entry.id === item.after)
+        );
         const ready = pending.filter((item) => !next.includes(item));
         if (!ready.length) {
             placed.push(...pending.map((item) => item.entry));
@@ -298,32 +377,65 @@ export function placeNavEntries(core: readonly AppEntry[], extra: readonly { ent
 
 /** An app's screens as the rail and search read them: labels in English, translated where drawn. */
 export function navSections(sections: NonNullable<BundledApp["sections"]>): AppSection[] {
-    return sections.map(
-        (section): AppSection => ({
-            label: section.label["en-US"],
-            href: section.path,
-            icon: appIcon(section.icon),
-            keywords: section.keywords.map((keyword) => keyword["en-US"]),
-            ...(section.group ? { group: section.group } : {}),
-            ...(section.permission ? { needs: section.permission as Permission } : {}),
-            ...(section.requiresApp ? { requiresApp: section.requiresApp } : {}),
-            ...(section.hidden ? { hidden: true } : {})
-        })
-    );
+    return sections.map((section): AppSection => ({
+        label: section.label["en-US"],
+        href: section.path,
+        icon: appIcon(section.icon),
+        keywords: section.keywords.map((keyword) => keyword["en-US"]),
+        ...(section.group ? { group: section.group } : {}),
+        ...(section.permission ? { needs: section.permission as Permission } : {}),
+        ...(section.requiresApp ? { requiresApp: section.requiresApp } : {}),
+        ...(section.hidden ? { hidden: true } : {})
+    }));
 }
 
 /** The switcher entries of every bundled app with a nav. */
-export function bundledNavEntries(categories: ReadonlySet<string>): { entry: AppEntry; after?: string }[] {
+export function bundledNavEntries(
+    categories: ReadonlySet<string>
+): { entry: AppEntry; after?: string }[] {
     return BUNDLED_APPS.flatMap((app) =>
         app.nav
-            ? [navEntry({ id: app.id, name: app.name["en-US"], href: app.opensAt ?? `/x/${app.id}`, icon: appIcon(app.icon), nav: app.nav }, categories)]
+            ? [
+                  navEntry(
+                      {
+                          id: app.id,
+                          name: app.name["en-US"],
+                          href: app.opensAt ?? `/x/${app.id}`,
+                          icon: appIcon(app.icon),
+                          nav: app.nav
+                      },
+                      categories
+                  )
+              ]
             : []
     );
 }
 
 /** Every bundled app's screens, by the switcher id they hang under. */
 export function bundledSections(): Record<string, AppSection[]> {
-    return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : [])));
+    return Object.fromEntries(
+        BUNDLED_APPS.flatMap((app) =>
+            app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : []
+        )
+    );
+}
+
+/** Every bundled app's parts with a rail of their own, "back" returning to the app. */
+export function bundledSubapps(): AppSubapp[] {
+    return BUNDLED_APPS.flatMap((app) =>
+        (app.subapps ?? []).map((subapp): AppSubapp => ({
+            id: subapp.id,
+            label: subapp.label["en-US"],
+            icon: appIcon(subapp.icon),
+            base: subapp.base,
+            parent: {
+                label: app.nav?.label?.["en-US"] ?? app.name["en-US"],
+                href: app.opensAt ?? `/x/${app.id}`
+            },
+            parentAppId: app.nav?.id ?? app.id,
+            sections: navSections(subapp.sections)
+        }))
+    );
 }
 
 /** The bundled app with this id. */

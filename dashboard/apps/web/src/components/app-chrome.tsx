@@ -49,6 +49,7 @@ import { ownStatus, presenceChoiceOf } from "@/lib/presence-service";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { DiskAlertBanner } from "@/components/disk-alert-banner";
 import { LanAddressBanner } from "@/components/lan-address-banner";
+import { PublicIpDomainBanner } from "@/components/public-ip-domain-banner";
 import { AnnouncementBanners } from "@/components/announcements/announcement-banners";
 import { PageNotices } from "@/components/page-notices";
 import { AppNavDrawer } from "@/components/app-nav-drawer";
@@ -61,7 +62,7 @@ import { MessageToasts } from "@/components/message-toasts";
 import { TransfersView } from "@/components/transfers/transfers-view";
 import { CommandPalette } from "@/components/command-palette";
 import { SelectionMenu } from "@/components/selection-menu";
-import { PolarAside, PolarProvider, PolarToggle } from "@/components/polar/polar-panel";
+import { PolarAside, PolarProvider, PolarToggle } from "@/components/polar/polar-state";
 import { polarAccessFor } from "@/lib/polar/access";
 import { PresenceProvider } from "@/components/presence-store";
 import { ProfileStyleProvider } from "@/components/profile-style-store";
@@ -93,6 +94,7 @@ import { ServiceWorkerRegistration } from "@/components/installed-app";
 import { getReportedTimeZone, resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { PresenceReporter } from "@/components/notifications/presence-reporter";
 import { DesktopGameReporter } from "@/components/desktop-game-reporter";
+import { DesktopMusicReporter } from "@/components/desktop-music-reporter";
 import { DesktopPluginsOpener } from "@/components/desktop-plugins-opener";
 import { DesktopAppSettingsListener } from "@/components/desktop-app-settings-listener";
 import { ChatUnreadProvider } from "@/components/chat-unread";
@@ -349,6 +351,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                 <LocaleWatcher />
                                                                                 <PresenceReporter />
                                                                                 <DesktopGameReporter />
+                                                                                <DesktopMusicReporter />
                                                                                 <DesktopPluginsOpener />
                                                                                 <DesktopAppSettingsListener />
                                                                                 <TimeZoneReporter
@@ -611,6 +614,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                         >
                                                                                             <PageNotices>
                                                                                                 <DeniedNotice />
+                                                                                                <PublicIpDomainBanner />
                                                                                                 <AnnouncementBanners
                                                                                                     user={
                                                                                                         user
@@ -677,7 +681,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
     // The frame's own words - the rail, the switcher, the account menu - for
     // every client component in it.
     return (
-        <Messages namespaces={["nav", "chat", "shortcuts", "tours", "polar"]}>
+        <Messages namespaces={["nav", "chat", "shortcuts", "tours", "polar", "ownership"]}>
             <PolarProvider allowed={polarAccess.use}>{frame}</PolarProvider>
         </Messages>
     );

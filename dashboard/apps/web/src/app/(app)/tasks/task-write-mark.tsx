@@ -59,11 +59,11 @@ export function TaskWritesNotice({ entries }: { entries: readonly AppWrite[]; })
             className="flex flex-wrap items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
         >
             <AlertCircle className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 {t("offline.notSaved", { count: failed.length })}
                 {reason ? ` ${reason}` : ""}
             </span>
-            <Button size="sm" variant="ghost" onClick={() => void retryTaskWrites(failed)}>
+            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => void retryTaskWrites(failed)}>
                 {t("offline.retry")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => void discardTaskWrites(failed)}>

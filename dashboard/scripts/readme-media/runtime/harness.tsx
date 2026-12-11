@@ -25,7 +25,7 @@ import type { SceneContext, SceneLocale, SceneTheme } from "./scene";
 
 declare global {
     interface Window {
-        __SCENE_LIST__?: { id: string }[];
+        __SCENE_LIST__?: { id: string; app?: string }[];
         __scene?: {
             ready: boolean;
             frames: number;
@@ -102,7 +102,7 @@ const APP_ASSETS = "/api/app-bundles/";
 
 function start() {
     if (params.get("scene") === "__list__") {
-        window.__SCENE_LIST__ = SCENES.map((one) => ({ id: one.id }));
+        window.__SCENE_LIST__ = SCENES.map((one) => ({ id: one.id, app: one.app }));
         return;
     }
     document.documentElement.lang = locale;

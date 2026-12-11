@@ -18,12 +18,16 @@
  * of the phone per row, and its servers are changed on its own screen.
  */
 
+import { LauncherItemsSection } from "@/components/launcher-items-section";
+import { QuicklinksSection } from "@/components/quicklinks-section";
+import { SnippetsSection } from "@/components/snippets-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import * as core from "@polaris/core/app-settings";
 import { useDesktopBridge, usePhoneAppSettings } from "@/components/desktop-app";
 import { HostsManager } from "@/components/this-app/hosts-manager";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
+import { PhonePerformanceCard } from "@/components/telemetry/phone-perf-card";
 import { phoneAppSettings, phoneHosts, type PhoneAppSettings } from "@/lib/mobile-bridge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -70,7 +74,12 @@ export function AppSettingsScreen({ category }: { category: core.AppSettingCateg
             </div>
             {/* The app's version and its updates, first thing under General. */}
             {category === "general" && <ThisDeviceApp />}
+            {category === "general" && <PhonePerformanceCard />}
             <AppSettingsView category={category} />
+            {/* Comet's favorites, aliases and hotkeys belong to the account, so the web shows them too. */}
+            {category === "search" && <LauncherItemsSection />}
+            {category === "search" && <QuicklinksSection />}
+            {category === "search" && <SnippetsSection />}
         </div>
     );
 }

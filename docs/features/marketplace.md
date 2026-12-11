@@ -97,3 +97,43 @@ servers, Security scans, CRM and Network filter.
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-en-desktop.webp">
   <img src="../assets/media/router-dark-en-desktop.webp" alt="Router">
 </picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/analytics-light-en-desktop.webp">
+  <img src="../assets/media/analytics-dark-en-desktop.webp" alt="Analytics">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/telemetry-light-en-desktop.webp">
+  <img src="../assets/media/telemetry-dark-en-desktop.webp" alt="Telemetry">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/vpn-light-en-desktop.webp">
+  <img src="../assets/media/vpn-dark-en-desktop.webp" alt="VPN">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/arcade-light-en-desktop.webp">
+  <img src="../assets/media/arcade-dark-en-desktop.webp" alt="Games">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/finance-light-en-desktop.webp">
+  <img src="../assets/media/finance-dark-en-desktop.webp" alt="Finance">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/hospitality-light-en-desktop.webp">
+  <img src="../assets/media/hospitality-dark-en-desktop.webp" alt="Hospitality">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/remote-desktops-light-en-desktop.webp">
+  <img src="../assets/media/remote-desktops-dark-en-desktop.webp" alt="Remote desktops">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/translate-light-en-desktop.webp">
+  <img src="../assets/media/translate-dark-en-desktop.webp" alt="Translate">
+</picture>

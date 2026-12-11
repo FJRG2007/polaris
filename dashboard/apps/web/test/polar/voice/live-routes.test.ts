@@ -40,6 +40,7 @@ vi.mock("@/lib/polar/access", () => ({
             : null;
     }
 }));
+vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => ({ orgId: "org-a" }) }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited }) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -231,7 +232,7 @@ describe("POST /api/polar/voice/live/turn", () => {
                 parents: ["m0", "u1"]
             }
         ]);
-        expect(state.ensured[0]).toEqual([OWNER, THREAD, "Hi", null, null, false]);
+        expect(state.ensured[0]).toEqual([OWNER, THREAD, "Hi", null, null, false, null, null, { orgId: "org-a" }]);
     });
     it("files a new chat under the current project", async () => {
         const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

@@ -15,9 +15,11 @@ import { cn, Skeleton } from "@polaris/ui";
 import { formatElapsed } from "@polaris/core";
 import { unlockProofFor } from "./lock-session";
 import { attachmentImageUrl } from "./message-gallery";
+import { previewUrl } from "@/lib/chat/picture-preview";
 import { placeholderUrl } from "@/lib/chat/media-shape";
 import { useOpenedSealed } from "./opened-sealed";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import { useSealedChatActive } from "./sealed-active";
 import * as sealedFiles from "@/lib/chat/e2ee/sealed-files";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { listSharedMediaAction, type SharedMediaItem } from "./actions";
@@ -98,8 +100,9 @@ export function useSharedMedia(channelId: string): SharedMedia {
     const opened = useOpenedSealed(sealed, galleryRef);
     // Bumped when a sealed file settles, so one that did not open leaves the grid.
     const [, setSettled] = useState(0);
+    const active = useSealedChatActive();
     useEffect(() => {
-        if (!sealedChat.sealedChatActive()) return;
+        if (!active) return;
         let live = true;
         for (const message of opened) {
             const files = sealedChat.openedContent(message.id, message.sealedEditedAt)?.files ?? [];
@@ -112,7 +115,7 @@ export function useSharedMedia(channelId: string): SharedMedia {
         return () => {
             live = false;
         };
-    }, [opened]);
+    }, [active, opened]);
     const tiles = sharedTiles(items, opened, sealedState());
 
     return { items: tiles, loaded, failed, more: next !== null, loading, loadMore };
@@ -130,7 +133,9 @@ function sealedState(): SealedState {
 /** The address a tile draws: the picture, or a video's still. */
 function tileUrl(item: SharedTile): string | null {
     if (item.sealed) return (item.video ? item.openedPosterUrl : item.openedUrl) ?? null;
-    if (!item.video) return attachmentImageUrl(item.id);
+    // A tile is a few dozen pixels: the preview, which the route answers with the
+    // original for a type it does not make one of (BUG-0236).
+    if (!item.video) return previewUrl(item.id);
     return item.hasPoster ? `${attachmentImageUrl(item.id)}?poster=1` : null;
 }
 

@@ -37,7 +37,7 @@ export async function PolarProvidersScreen() {
     const [t, marketplace] = await Promise.all([getTranslations("polar"), getTranslations("marketplace")]);
 
     return (
-        <Messages namespaces={["polar"]}>
+        <Messages namespaces={["polar", "modelMarket"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
                 <Link
                     data-swipe-back
@@ -76,6 +76,15 @@ export async function PolarProvidersScreen() {
                 <Suspense fallback={<CardSkeleton lines={1} />}>
                     <Catalog />
                 </Suspense>
+                <p className={settingType.hint}>
+                    {t.rich("admin.providers.marketLink", {
+                        link: (chunks) => (
+                            <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
+                                {chunks}
+                            </Link>
+                        )
+                    })}
+                </p>
             </div>
         </Messages>
     );

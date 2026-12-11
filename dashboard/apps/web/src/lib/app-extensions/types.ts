@@ -209,6 +209,14 @@ export interface AppExtension {
     readonly automationSteps?: () => Promise<Readonly<Record<string, AppStepHandler>>>;
 
     /**
+     * The answers to the data feeds its manifest provides (`feeds.provides`),
+     * keyed by contract ("venue-ledger/1"). The host has already checked that
+     * the consumer declared the contract and that the person holds the feed's
+     * permission. Import the implementations lazily inside.
+     */
+    readonly feedHandlers?: () => Promise<Readonly<Record<string, AppFeedHandler>>>;
+
+    /**
      * The runs an automation it moved to the central engine had before the
      * move, newest first, read-only: `legacyRef` is the one it imported it with.
      */
@@ -773,6 +781,20 @@ export type AppStepHandler = (
     }
 ) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
 
+/**
+ * One provided data feed's answer to a consumer, for one person. What goes in
+ * and out is the contract's, which core never reads: plain JSON, capped.
+ */
+export type AppFeedHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The person the consumer reads for, already holding the feed's permission. */
+        readonly userId: string;
+        /** The app asking, which declared it consumes the contract. */
+        readonly consumer: string;
+    }
+) => Promise<{ readonly output?: unknown; readonly refused?: string }>;
+
 /** One manifest-declared Chat command's answer: a reply, or a refusal only the writer sees. */
 export type AppChatCommandHandler = (input: {
     /** What followed the command's name, trimmed. */
@@ -942,6 +964,12 @@ export interface AppShareResolver {
     readonly validId?: (subjectId: string) => boolean;
     /** Where the person it was shared with finds it, or null for no link. */
     readonly href?: (subjectId: string) => string | null;
+    /**
+     * The organization that owns it, or null for a personal one: the share
+     * dialog then offers that organization's people, teams and roles only.
+     * Absent means no organization owns this subject's things.
+     */
+    readonly ownerOrg?: (subjectId: string) => Promise<string | null>;
 }
 
 export interface AppExtension {
