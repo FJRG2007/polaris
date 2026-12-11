@@ -329,7 +329,7 @@ export function DownloadDialog({
                         <div
                             role="radiogroup"
                             aria-label={t("download.quant")}
-                            className="flex max-h-64 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+                            className="flex max-h-64 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border"
                         >
                             {plan.repo.quants.map((entry) => {
                                 const rated =

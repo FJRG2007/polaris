@@ -261,7 +261,7 @@ a computer is one of the places it can be downloaded to (the other is a
 managed server, pulled through `local-models/downloads.ts` instead of this
 protocol). A runner that lists `hf-pull` in `capabilities.features` pulls one
 quantization of a Hugging Face GGUF repository into its own Ollama from
-there, outside the fixed catalogue above.
+there, outside the fixed catalog above.
 
 - `local.install` `pull-hf`: `{ref, sizeBytes, fileBytes, sha256}`. `ref` is
   the `hf.co/<owner>/<name>:<quant>` name Ollama pulls and lists once done
