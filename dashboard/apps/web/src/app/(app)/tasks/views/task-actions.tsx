@@ -14,6 +14,7 @@
  * in a table, and so adding one adds it everywhere at once.
  */
 
+import dynamic from "next/dynamic";
 import * as core from "@polaris/core";
 import { useMemo, useRef, useState } from "react";
 import { useAppUrl } from "@/components/app-url";
@@ -50,6 +51,7 @@ import {
     FolderInput,
     Link2,
     Plus,
+    Share2,
     Tag,
     Trash2,
     UserPlus
@@ -108,6 +110,12 @@ export interface TaskCommands {
         color: string
     ) => Promise<string | null>;
 }
+
+/** The task's share dialog, loaded the first time somebody opens it from a row:
+ *  every list view draws this menu, and the dialog is only ever wanted once. */
+const ShareDialog = dynamic(() => import("../task-share").then((module) => module.ShareDialog), {
+    ssr: false
+});
 
 /** Bind one task to what a view can do with it. Every view builds its commands
  *  the same way, so a verb added here reaches all five at once. */
@@ -398,6 +406,8 @@ export function TaskMenu({
     const tt = useTranslations("tasks");
     const td = useTranslations("tasksDetail");
     const [drafting, setDrafting] = useState(false);
+    /** The share dialog the task's own panel opens, reached from its row too. */
+    const [sharing, setSharing] = useState(false);
     /** True while a tag typed into the submenu is being made, so a second enter
      *  in the same tick does not make it twice - the picker inside a task guards
      *  the same way and for the same reason. */
@@ -539,6 +549,17 @@ export function TaskMenu({
             {drafting && (
                 <CreateStatusDialog onClose={() => setDrafting(false)} onCreate={create} />
             )}
+            {!many && sharing && (
+                <ShareDialog
+                    taskId={task.id}
+                    taskName={task.name}
+                    people={context.people}
+                    assignees={task.assignees}
+                    currentUserId={context.currentUserId}
+                    open={sharing}
+                    onOpenChange={setSharing}
+                />
+            )}
             {/* The people this space can assign are fetched the moment the menu
                 opens rather than when the Assign submenu does, so their faces are
                 already in the browser by the time anybody reaches them. */}
@@ -564,6 +585,10 @@ export function TaskMenu({
                             <ContextMenuItem onSelect={() => void copy(task.reference)}>
                                 <Copy className="size-3.5" />
                                 {t("menu.copyReference", { reference: task.reference })}
+                            </ContextMenuItem>
+                            <ContextMenuItem onSelect={() => setSharing(true)}>
+                                <Share2 className="size-3.5" />
+                                {td("panel.share")}
                             </ContextMenuItem>
                             {/* Private to this reader, as on a chat message. */}
                             <ContextMenuSub>

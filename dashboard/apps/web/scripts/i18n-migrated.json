@@ -1335,6 +1335,7 @@
         "web/src/app/(app)/tasks/task-panel.tsx",
         "web/src/app/(app)/tasks/task-properties.tsx",
         "web/src/app/(app)/tasks/task-share.tsx",
+        "web/src/app/(app)/tasks/task-share-sheet.tsx",
         "web/src/app/(app)/tasks/task-subwork.tsx",
         "web/src/app/(app)/tasks/time/page.tsx",
         "web/src/app/(app)/tasks/timesheet-view.tsx",
