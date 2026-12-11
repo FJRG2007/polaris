@@ -657,6 +657,14 @@
         "chatJoinRequest": {
             "label": "Requests to join",
             "description": "Someone asked to join a space you run that asks before letting people in."
+        },
+        "accountSessionSharedDevice": {
+            "label": "A device you share was reported lost",
+            "description": "Someone else signed in on a device you also use reported it lost, and you were signed out there."
+        },
+        "orgMemberDeviceLost": {
+            "label": "A member reported a lost device",
+            "description": "A member of an organization you run reported a device lost. Review the keys and secrets they can reach."
         }
     },
     "groups": {

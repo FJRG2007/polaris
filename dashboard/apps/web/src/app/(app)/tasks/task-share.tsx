@@ -47,6 +47,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    Skeleton,
     Switch,
     Textarea,
     cn
@@ -286,8 +287,14 @@ export function ShareDialog({
                 />
 
                 {loading ? (
-                    <div className="flex h-40 items-center justify-center text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
+                    <div aria-busy="true" className="flex flex-col gap-6">
+                        {[0, 1].map((index) => (
+                            <div key={index} className="flex flex-col gap-2">
+                                <Skeleton className="h-4 w-32" />
+                                <Skeleton className="h-3 w-56 max-w-full" />
+                                <Skeleton className="h-9 w-full" />
+                            </div>
+                        ))}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-6">

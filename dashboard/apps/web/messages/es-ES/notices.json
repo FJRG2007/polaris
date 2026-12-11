@@ -646,5 +646,13 @@
         "title": "Aviso de seguridad de tu administrador",
         "body": "Es posible que otra persona haya accedido a este servidor. Revisa tus sesiones, cambia tu contraseña y vuelve a entrar donde se cerró tu sesión.",
         "link": "Revisar tu seguridad"
+    },
+    "sharedDeviceLost": {
+        "title": "Sesión cerrada en un equipo compartido",
+        "body": "Alguien que también inicia sesión en ese dispositivo lo ha dado por perdido. {count, plural, one {Se ha cerrado tu sesión allí} other {Se han cerrado tus # sesiones allí}}. Tus otros dispositivos siguen igual."
+    },
+    "memberDeviceLost": {
+        "title": "Un miembro de {org} perdió un dispositivo",
+        "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
     }
 }

@@ -11,8 +11,8 @@
 import { useGameText } from "../game-text";
 import { useEffect, useState } from "react";
 import * as actions from "./sounds-actions";
-import { Badge, Button, Input } from "@polaris/ui";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { Badge, Button, Input, Skeleton } from "@polaris/ui";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type {
     LiveSoundFilter,
     LiveSoundPlayer,
@@ -124,9 +124,20 @@ export function LiveSoundPlayers({
                     {error}
                 </p>
             ) : !page ? (
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin" />
-                </p>
+                <ul
+                    aria-busy="true"
+                    className="flex flex-col divide-y divide-border rounded-md border border-border"
+                >
+                    {[0, 1, 2].map((index) => (
+                        <li
+                            key={index}
+                            className="flex items-center justify-between gap-2 px-2 py-1.5"
+                        >
+                            <Skeleton className="h-3 w-2/5" />
+                            <Skeleton className="h-4 w-14" />
+                        </li>
+                    ))}
+                </ul>
             ) : shown.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("sounds.delivery.whoNoMatch")}</p>
             ) : (
