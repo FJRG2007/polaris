@@ -234,6 +234,29 @@ describe("connecting with a saved login", () => {
         const settings = await computers.computerSettings(ALICE, PC);
         expect(settings).toMatchObject({ ownPathId: route.path.id, via: { id: route.path.id, own: true } });
     });
+
+    it("keeps the editor's own network on the card after saving the computer", async () => {
+        state.managers.add("alice");
+        const { prisma } = await import("@polaris/db");
+        const row = state.computers.get(PC)!;
+        const route = { computerId: PC, reachState: null, reachCheckedAt: null, path: { id: "0190b9f6-0000-7000-8000-0000000000c3", name: "Home tailnet" } };
+        vi.mocked(prisma.remoteComputerRoute.findMany).mockResolvedValueOnce([route] as never);
+        const saved = await computers.saveComputer(ALICE, {
+            id: PC,
+            name: "Renamed",
+            protocol: row.protocol,
+            host: row.host,
+            port: row.port,
+            domain: row.domain,
+            username: row.username,
+            password: "",
+            forgetPassword: false,
+            serverId: row.serverId ?? null,
+            description: row.description ?? "",
+            pathId: null
+        } as never);
+        expect(saved).toMatchObject({ name: "Renamed", via: { id: route.path.id, own: true } });
+    });
 });
 
 describe("forgetting a login", () => {

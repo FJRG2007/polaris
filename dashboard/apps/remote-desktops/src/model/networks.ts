@@ -226,7 +226,7 @@ export function canUsePath(actor: PathActor, path: PathOwnership): boolean {
  * with travels: an organization's or the instance's, never one person's (their
  * sign-in would carry other people's sessions). Pure.
  */
-export function sharedPath(path: PathOwnership): boolean {
+export function sharedPath(path: Pick<PathOwnership, "scope">): boolean {
     return path.scope === "organization" || path.scope === "instance";
 }
 

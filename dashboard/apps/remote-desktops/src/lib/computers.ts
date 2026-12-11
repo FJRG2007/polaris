@@ -409,7 +409,7 @@ export async function saveComputer(
             targetType: "RemoteComputer",
             targetId: row.id
         });
-        return card(row);
+        return card(row, true, (await routesFor(user.id, [row.id])).get(row.id));
     }
     const row = await prisma.remoteComputer.create({
         data: { ...fields, ...secret, createdById: user.id, orgId: shelf?.orgId ?? null },

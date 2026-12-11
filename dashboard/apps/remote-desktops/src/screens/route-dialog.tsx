@@ -14,6 +14,14 @@ import type { ReachState } from "../model/reach";
 import type { PathView } from "../model/networks";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, Skeleton } from "@polaris/ui";
 
+/** The ways one person may choose to reach a computer: its own, or a network they may travel. */
+export function ownPathOptions(paths: readonly PathView[], t: ReturnType<typeof useRemoteT>) {
+    return [
+        { value: "", label: t("route.computerWay") },
+        ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${t(`networks.kind.${path.kind}`)}` }))
+    ];
+}
+
 export function RouteDialog({
     computerId,
     name,
@@ -74,10 +82,7 @@ export function RouteDialog({
                             value={choice}
                             onValueChange={setChoice}
                             aria-label={t("form.path")}
-                            options={[
-                                { value: "", label: t("route.computerWay") },
-                                ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${t(`networks.kind.${path.kind}`)}` }))
-                            ]}
+                            options={ownPathOptions(paths, t)}
                         />
                     ) : paths ? (
                         <p className="text-sm">{t("networks.emptyBody")}</p>

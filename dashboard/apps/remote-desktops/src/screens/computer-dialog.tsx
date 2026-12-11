@@ -12,6 +12,7 @@
  */
 
 import { ReachNote } from "./reach-note";
+import { ownPathOptions } from "./route-dialog";
 import { unwrap, useRemoteT } from "./i18n";
 import type { ReachState } from "../model/reach";
 import { sharedPath, type PathView } from "../model/networks";
@@ -63,6 +64,8 @@ export function ComputerDialog({
     // This editor's own way in, which only they travel; null is the computer's own.
     const [own, setOwn] = useState<string | null>(null);
     const [ownSnapshot, setOwnSnapshot] = useState<string | null>(null);
+    // What already reached the server when a later step of the same save failed.
+    const [landed, setLanded] = useState<ComputerCard | null>(null);
     const [check, setCheck] = useState<{ reach: ReachState | null; failed: boolean } | null>(null);
     const [checking, setChecking] = useState(false);
 
@@ -128,6 +131,7 @@ export function ComputerDialog({
     const draftDirty = draft !== null && JSON.stringify(draft) !== snapshot;
     const ownDirty = own !== ownSnapshot;
     const dirty = draftDirty || ownDirty;
+    const close = (open: boolean) => (!open && landed ? onSaved(landed) : onOpenChange(open));
     const shared = paths.filter(sharedPath);
     const valid = Object.keys(problems).length === 0;
 
@@ -153,15 +157,19 @@ export function ComputerDialog({
         setSaving(true);
         setError(null);
         try {
-            const answer = draftDirty ? await unwrap(() => actions.saveComputerAction(draft), t("errors.generic")) : null;
+            let latest = landed;
+            if (draftDirty) {
+                latest = (await unwrap(() => actions.saveComputerAction(draft), t("errors.generic"))).computer;
+                setSnapshot(JSON.stringify(draft));
+                setLanded(latest);
+            }
             if (ownDirty && computerId) {
                 await unwrap(() => actions.setRouteAction({ computerId, pathId: own }), t("errors.generic"));
+                setOwnSnapshot(own);
                 // The card shows the way this person travels, so read it back with the new one.
-                const fresh = await unwrap(() => actions.computerSettingsAction({ id: computerId }), t("errors.generic"));
-                onSaved(fresh.computer);
-            } else if (answer) {
-                onSaved(answer.computer);
+                latest = (await unwrap(() => actions.computerSettingsAction({ id: computerId }), t("errors.generic"))).computer;
             }
+            if (latest) onSaved(latest);
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("errors.generic"));
         } finally {
@@ -174,7 +182,7 @@ export function ComputerDialog({
     const ServerPicker = hostUi.serverPicker.ServerPicker;
 
     return (
-        <Dialog open onOpenChange={onOpenChange}>
+        <Dialog open onOpenChange={close}>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="truncate">{title}</DialogTitle>
@@ -238,10 +246,7 @@ export function ComputerDialog({
                                             value={own ?? ""}
                                             onValueChange={(value) => setOwn(value || null)}
                                             aria-label={t("form.ownPath")}
-                                            options={[
-                                                { value: "", label: t("route.computerWay") },
-                                                ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${t(`networks.kind.${path.kind}`)}` }))
-                                            ]}
+                                            options={ownPathOptions(paths, t)}
                                         />
                                     </Field>
                                 ) : null}
@@ -307,7 +312,7 @@ export function ComputerDialog({
                         </Field>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            <Button type="button" variant="outline" onClick={() => close(false)}>
                                 {t("form.cancel")}
                             </Button>
                             <Button type="submit" aria-disabled={!valid || !dirty || saving} className={!valid || !dirty ? "opacity-60" : undefined}>
