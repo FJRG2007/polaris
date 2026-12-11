@@ -63,3 +63,8 @@ carried over until the tree layer re-keys it.
 device's sessions, blocks it, forgets remembered browsers, removes its
 passkeys and their chat locks, and retires every other encrypted-chat device,
 so the device can no longer fetch envelopes through Polaris.
+
+2026-12-11: the same report also signs out, on that device only, any other
+account signed in there, and tells the reporter's organizations - see
+docs/session-devices.md "Reaching past the account" and
+`lib/device-sessions/compromised-reach.ts`.

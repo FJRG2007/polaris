@@ -142,8 +142,13 @@ describe.skipIf(!runnable || !EVIDENCE_DIR)("the result screen, drawn by a real 
         const browser = await playwright!.chromium.launch({ headless: true, args: ["--mute-audio"] });
         try {
             const page = await browser.newPage({ viewport: { width: 640, height: 900 } });
+            // The dialog's own enter transition is still running right after the
+            // markup is set; a screenshot taken then catches it mid-animation,
+            // part-way through its own translate, which looks like a broken layout
+            // rather than the settled screen a reporter actually sees.
+            const freeze = "*, *::before, *::after { animation: none !important; transition: none !important; }";
             await page.setContent(
-                `<!doctype html><html class="dark"><head><style>${css}</style></head><body class="flex items-center justify-center bg-background p-6 text-foreground">${markup}</body></html>`
+                `<!doctype html><html class="dark"><head><style>${css}${freeze}</style></head><body class="flex items-center justify-center bg-background p-6 text-foreground">${markup}</body></html>`
             );
             const fs = await import("node:fs/promises");
             await fs.mkdir(EVIDENCE_DIR!, { recursive: true });

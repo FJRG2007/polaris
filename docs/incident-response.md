@@ -26,6 +26,8 @@ first thing to read afterwards and the evidence a later review needs
 | "The security key of X has changed" on a chat, or "keyLogForeign" above sealed chats | Chat | 2 (for the owner's own key), 5 (for a log contradiction) |
 | "keyLogFailed" or "keyLogReset" above sealed chats with no planned master key change | Chat | 5 |
 | A device lost, stolen, sold or used by someone else | The owner | 1 |
+| "A device you share was reported lost" (another account on the same browser or computer reported one) | Bell and email (`account.session.sharedDevice`) | none owed - the session named is already ended; review Account > Sessions |
+| "A member reported a lost device" | Bell and email (`org.member.deviceLost`) | 1 (organization review step) |
 | Code integrity shows "changed" or "cannot verify" when it used to verify | Admin > Security, Code integrity; the extension | 5 |
 | A backup drive, database dump, `.env` file or server image leaves the operator's control | The operator | 3 and 4 |
 | A third-party credential (Git provider, DNS, mail relay, captcha) used from somewhere unknown | That provider's alert | 4 |
@@ -49,6 +51,13 @@ now on is sealed to it.
    - takes every other encrypted-chat device of the account out of every
      conversation. This browser stays; the owner's other browsers rejoin when
      they next open a chat, and the account is notified.
+   - signs out, on that same browser or computer only, any other account that
+     is also signed in there, and tells each one it was signed out and why -
+     never by whom, and never its sessions anywhere else;
+   - tells the owners and administrators of every organization the reporter
+     belongs to or runs (at most once a day per organization), and lists the
+     reporter's organization API tokens, readable secrets and open share links
+     for review - never revoked, rotated or deleted by this press.
 2. **Owner**: Account > Security, **change the password**. Without this,
    whoever has the device and saw the password can sign back in.
 3. **Owner**: if the vault was open on it, change the passwords stored there,
