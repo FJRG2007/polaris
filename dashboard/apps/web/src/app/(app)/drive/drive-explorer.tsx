@@ -21,6 +21,8 @@
 
 import Link from "next/link";
 import { FilesView } from "./files-view";
+import { EncryptedView } from "./encrypted/encrypted-view";
+import { useEncryptedLocation } from "./encrypted/use-encrypted-location";
 import { ConflictDialog } from "./conflict-dialog";
 import * as conflictActions from "./conflict-actions";
 import type { UploadItem } from "@/lib/drop-items";
@@ -55,7 +57,15 @@ import { RequestDialog, type RequestTarget } from "./request-dialog";
 import { ConnectionDialog, EditConnectionDialog } from "./connection-dialog";
 import { AccessDialog, UnlockPanel, type AccessTarget } from "./access-dialog";
 import { PeopleShareDialog, type PeopleShareTarget } from "./people-share-dialog";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useTransition,
+    type FormEvent
+} from "react";
 import {
     abortPrefetchesOutside,
     dropDriveSnapshots,
@@ -64,6 +74,7 @@ import {
     writeListing
 } from "./listing-cache";
 import {
+    ENCRYPTED_SOURCE,
     isSavedConnection,
     isServerSource,
     mayBeUnreachable,
@@ -80,6 +91,7 @@ import {
     Info,
     KeyRound,
     Loader2,
+    Lock,
     Pencil,
     Radar,
     RefreshCw,
@@ -109,7 +121,12 @@ import {
 import * as polls from "./drive-reads";
 import { canKeepForLater } from "@/lib/offline/try-now";
 import { KeptDriveChanges } from "./kept-changes";
-import { keepDriveChange, useDriveChanges, withDriveChanges, type DriveChange } from "./offline-changes";
+import {
+    keepDriveChange,
+    useDriveChanges,
+    withDriveChanges,
+    type DriveChange
+} from "./offline-changes";
 
 /** How often the machines behind the sources are re-checked. One short-lived
  *  socket per source, and a device going down is worth noticing while the
@@ -202,10 +219,14 @@ export function DriveExplorer({
      *  drawn as it will be once they are made. */
     const driveChanges = useDriveChanges(connectionId ?? null);
     const shownEntries = useMemo(
-        () => (connectionId ? withDriveChanges(entries, connectionId, path, driveChanges) : entries),
+        () =>
+            connectionId ? withDriveChanges(entries, connectionId, path, driveChanges) : entries,
         [entries, connectionId, path, driveChanges]
     );
     const [loading, setLoading] = useState(false);
+    /** The encrypted location: listed, sealed and opened in this tab, never by the routes below. */
+    const sealedSource = connectionId === ENCRYPTED_SOURCE;
+    const encryptedOn = useEncryptedLocation();
     /** Why the listing did not arrive, as the panel draws it: the sentence, what
      *  to do about it, and - for somebody who administers this connection - what
      *  the device actually said. */
@@ -239,11 +260,17 @@ export function DriveExplorer({
     // Share asked for from the launcher: opened once, when the item is listed.
     const shareAsked = useRef<string | null>(null);
     useEffect(() => {
-        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`) return;
+        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`)
+            return;
         const entry = entries.find((one) => one.name === share);
         if (!entry) return;
         shareAsked.current = `${connectionId}:${path}:${share}`;
-        setPeopleTarget({ connectionId, path: entry.path, name: entry.name, isDir: entry.kind === "dir" });
+        setPeopleTarget({
+            connectionId,
+            path: entry.path,
+            name: entry.name,
+            isDir: entry.kind === "dir"
+        });
     }, [share, connectionId, path, entries]);
     // What is being handed over, if anything. One item, because the dialog
     // names it and an offer of "seven things" is not something to answer.
@@ -296,7 +323,10 @@ export function DriveExplorer({
      * reached - it is made when Polaris answers (`offline-changes`). Anything
      * else that goes wrong is left to the caller, as before.
      */
-    async function orKeep<T extends object>(change: DriveChange, ask: () => Promise<T>): Promise<T | object> {
+    async function orKeep<T extends object>(
+        change: DriveChange,
+        ask: () => Promise<T>
+    ): Promise<T | object> {
         try {
             return await ask();
         } catch (caught) {
@@ -442,7 +472,7 @@ export function DriveExplorer({
             listing.current = controller;
             const { signal } = controller;
             setError(null);
-            if (!connectionId) {
+            if (!connectionId || connectionId === ENCRYPTED_SOURCE) {
                 setEntries([]);
                 setLoading(false);
                 return;
@@ -715,8 +745,9 @@ export function DriveExplorer({
         setOpError(null);
         startTransition(async () => {
             try {
-                const result = await orKeep({ op: "rename", connectionId, from: entry.path, to }, () =>
-                    driveActions.renameAction(connectionId, entry.path, to)
+                const result = await orKeep(
+                    { op: "rename", connectionId, from: entry.path, to },
+                    () => driveActions.renameAction(connectionId, entry.path, to)
                 );
                 if ("error" in result && result.error) setOpError(String(result.error));
             } catch {
@@ -931,7 +962,9 @@ export function DriveExplorer({
                 kind === "trash" && canKeepForLater(caught)
                     ? (
                           await Promise.all(
-                              targets.map((entry) => keepDriveChange({ op: "trash", connectionId, path: entry.path }))
+                              targets.map((entry) =>
+                                  keepDriveChange({ op: "trash", connectionId, path: entry.path })
+                              )
                           )
                       ).every(Boolean)
                     : false;
@@ -1071,6 +1104,18 @@ export function DriveExplorer({
                             </div>
                         ))
                     )}
+                    {encryptedOn || sealedSource ? (
+                        <Link
+                            href={href(ENCRYPTED_SOURCE, "")}
+                            className={cn(
+                                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+                                sealedSource && "bg-muted font-medium"
+                            )}
+                        >
+                            <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 truncate">{t("explorer.encrypted")}</span>
+                        </Link>
+                    ) : null}
                 </nav>
             </aside>
 
@@ -1083,6 +1128,20 @@ export function DriveExplorer({
                     <div className="rounded-md border border-border bg-card p-8 text-center text-sm text-muted-foreground">
                         {t("explorer.addConnection")}
                     </div>
+                ) : sealedSource ? (
+                    <EncryptedView
+                        write={abilities.write}
+                        path={path}
+                        // The open folder by id, for a reload; no history entry,
+                        // and no request: the folder is already open here.
+                        onPathChange={(next) =>
+                            window.history.replaceState(
+                                window.history.state,
+                                "",
+                                href(ENCRYPTED_SOURCE, next)
+                            )
+                        }
+                    />
                 ) : unreachable ? (
                     <UnreachableServer
                         name={selectedConnection?.name ?? t("explorer.thisServer")}
