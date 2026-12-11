@@ -131,8 +131,8 @@ export interface AccountsTableProps {
     shownAccountId: string | null;
     onShowDevices: (accountId: string | null) => void;
     onReconnect: (account: DeviceAccountView) => void;
-    /** Open the connect dialog, for another way into a make whose plan ran out. */
-    onConnect: () => void;
+    /** Open the connect dialog on another way into a make whose plan ran out. */
+    onConnect: (start: string) => void;
     onLink: (account: DeviceAccountView) => void;
     onAdjust: (accountId: string) => void;
     onDisconnect: (account: DeviceAccountView) => void;
@@ -465,9 +465,9 @@ function AccountMenu({
                     </DropdownMenuItem>
                 )}
                 {offerInstead && instead && (
-                    <DropdownMenuItem onSelect={onConnect}>
+                    <DropdownMenuItem onSelect={() => onConnect(instead.id)}>
                         <Plus className="size-4 shrink-0" />
-                        {t("devicesView.connectInstead", {
+                        {t("devicesView.switchTo", {
                             label: registry.connectionWords(t, instead).label
                         })}
                     </DropdownMenuItem>

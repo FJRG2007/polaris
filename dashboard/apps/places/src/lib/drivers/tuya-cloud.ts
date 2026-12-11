@@ -53,23 +53,30 @@ export const tuyaCloudDriver: DeviceDriver = {
             dpMap: async (id: string) => local.dpMapOf(await tuya.tuyaDpSpecification(keys, id))
         };
         let cloud: tuya.TuyaDevice[] | null;
-        let offline: unknown = null;
+        let offline: DriverError | null = null;
         try {
             cloud = await tuyaSpeaking(() => tuya.listTuyaDevices(keys));
         } catch (caught) {
-            // With the internet down the devices on this network still answer.
-            if (!(caught instanceof DriverError) || caught.kind !== "unreachable") throw caught;
+            // With the internet down, or Tuya's cloud refusing the account, the
+            // devices on this network still answer: the last list, read from
+            // each of them.
+            if (!(caught instanceof DriverError)) throw caught;
             cloud = null;
             offline = caught;
         }
         const read = await local.tuyaLocalRead(accountOf(credentials), credentials, cloud, source);
         if (!read) throw offline;
-        return tuyaSpeaking(async () => {
+        const snapshots = await tuyaSpeaking(async () => {
             const specs = cloud
                 ? await tuyaSpecsFor(read.devices, (id) => tuya.tuyaSpecification(keys, id))
                 : new Map();
             return tuyaSnapshots(read.devices, specs, read.reach);
         });
+        // Only a cloud that could not be reached leaves the account as it was;
+        // a refusal is still the account's to show, with what was read here.
+        if (offline && offline.kind !== "unreachable")
+            throw new DriverError(offline.message, offline.kind, snapshots);
+        return snapshots;
     },
 
     async act(credentials, device, action, command) {
