@@ -9,7 +9,7 @@ import { prisma } from "@polaris/db";
 import { revokeApiKey } from "@polaris/auth";
 import { forgetSubject } from "@/lib/access/forget";
 import { grantedSubjects } from "@/lib/access/grants";
-import { TERMINAL_GRANT } from "@/lib/terminal/relay";
+import { TERMINAL_CONTROL_SCOPE, TERMINAL_GRANT } from "@/lib/terminal/relay";
 
 /** How many terminals one list returns. A person has a handful; the cap only
  *  keeps a runaway account from returning an unbounded page. */
@@ -23,6 +23,9 @@ export interface TerminalView {
     readonly os: string | null;
     readonly version: string | null;
     readonly online: boolean;
+    /** False when its sign-in does not carry `terminal.control`, so its relay
+     *  socket is refused and it can never come online until it signs in again. */
+    readonly reachable: boolean;
     readonly lastSeenAt: string | null;
     readonly createdAt: string;
     /** `owner` for the account's own; otherwise what a share of it gives. */
@@ -40,7 +43,8 @@ const select = {
     relayNode: true,
     lastSeenAt: true,
     createdAt: true,
-    user: { select: { name: true } }
+    user: { select: { name: true } },
+    apiKey: { select: { scopes: true, clientName: true, clientOs: true, clientVersion: true } }
 } as const;
 
 type Row = {
@@ -53,15 +57,28 @@ type Row = {
     lastSeenAt: Date | null;
     createdAt: Date;
     user: { name: string | null };
+    apiKey: { scopes: string; clientName: string | null; clientOs: string | null; clientVersion: string | null };
 };
+
+/** Whether a key's stored scope list holds `terminal.control`. */
+function holdsControl(scopes: string): boolean {
+    try {
+        const list: unknown = JSON.parse(scopes);
+        return Array.isArray(list) && list.includes(TERMINAL_CONTROL_SCOPE);
+    } catch {
+        return false;
+    }
+}
 
 function view(row: Row, access: TerminalView["access"]): TerminalView {
     return {
         id: row.id,
-        name: row.label ?? row.name,
-        os: row.os,
-        version: row.version,
+        // Until its first hello, what the terminal said when it signed in.
+        name: row.label ?? row.name ?? row.apiKey.clientName,
+        os: row.os ?? row.apiKey.clientOs,
+        version: row.version ?? row.apiKey.clientVersion,
         online: Boolean(row.relayNode),
+        reachable: holdsControl(row.apiKey.scopes),
         lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         access,
@@ -72,7 +89,36 @@ function view(row: Row, access: TerminalView["access"]): TerminalView {
 /** A key that still lets its terminal in. */
 const liveKey = { revokedAt: null, enabled: true } as const;
 
+/**
+ * Give every live terminal sign-in of this account its row. A terminal is the
+ * account's from the moment its sign-in is approved; the row used to appear
+ * only once its relay socket authenticated, so a terminal whose socket never
+ * got through (an older build, an address the socket cannot reach, a key
+ * without `terminal.control`) was signed in and nowhere to be seen or signed
+ * out. Done on read so sign-ins from before this are picked up too. Bounded by
+ * the list cap; `skipDuplicates` makes a race with the relay's upsert harmless.
+ */
+export async function adoptSignedInTerminals(userId: string, now = new Date()): Promise<void> {
+    const keys = await prisma.apiKey.findMany({
+        where: {
+            userId,
+            kind: "terminal",
+            ...liveKey,
+            terminalInstance: { is: null },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+        },
+        select: { id: true },
+        take: LIST_MAX
+    });
+    if (keys.length === 0) return;
+    await prisma.terminalInstance.createMany({
+        data: keys.map((key) => ({ userId, apiKeyId: key.id })),
+        skipDuplicates: true
+    });
+}
+
 export async function listTerminals(userId: string): Promise<{ owned: TerminalView[]; shared: TerminalView[] }> {
+    await adoptSignedInTerminals(userId);
     const [owned, grants] = await Promise.all([
         prisma.terminalInstance.findMany({
             where: { userId, apiKey: liveKey },
