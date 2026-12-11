@@ -8,6 +8,7 @@
  * says plainly when it needs the full edition rather than failing silently.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import type { PrivateAccess } from "@/lib/deploy/private-domain";
 import { FilesPanel } from "./files-panel";
 import { NewTemplateForm, ServerField, useDeployServers } from "./service-form";
@@ -761,9 +762,7 @@ function DatabaseConnectionDialog({
                 </DialogHeader>
                 {error && <p className="text-sm text-danger">{error}</p>}
                 {!connection && !error && (
-                    <div className="flex justify-center py-8 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
-                    </div>
+                    <RowSkeletons count={3} />
                 )}
                 {connection && (
                     <div className="flex flex-col gap-3">

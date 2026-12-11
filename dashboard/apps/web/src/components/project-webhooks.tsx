@@ -13,6 +13,7 @@
  * be discovered during the deploy somebody needed to hear about.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import Link from "next/link";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -128,9 +129,7 @@ export function ProjectWebhooks({
 
             <div className="overflow-hidden rounded-md border border-border/60">
                 {hooks === null ? (
-                    <div className="flex justify-center py-6 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
-                    </div>
+                    <RowSkeletons count={2} />
                 ) : hooks.length === 0 ? (
                     <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                         <Webhook className="size-5 text-muted-foreground" />

@@ -11,12 +11,13 @@
  * themselves to a space they were never given.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import * as core from "@polaris/core";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { mergeUnchanged } from "@/lib/structural-merge";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
-import { Loader2, Trash2, UserPlus } from "lucide-react";
+import { Trash2, UserPlus } from "lucide-react";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TeamGrantView, TeamMemberView, TeamView } from "@/lib/orgs/org-service";
@@ -158,9 +159,7 @@ export function TeamPanel({
                 </DialogHeader>
 
                 {loading && (
-                    <div className="text-muted-foreground flex h-20 items-center justify-center">
-                        <Loader2 className="size-5 shrink-0 animate-spin" />
-                    </div>
+                    <RowSkeletons count={3} />
                 )}
 
                 {error && (
