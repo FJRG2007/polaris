@@ -75,7 +75,7 @@ export function AdvancedCard({
                     <ShieldCheck
                         className={cn("mt-0.5 size-4 shrink-0", enrolled ? "text-success" : "text-muted-foreground")}
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-64">
                         <h2 className="text-sm font-medium">
                             {enrolled ? t("advanced.enrolledTitle") : t("advanced.title")}
                         </h2>

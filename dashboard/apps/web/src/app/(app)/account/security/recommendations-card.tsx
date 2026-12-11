@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { Card, CardBody, settingType } from "@polaris/ui";
+import { Card, CardBody, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Recommendation, RecommendationKind } from "@/lib/security-recommendations";
 
@@ -34,7 +34,7 @@ export function RecommendationsCard({ items }: { items: readonly Recommendation[
                             >
                                 <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-sm">
+                                    <span className={cn("block", settingType.body)}>
                                         {t(WORDS[item.kind].title, { count: item.count ?? 0 })}
                                     </span>
                                     <span className={settingType.hint}>{t(WORDS[item.kind].hint)}</span>
