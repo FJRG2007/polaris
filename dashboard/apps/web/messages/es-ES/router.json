@@ -233,7 +233,7 @@
         "change": "Cambiar",
         "roleNames": {
             "router": "Router",
-            "controller": "Controlador de puntos de acceso"
+            "controller": "Controlador wifi"
         },
         "providerCopy": {
             "routeros": {
