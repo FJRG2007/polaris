@@ -289,7 +289,13 @@
             "badPort": "Escribe un puerto de 1 a 65535.",
             "badSite": "Solo letras, dígitos, - y _.",
             "badFingerprint": "No es una huella SHA-256.",
-            "plainPublic": "Usa HTTPS: HTTP sin cifrar solo se permite en una dirección privada."
+            "plainPublic": "Usa HTTPS: HTTP sin cifrar solo se permite en una dirección privada.",
+            "badVlan": "Escribe una VLAN de 2 a 4094.",
+            "badSubnet": "Usa un rango privado como 10.30.0.0/24, entre /16 y /29.",
+            "badAddress": "Escribe una dirección como 10.30.0.1.",
+            "gatewayOutside": "La dirección del router tiene que estar dentro de la subred.",
+            "ssidTooLong": "Un nombre de Wi-Fi admite como mucho 32 bytes.",
+            "badWifiPassword": "De 8 a 63 caracteres; solo letras, dígitos y símbolos."
         },
         "errors": {
             "invalid": "Revisa los campos marcados.",
@@ -304,7 +310,88 @@
             "limit": "Es el máximo de equipos que guarda Polaris.",
             "duplicate": "Ese equipo ya está añadido.",
             "missing": "Ese equipo ya no está añadido. Recarga la página.",
-            "locked": "Otro cambio en este equipo sigue en curso. Vuelve a intentarlo en un momento."
-        }
+            "locked": "Otro cambio en este equipo sigue en curso. Vuelve a intentarlo en un momento.",
+            "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
+            "wifiPassword": "Pon una contraseña Wi-Fi a cada red que se emita como Wi-Fi.",
+            "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
+            "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo."
+        },
+        "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador UniFi.",
+        "networkTitle": "Red",
+        "networkBody": "Los equipos de esta red reciben dirección del router y solo llegan a lo que su función permite.",
+        "vlanHint": "De 2 a 4094, distinta para cada red.",
+        "role": "Función",
+        "roles": {
+            "trusted": "Privada",
+            "guest": "Invitados",
+            "iot": "Domótica"
+        },
+        "roleHints": {
+            "trusted": "Llega a todo, como la LAN del propio router.",
+            "guest": "Solo internet. No ve tus otras redes ni el router.",
+            "iot": "Llega a Polaris, para que Places controle los dispositivos, y a nada más tuyo. Tus redes de confianza sí pueden llegar a ella."
+        },
+        "dhcp": "Repartir direcciones",
+        "accessPorts": "Puertos dedicados",
+        "accessPortsHint": "Un equipo conectado a uno de estos entra en esta red sin configurar VLAN.",
+        "trunkPorts": "Puertos a puntos de acceso y switches",
+        "trunkPortsHint": "Llevan todas las redes etiquetadas. Marca el puerto donde está conectado tu punto de acceso UniFi.",
+        "wifiOn": "Emitir como Wi-Fi",
+        "security": "Seguridad",
+        "securityHints": {
+            "wpa2wpa3": "WPA3 donde el dispositivo lo admita, WPA2 en el resto.",
+            "wpa3": "Solo dispositivos con WPA3. Muchos enchufes y bombillas inteligentes no lo tienen.",
+            "wpa2": "Para dispositivos domóticos antiguos que no conectan con WPA3 activo."
+        },
+        "wifiPasswordHint": "De 8 a 63 caracteres.",
+        "applyBody": "Si Polaris no puede llegar al router después, el router deshace el cambio por sí solo en {seconds} segundos.",
+        "applied": "Aplicado. El router y el Wi-Fi están al día.",
+        "wifiFailed": "El router se actualizó, pero el Wi-Fi no pudo actualizarse en: {names}. Aplica de nuevo para reintentar.",
+        "homeAutomationName": "Domótica",
+        "addHomeAutomation": "Añadir red de domótica",
+        "homeNetworkTitle": "Red de casa",
+        "homeNetworkBody": "El Wi-Fi al que se unen tus dispositivos domóticos, separado de tus propios equipos.",
+        "homeNoRouter": "Añade primero tu router MikroTik",
+        "homeNoRouterBody": "La red de domótica va en su propia VLAN del router, y los puntos de acceso UniFi la emiten.",
+        "homeNoUnifi": "Aún no hay controlador UniFi: la red funciona por cable, pero nada emite su Wi-Fi.",
+        "homeAutomationHint": "Los dispositivos de aquí llegan a Polaris y, si lo permites, a internet; nunca a tus móviles ni ordenadores. El puerto hacia tu punto de acceso se elige en Router > MikroTik y UniFi.",
+        "wanTitle": "Líneas de internet",
+        "wanMode": "Cómo se usan las líneas",
+        "wanModes": {
+            "failover": "Una cada vez (respaldo)",
+            "balance": "A la vez (balanceo)"
+        },
+        "wanFailoverHint": "La primera línea que funciona lo lleva todo. Cada línea se comprueba con un ping a su dirección de prueba solo por esa línea, así un módem encendido pero sin internet cuenta como caído.",
+        "wanBalanceHint": "Las conexiones nuevas se reparten por peso, y cada equipo se queda en una línea para que los inicios de sesión sigan funcionando. Si una línea cae, sus equipos pasan a las otras.",
+        "wanEmpty": "Aún no hay ninguna línea gestionada. Añade el puerto donde están conectadas tu fibra y tu Starlink.",
+        "lineName": "Línea {number}",
+        "staticGateway": "Enlace fijo",
+        "probe": "Sonda",
+        "probeHint": "Una dirección pública que responda al ping, distinta para cada línea.",
+        "weight": "Peso",
+        "weightHint": "De 1 a 10. 3 contra 1 manda por aquí tres de cada cuatro equipos.",
+        "cgnatNote": "Dirección compartida (CGNAT, como da Starlink): nada de internet puede entrar por esta línea.",
+        "wanApplied": "Aplicado. El router usa las líneas como se muestra.",
+        "wanProblems": {
+            "required": "Obligatorio.",
+            "tooLong": "Demasiado largo.",
+            "badText": "Quita los caracteres de control.",
+            "badPort": "Elige un puerto.",
+            "badAddress": "Escribe una dirección como 1.0.0.1.",
+            "badWeight": "De 1 a 10.",
+            "probeTaken": "Cada línea necesita su propia dirección de prueba.",
+            "portTaken": "Otra línea usa este puerto."
+        },
+        "dhcpLabel": "DHCP",
+        "starlinkName": "Starlink",
+        "vlanBadge": "VLAN {vlan}",
+        "securityNames": {
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "wpa2": "WPA2"
+        },
+        "needsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Márcalo abajo.",
+        "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",
+        "choosePort": "Elegir puerto"
     }
 }

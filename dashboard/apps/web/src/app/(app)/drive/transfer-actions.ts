@@ -166,7 +166,8 @@ export async function acceptTransferAction(
 
 export async function declineTransferAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.declineTransfer(transferId, user.id);
         revalidatePath("/drive");
@@ -178,7 +179,8 @@ export async function declineTransferAction(transferId: string): Promise<{ error
 
 export async function cancelTransferAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.cancelTransfer(transferId, user.id);
         revalidatePath("/drive");
@@ -192,7 +194,8 @@ export async function cancelTransferAction(transferId: string): Promise<{ error?
  *  it. Only the notice goes; what happened already happened. */
 export async function dismissTransferNoticeAction(transferId: string): Promise<{ error?: string }> {
     const user = await requireUser();
-    if (!z.string().uuid().safeParse(transferId).success) return { error: (await getTranslations("drive"))("errors.notAnOffer") };
+    if (!z.string().uuid().safeParse(transferId).success)
+        return { error: (await getTranslations("drive"))("errors.notAnOffer") };
     try {
         await transfers.dismissTransferNotice(transferId, user.id);
         revalidatePath("/drive");

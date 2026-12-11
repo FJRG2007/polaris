@@ -301,6 +301,13 @@ focus by itself: `listenForTitles`/`TitleTooltips`
 the element, and draws Polaris's own box instead - the browser's grey one is
 unstyled in Electron and does not match the theme anywhere.
 
+- **A moved title only shows when it adds something.** `needsTooltip` (same
+  file) compares it against the element's own rendered text and, when they
+  match, shows the box only once that text is actually cut off - in the
+  element, in one of its boxes, or in a wrapper that holds nothing else -
+  measured fresh on every hover or focus so a resize is taken into account.
+  A title that says more than the visible text, or names an icon with no
+  visible text of its own, always shows.
 - **Nothing shares this across apps**, because the apps that need it do not
   share a root layout: the web app's `app/layout.tsx`, the public site's
   `SiteShell`, each of the extension's four entrypoints (styled from
@@ -317,6 +324,28 @@ unstyled in Electron and does not match the theme anywhere.
   does for the window-scroll rule: a surface that forgets this still works,
   it just falls back to the browser's (or, in Electron, the system's) own
   unstyled box.
+
+## A loading region draws its shape, not a spinner
+
+A loading branch that is only a centered `Loader2` says nothing about what is
+coming and makes the region jump once it does. `RowSkeletons`
+(`apps/web/src/components/row-skeletons.tsx`) is the shared placeholder for a
+list of rows waiting on data; reach for it, or compose `Skeleton` from
+`@polaris/ui` directly, instead of a bare spinner - the chrome around the
+region still renders at once, only the data-shaped area gets the placeholder.
+
+- A spinner next to a label (a button, a status line) is unaffected - this
+  only refuses a loading branch that is a box holding a spinner and nothing
+  else. A spinner with its own `aria-label`, or one laid `absolute` over
+  content already on screen, is exempt too: the first is a status icon, the
+  second keeps that content's shape already.
+- Every skeleton placeholder region is marked `aria-busy="true"` (`RowSkeletons`
+  does this itself) so the loading state is announced, not silently swapped in.
+- `test/design/no-spinner-regions.test.ts` scans every app's `src` under
+  `dashboard/apps/*` for this pattern (the browser extension excluded, since it
+  renders outside the shell) and fails on the first lone spinner it finds - a
+  new app added under `dashboard/apps/` is covered the moment it exists, no
+  separate opt-in needed.
 
 ## Minecraft events
 

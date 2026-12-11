@@ -43,6 +43,13 @@ import {
 
 export const EQUIPMENT_KEY = "router.equipment";
 
+export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
+export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
+export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
+/** Which controller records carry one router's networks: a controller serves every router. */
+export const unifiMapKey = (routerId: string, controllerId: string) =>
+    `router.equipment.unifi-map.${routerId}.${controllerId}`;
+
 export type EquipmentRefusalCode =
     | "unreachable"
     | "certificateChanged"
@@ -55,7 +62,11 @@ export type EquipmentRefusalCode =
     | "limit"
     | "duplicate"
     | "missing"
-    | "locked";
+    | "locked"
+    | "unconfirmed"
+    | "wifiPassword"
+    | "wanNoGateway"
+    | "wifiNeedsTrunk";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
@@ -166,12 +177,12 @@ export async function findEquipment(id: string): Promise<StoredEquipment> {
 }
 
 /** How a kept device is reached. `transport` is swapped in tests. */
-export function routerOf(stored: StoredEquipment, transport?: Transport): RouterOs {
+export function routerOf(stored: StoredEquipment, transport?: Transport, fresh = false): RouterOs {
     const password = openText(stored.sealedPassword);
     if (password === null) throw new EquipmentRefusal("auth");
     return new RouterOs(
         { base: baseUrl(stored), username: stored.username, password },
-        transport ?? httpTransport(stored.fingerprint)
+        transport ?? httpTransport(stored.fingerprint, fresh)
     );
 }
 
@@ -281,10 +292,20 @@ export async function addEquipment(
 export async function removeEquipment(id: string): Promise<StoredEquipment> {
     return serialized(async () => {
         const entries = await storedEntries();
-        const found = readable(entries).find((one) => one.id === id);
+        const list = readable(entries);
+        const found = list.find((one) => one.id === id);
         if (!found) throw new EquipmentRefusal("missing");
         await keep(entries.filter((one) => entryId(one) !== id));
         forgetSessions(id);
+        const maps = list
+            .filter((other) => other.id !== id && other.kind !== found.kind)
+            .map((other) =>
+                found.kind === "routeros"
+                    ? unifiMapKey(found.id, other.id)
+                    : unifiMapKey(other.id, found.id)
+            );
+        const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id)] : [];
+        await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         return found;
     });
 }

@@ -118,6 +118,23 @@
             "label": "the public link",
             "comments": "Include the discussion",
             "saveLimits": "Save the limits"
+        },
+        "sheet": {
+            "title": "Send to",
+            "recent": "Recent",
+            "assignees": "On this task",
+            "search": "Search people or chats",
+            "noMatches": "No one matches",
+            "apps": "Apps",
+            "more": "More",
+            "recipient": "Phone number, username or chat ID",
+            "recipientLabel": "Who to send it to with {name}",
+            "sendWith": "Send with {name}",
+            "sentWith": "Sent with {name}",
+            "message": "Add a message (optional)",
+            "send": "Send ({count})",
+            "notSent": "Not sent",
+            "failed": "{name}: {reason}"
         }
     },
     "activity": {

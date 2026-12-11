@@ -13,6 +13,7 @@
  * used, so the simple case stays one field and a button.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { Avatar, OrgAvatar } from "@/components/avatar";
 import { useDisplayFormat } from "@/components/display-format";
@@ -311,9 +312,7 @@ export function MembersSection({ projectId }: { projectId: string }) {
 
                 <div className="overflow-hidden rounded-md border border-border/60">
                     {members === null ? (
-                        <div className="flex justify-center py-6 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
+                        <RowSkeletons count={3} />
                     ) : (
                         members.map((entry) => {
                             return (

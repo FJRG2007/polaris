@@ -13,6 +13,7 @@
  * letting somebody close the dialog assuming they can come back for it.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { useEffect, useState, useTransition } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -116,9 +117,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
 
                 <div className="overflow-hidden rounded-md border border-border/60">
                     {tokens === null ? (
-                        <div className="flex justify-center py-6 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
+                        <RowSkeletons count={2} />
                     ) : tokens.length === 0 ? (
                         <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                             <KeyRound className="size-5 text-muted-foreground" />

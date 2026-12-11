@@ -26,11 +26,13 @@ vi.mock("@/lib/presence-activity/settings", () => ({
     saveActivitySettings: async () => undefined
 }));
 vi.mock("@/lib/privacy-service", () => ({ PrivacyError: class extends Error {} }));
-vi.mock("@/lib/friends-service", () => ({ FriendError: class extends Error {} }));
+vi.mock("@/lib/friends-service", () => ({
+    FriendError: class extends Error {},
+    FRIEND_QUERY_MAX: 100
+}));
 
-const { blockPersonAction, unblockPersonAction } = await import(
-    "@/app/(app)/account/privacy/actions"
-);
+const { blockPersonAction, unblockPersonAction } =
+    await import("@/app/(app)/account/privacy/actions");
 
 const OTHER = "0192f6a0-0000-7000-8000-0000000000cc";
 

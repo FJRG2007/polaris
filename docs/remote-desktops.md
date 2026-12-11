@@ -28,7 +28,7 @@ Checked against `docs/app-boundaries.md`:
 | Sharing     | Polaris's one share dialog: an `AccessGrant` on `remote-desktops.computer` (capability `connect`) to a person, team or role, with its date range, weekly window and use count.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Permissions | `remote-desktops.use` (rail entry, sees shared computers), `remote-desktops.manage` (implies use; every computer, sharing, the log). Granted through roles and Users > Capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Session     | Full window, resolution follows the window (RDP display control channel, noVNC `resizeSession`), full screen, Ctrl+Alt+Del, Disconnect, clipboard both ways (IronRDP auto clipboard; noVNC clipboard events and paste on focus).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Errors      | Off or unreachable, sign-in refused (saved or typed), remote desktop switched off on the computer, connection lost, ticket expired. No internals on screen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Errors      | Off or unreachable; reached but the port refused (remote desktop switched off on the computer); the saved address not found; sign-in refused (saved or typed); security layer off; stalled; connection lost; ticket expired. The client's own message, with the network, status or TLS code it carried, is shown under the sentence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Log         | Every connection: who, which computer, when requested, connected, ended, outcome, bytes. Kept after the computer is removed (by name). Also written to the instance audit log (`remote-desktops.connect`, `remote-desktops.computer.*`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Architecture
@@ -100,8 +100,12 @@ handshake with the computer, and answers with the X.224 confirm, the
 computer's certificate chain and the resolved `server_addr`. From then on the
 WebSocket carries the TLS session's plaintext; the client runs CredSSP against
 the public key in that chain. Errors are RDCleanPath error PDUs: HTTP 403 for
-a bad ticket, the WSA code for a failed dial (10061 refused, 10060 timeout...),
-a TLS alert for a failed handshake; the screen maps them to its sentences.
+a bad ticket, the WSA code for a failed dial (10061 when something answered
+and refused the port - read as remote desktop switched off, not the PC being
+off; 11001 when the address does not resolve; 10060 and the rest read as
+unreachable), a TLS alert for a failed handshake; the screen maps them to its
+sentences and shows the codes themselves beside it (`rdpDetail` in
+`screens/engines.ts`).
 A handshake that fails with no alert to report still carries a status, so it
 never reads as the computer being off: 501 when the computer's X.224 confirm
 rules TLS out (a negotiation failure, or standard RDP security chosen - its
@@ -239,6 +243,16 @@ starting is read again before that conclusion is drawn, since the same reading
 is also what a status cut at the host daemon's 16 KiB output cap looks like on
 a tailnet with many machines (`connectorStatus` asks without the peer list to
 stay under that cap in the first place).
+
+An update recreates the dashboard and the gateway's containers, which puts both
+off every connector's sealed network until the next network reconcile.
+`registerNode` (`apps/web/src/instrumentation-node.ts`) calls
+`rejoinTailnetConnectors` (`apps/web/src/lib/remote-desktops-host.ts`) a minute
+after boot and again five minutes after, for one that came up slow: every
+connector that is not off or stopped is started again with `startConnector`'s
+`pull` set to `"missing"`, so a connector already running keeps its container
+(and its tailnet identity) instead of being recreated - starting it is only how
+hostd is asked to attach the gateway to its sealed network again.
 
 An auth key, like the Admin > Domains Tailscale component's, reaches the
 container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its

@@ -47,6 +47,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    Skeleton,
     Switch,
     Textarea,
     cn
@@ -57,6 +58,15 @@ import * as polls from "./tasks-polls";
 const PeopleShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
+);
+
+/** The share sheet, loaded with the dialog: it reaches Chat's server actions,
+ *  which nothing that only draws a task should pull in. */
+const ShareTargets = dynamic(
+    () => import("./task-share-sheet").then((module) => module.ShareTargets),
+    {
+        ssr: false
+    }
 );
 
 /** A link in a box with the copy control, the same shape in both blocks. */
@@ -102,6 +112,7 @@ export function ShareDialog({
     taskId,
     taskName,
     people,
+    assignees = [],
     currentUserId,
     open,
     onOpenChange
@@ -109,6 +120,8 @@ export function ShareDialog({
     taskId: string;
     taskName: string;
     people: readonly PersonRef[];
+    /** The people on the task, offered right after the recent conversations. */
+    assignees?: readonly PersonRef[];
     currentUserId: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -265,9 +278,23 @@ export function ShareDialog({
                     <DialogDescription className="truncate">{taskName}</DialogDescription>
                 </DialogHeader>
 
+                <ShareTargets
+                    taskId={taskId}
+                    taskName={taskName}
+                    privateUrl={privateUrl}
+                    assignees={assignees}
+                    currentUserId={currentUserId}
+                />
+
                 {loading ? (
-                    <div className="flex h-40 items-center justify-center text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
+                    <div aria-busy="true" className="flex flex-col gap-6">
+                        {[0, 1].map((index) => (
+                            <div key={index} className="flex flex-col gap-2">
+                                <Skeleton className="h-4 w-32" />
+                                <Skeleton className="h-3 w-56 max-w-full" />
+                                <Skeleton className="h-9 w-full" />
+                            </div>
+                        ))}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-6">

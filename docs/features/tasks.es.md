@@ -33,8 +33,12 @@ seleccionado se exporta como CSV.
 Una tarea se abre junto a la lista en lugar de sustituirla. Guarda su estado,
 responsables, prioridad, fechas, etiquetas y campos personalizados, subtareas y
 checklists, archivos, una conversación con menciones, los commits que la
-nombran y el tiempo registrado. Desde el mismo panel se comparte o se pasa a un
-agente de código, que trabaja en su propia rama y comenta dónde está el trabajo.
+nombran y el tiempo registrado. Desde el mismo panel se comparte - en una
+conversación reciente, con los responsables de la tarea, con quien se
+encuentre al buscar, o por una app de mensajería que quien la envía conectó y
+desde la que todavía puede responder en la Bandeja de entrada, todo en un solo
+envío - o se pasa a un agente de código, que trabaja en su
+propia rama y comenta dónde está el trabajo.
 
 ## Planificación
 

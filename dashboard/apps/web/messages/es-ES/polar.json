@@ -454,7 +454,8 @@
         "open": "Abrir {name}",
         "retry": "Reintentar {name}",
         "uploaded": "Subida terminada: {name}",
-        "uploading": "Subiendo {name}"
+        "uploading": "Subiendo {name}",
+        "notSentYet": "Aún sin enviar"
     },
     "suggestions": {
         "page": "¿Qué hay en esta página?",
@@ -3970,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
         "mode": {

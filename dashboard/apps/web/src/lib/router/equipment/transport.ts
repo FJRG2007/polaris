@@ -53,9 +53,9 @@ export class UnreachableError extends Error {
 
 const agents = new Map<string, Agent>();
 
-/** One agent per pin, so connections are kept alive between the reads of one screen. */
-function pinnedAgent(fingerprint: string): Agent {
-    const known = agents.get(fingerprint);
+/** A pinned agent. Kept per pin so the reads of one screen share connections. */
+function pinnedAgent(fingerprint: string, fresh = false): Agent {
+    const known = fresh ? undefined : agents.get(fingerprint);
     if (known) return known;
     const base = buildConnector({ rejectUnauthorized: false, timeout: HANDSHAKE_TIMEOUT_MS });
     const agent = new Agent({
@@ -72,7 +72,7 @@ function pinnedAgent(fingerprint: string): Agent {
                 callback(null, socket);
             })
     });
-    agents.set(fingerprint, agent);
+    if (!fresh) agents.set(fingerprint, agent);
     return agent;
 }
 
@@ -85,11 +85,20 @@ function unwrap(error: unknown): unknown {
     return error;
 }
 
-/** The transport for one device: pinned over HTTPS, plain over HTTP. */
-export function httpTransport(fingerprint: string | null): Transport {
-    const dispatcher = fingerprint ? pinnedAgent(fingerprint) : undefined;
+/**
+ * The transport for one device: pinned over HTTPS, plain over HTTP. `fresh` opens
+ * new connections rather than reusing kept ones, to prove a device is still
+ * reachable after a change, not merely that an old connection survived it.
+ */
+export function httpTransport(fingerprint: string | null, fresh = false): Transport {
+    const kept = fingerprint && !fresh ? pinnedAgent(fingerprint) : undefined;
     return async (request) => {
-        if (request.url.startsWith("https:") && !dispatcher) throw new PinMismatchError("");
+        if (request.url.startsWith("https:") && !fingerprint) throw new PinMismatchError("");
+        const dispatcher = fresh
+            ? fingerprint
+                ? pinnedAgent(fingerprint, true)
+                : new Agent({ pipelining: 0 })
+            : kept;
         try {
             const response = await fetch(request.url, {
                 method: request.method,
@@ -110,6 +119,8 @@ export function httpTransport(fingerprint: string | null): Transport {
             const cause = unwrap(error);
             if (cause instanceof PinMismatchError) throw cause;
             throw new UnreachableError(error);
+        } finally {
+            if (fresh) void dispatcher?.destroy().catch(() => undefined);
         }
     };
 }
