@@ -101,7 +101,10 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 size={32}
                             />
                             <span className="min-w-0 flex-[1_1_16rem]">
-                                <span className={cn(settingType.body, "block truncate")} title={invitation.orgName}>
+                                <span
+                                    className={cn(settingType.body, "block truncate")}
+                                    title={invitation.orgName}
+                                >
                                     {invitation.orgName}
                                 </span>
                                 <span className={cn(settingType.hint, "block truncate")}>
@@ -117,13 +120,16 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 disabled={busy === invitation.id}
                                 onClick={() => void answer(invitation, true)}
                             >
-                                <Check className="size-3.5 shrink-0" /> {t("list.invitations.accept")}
+                                <Check className="size-3.5 shrink-0" />{" "}
+                                {t("list.invitations.accept")}
                             </Button>
                             <Button
                                 size="xs"
                                 variant="ghost"
                                 disabled={busy === invitation.id}
-                                aria-label={t("list.invitations.decline", { org: invitation.orgName })}
+                                aria-label={t("list.invitations.decline", {
+                                    org: invitation.orgName
+                                })}
                                 onClick={() => void answer(invitation, false)}
                             >
                                 <X className="size-3.5 shrink-0" />
@@ -234,7 +240,11 @@ export function OrganizationsView({
 
     const parsed = core.organizationSchema.safeParse({ name, slug, description });
     const issue =
-        name || slug ? (parsed.success ? null : orgValidationMessage(t, tv, parsed.error.issues[0]?.message)) : null;
+        name || slug
+            ? parsed.success
+                ? null
+                : orgValidationMessage(t, tv, parsed.error.issues[0]?.message)
+            : null;
 
     const reset = () => {
         setName("");
@@ -288,56 +298,65 @@ export function OrganizationsView({
                         <p className={cn(settingType.hint, "max-w-sm")}>{t("list.emptyBody")}</p>
                     </CardBody>
                 </Card>
-            ) : (
-                orgsFilter.shown.length === 0 ? (
+            ) : orgsFilter.shown.length === 0 ? (
                 <ListFilterEmpty query={orgsFilter.term} className={settingType.hint} />
-                ) : (
+            ) : (
                 <ul className="flex flex-col gap-2">
                     {orgsFilter.shown.map((org) => (
                         <li key={org.id}>
                             {org.restricted ? (
                                 <RestrictedOrgRow org={org} />
                             ) : (
-                            <Link
-                                // A successor is not on the roster, so the
-                                // overview is not theirs to open; their row goes
-                                // straight to the one screen that is.
-                                href={`/account/organizations/${org.slug}${org.role === "successor" ? "/admin/settings" : ""}`}
-                                className="border-border hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-3 transition-colors"
-                            >
-                                <OrgAvatar org={org} size={36} />
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex items-center gap-2">
-                                        <span
-                                            className={cn(settingType.body, "truncate font-medium")}
-                                            title={org.name}
-                                        >
-                                            {org.name}
+                                <Link
+                                    // A successor is not on the roster, so the
+                                    // overview is not theirs to open; their row goes
+                                    // straight to the one screen that is.
+                                    href={`/account/organizations/${org.slug}${org.role === "successor" ? "/admin/settings" : ""}`}
+                                    className="border-border hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-3 transition-colors"
+                                >
+                                    <OrgAvatar org={org} size={36} />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-center gap-2">
+                                            <span
+                                                className={cn(
+                                                    settingType.body,
+                                                    "truncate font-medium"
+                                                )}
+                                                title={org.name}
+                                            >
+                                                {org.name}
+                                            </span>
+                                            <Badge
+                                                variant={
+                                                    org.role === "owner" ? "primary" : "neutral"
+                                                }
+                                            >
+                                                {org.roleName}
+                                            </Badge>
                                         </span>
-                                        <Badge
-                                            variant={org.role === "owner" ? "primary" : "neutral"}
-                                        >
-                                            {org.roleName}
-                                        </Badge>
+                                        <span className={cn(settingType.hint, "block truncate")}>
+                                            @{org.slug}
+                                            {org.description ? ` - ${org.description}` : ""}
+                                        </span>
                                     </span>
-                                    <span className={cn(settingType.hint, "block truncate")}>
-                                        @{org.slug}
-                                        {org.description ? ` - ${org.description}` : ""}
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden shrink-0 items-center gap-3 sm:flex"
+                                        )}
+                                    >
+                                        <span className="flex items-center gap-1">
+                                            <Users className="size-3.5 shrink-0" />{" "}
+                                            {org.memberCount}
+                                        </span>
+                                        <span>{t("list.teams", { count: org.teamCount })}</span>
+                                        <span>{t("list.spaces", { count: org.spaceCount })}</span>
                                     </span>
-                                </span>
-                                <span className={cn(settingType.hint, "hidden shrink-0 items-center gap-3 sm:flex")}>
-                                    <span className="flex items-center gap-1">
-                                        <Users className="size-3.5 shrink-0" /> {org.memberCount}
-                                    </span>
-                                    <span>{t("list.teams", { count: org.teamCount })}</span>
-                                    <span>{t("list.spaces", { count: org.spaceCount })}</span>
-                                </span>
-                            </Link>
+                                </Link>
                             )}
                         </li>
                     ))}
                 </ul>
-                )
             )}
 
             <Dialog
@@ -379,9 +398,7 @@ export function OrganizationsView({
                                     setSlug(event.target.value);
                                 }}
                             />
-                            <span className={settingType.hint}>
-                                {t("list.create.handleHint")}
-                            </span>
+                            <span className={settingType.hint}>{t("list.create.handleHint")}</span>
                         </label>
                         <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("form.description")}
@@ -395,7 +412,10 @@ export function OrganizationsView({
                         {(issue || error) && (
                             <p
                                 role="alert"
-                                className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
+                                className={cn(
+                                    settingType.body,
+                                    "bg-danger-soft text-danger-ink rounded-md px-3 py-2"
+                                )}
                             >
                                 {error || issue}
                             </p>

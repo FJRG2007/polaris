@@ -63,15 +63,14 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                 <CardBody className="flex flex-col gap-3 p-3">
                     <p className={settingType.hint}>{t("blocked.description")}</p>
 
-                    {blockedFilter.offered && <ListFilter value={blockedFilter.query} onChange={blockedFilter.setQuery} />}
+                    {blockedFilter.offered && (
+                        <ListFilter value={blockedFilter.query} onChange={blockedFilter.setQuery} />
+                    )}
                     {people.length === 0 ? (
-                        <p className={settingType.hint}>
-                            {t("blocked.empty")}
-                        </p>
+                        <p className={settingType.hint}>{t("blocked.empty")}</p>
+                    ) : blockedFilter.shown.length === 0 ? (
+                        <ListFilterEmpty query={blockedFilter.term} className={settingType.hint} />
                     ) : (
-                        blockedFilter.shown.length === 0 ? (
-                            <ListFilterEmpty query={blockedFilter.term} className={settingType.hint} />
-                        ) : (
                         <ul className="flex flex-col gap-1">
                             {blockedFilter.shown.map((person) => (
                                 <PersonRow
@@ -91,7 +90,9 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                                         size="xs"
                                         variant="ghost"
                                         disabled={busy === person.id}
-                                        aria-label={t("blocked.unblockNamed", { name: person.name })}
+                                        aria-label={t("blocked.unblockNamed", {
+                                            name: person.name
+                                        })}
                                         title={t("blocked.unblock")}
                                         onClick={() => void letThrough(person)}
                                     >
@@ -100,7 +101,6 @@ export function BlockedCard({ people }: { people: readonly BlockedPerson[] }) {
                                 </PersonRow>
                             ))}
                         </ul>
-                        )
                     )}
 
                     {error && (

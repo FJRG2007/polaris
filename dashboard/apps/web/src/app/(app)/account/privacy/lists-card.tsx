@@ -93,13 +93,14 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                 </Button>
             </CardHeader>
             <CardBody className="flex flex-col gap-2">
-                {listsFilter.offered && <ListFilter value={listsFilter.query} onChange={listsFilter.setQuery} />}
+                {listsFilter.offered && (
+                    <ListFilter value={listsFilter.query} onChange={listsFilter.setQuery} />
+                )}
                 {lists.length === 0 ? (
                     <p className={settingType.hint}>{t("lists.empty")}</p>
+                ) : listsFilter.shown.length === 0 ? (
+                    <ListFilterEmpty query={listsFilter.term} className={settingType.hint} />
                 ) : (
-                    listsFilter.shown.length === 0 ? (
-                        <ListFilterEmpty query={listsFilter.term} className={settingType.hint} />
-                    ) : (
                     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
                         {listsFilter.shown.map((list) => (
                             <li
@@ -173,7 +174,6 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                             </li>
                         ))}
                     </ul>
-                    )
                 )}
 
                 {error && (

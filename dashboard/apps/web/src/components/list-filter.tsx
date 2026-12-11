@@ -24,8 +24,17 @@ export const LIST_FILTER_FROM = 6;
 export function useListFilter<T>(items: readonly T[], fields: readonly SearchField<T>[]) {
     const [query, setQuery] = useState("");
     const term = query.trim();
-    const shown = useMemo(() => (term ? searchItems(items, term, fields) : items), [items, term, fields]);
-    return { query, setQuery, term, shown, offered: items.length >= LIST_FILTER_FROM || term !== "" };
+    const shown = useMemo(
+        () => (term ? searchItems(items, term, fields) : items),
+        [items, term, fields]
+    );
+    return {
+        query,
+        setQuery,
+        term,
+        shown,
+        offered: items.length >= LIST_FILTER_FROM || term !== ""
+    };
 }
 
 export function ListFilter({
