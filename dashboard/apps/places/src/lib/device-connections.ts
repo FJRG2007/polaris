@@ -63,6 +63,7 @@ import type { DeviceKind } from "./device-kinds";
 import { macIssue, parseMac } from "@polaris/core";
 import { TUYA_REGIONS } from "./integrations/tuya-regions";
 import * as philipsRegions from "./integrations/philips-regions";
+import { THINQ_COUNTRIES } from "./integrations/thinq-regions";
 import { englishPlaces as en, type PlacesKey } from "../../messages";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "./drivers/contract";
 
@@ -248,6 +249,9 @@ export const DEFAULT_DYNALITE_PORT = 12345;
 const NUKI_TOKEN_PAGE = "https://web.nuki.io/#/admin/web-api";
 const TUYA_CONSOLE = "https://iot.tuya.com/";
 const SWITCHBOT_API_DOCS = "https://github.com/OpenWonderLabs/SwitchBotAPI";
+/** Where LG issue ThinQ Connect Personal Access Tokens, signed in with the
+ *  ThinQ account (LG's ThinQ Connect developer documentation, "PAT"). */
+const THINQ_TOKEN_PAGE = "https://connect-pat.lgthinq.com";
 
 /**
  * Every way in, best first within each brand.
@@ -1215,6 +1219,62 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "meter",
             "contact sensor",
             "curtain"
+        ]
+    },
+    // LG: ThinQ Connect is LG's published API for its appliances - one
+    // Personal Access Token for every appliance on the account, from anywhere.
+    // What it lists is LG's choice, and no audio product is among it.
+    {
+        id: "lg-thinq",
+        brand: "LG",
+        recommended: true,
+        logo: "lg",
+        apps: ["LG ThinQ"],
+        label: en("connections.lg-thinq.label"),
+        reach: "anywhere",
+        summary: en("connections.lg-thinq.summary"),
+        note: en("connections.lg-thinq.note"),
+        steps: [
+            en("connections.lg-thinq.steps.s0"),
+            en("connections.lg-thinq.steps.s1"),
+            en("connections.lg-thinq.steps.s2")
+        ],
+        link: { label: en("connections.lg-thinq.link"), href: THINQ_TOKEN_PAGE },
+        fields: [
+            {
+                key: "token",
+                label: en("connections.lg-thinq.fields.token.label"),
+                placeholder: en("connections.lg-thinq.fields.token.placeholder"),
+                secret: true,
+                minLength: 16,
+                maxLength: 500
+            },
+            {
+                key: "country",
+                label: en("connections.lg-thinq.fields.country.label"),
+                hint: en("connections.lg-thinq.fields.country.hint"),
+                countries: true,
+                choices: THINQ_COUNTRIES.map((code) => ({
+                    value: code,
+                    label: philipsRegions.philipsCountryName(code, "en")
+                }))
+            }
+        ],
+        kinds: ["machine", "equipment"],
+        search: [
+            "lg",
+            "thinq",
+            "lg thinq",
+            "thinq connect",
+            "washer",
+            "dryer",
+            "fridge",
+            "refrigerator",
+            "air conditioner",
+            "dishwasher",
+            "oven",
+            "air purifier",
+            "dehumidifier"
         ]
     }
 ];

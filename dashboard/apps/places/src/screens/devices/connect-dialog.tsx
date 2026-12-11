@@ -340,7 +340,12 @@ export function ConnectDialog({
         () =>
             shown.map((entry) => ({
                 key: entry.brand,
-                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={entry.logo}
+                        className="size-6 w-8 shrink-0 object-contain"
+                    />
+                ),
                 title: brandWords(entry.brand, t),
                 lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
             })),
@@ -414,7 +419,12 @@ export function ConnectDialog({
         if (!guess) return;
         setFields((current) => {
             const next = { ...current };
-            for (const field of missing) if (!next[field.key]) next[field.key] = guess;
+            for (const field of missing) {
+                // A guess the field does not list is no help: it would only
+                // open the form on a complaint.
+                const listed = !field.choices || field.choices.some((c) => c.value === guess);
+                if (!next[field.key] && listed) next[field.key] = guess;
+            }
             return next;
         });
     }, [connection, fields, zone, t.locale]);
@@ -839,7 +849,11 @@ export function ConnectDialog({
                                     title={brandWords(picked.brand, t)}
                                     lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
                                     action={
-                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => pickBrand("")}
+                                        >
                                             {t("connect.change")}
                                         </Button>
                                     }

@@ -391,6 +391,46 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["The device is not answering SwitchBot right now.", "refusals.switchbotOffline"],
     ["SwitchBot refused the request.", "refusals.switchbotRefused"],
     ["A SwitchBot device cannot be told to do that", "refusals.switchbotCannot"],
+    [
+        "LG ThinQ does not serve that country. Pick the country your LG account was made in.",
+        "refusals.thinqCountry"
+    ],
+    [
+        "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
+        "refusals.thinqToken"
+    ],
+    [
+        "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
+        "refusals.thinqScope"
+    ],
+    [
+        "The access token is not allowed to control devices. Make a new one with device control checked.",
+        "refusals.thinqControl"
+    ],
+    [
+        "LG needs you to accept its terms in the LG ThinQ app before Polaris can connect.",
+        "refusals.thinqTerms"
+    ],
+    [
+        "LG is limiting requests from this account. Try again in a few minutes.",
+        "refusals.thinqRate"
+    ],
+    ["The appliance is not connected to LG ThinQ right now.", "refusals.thinqOffline"],
+    ["LG ThinQ no longer lists that appliance.", "refusals.thinqGone"],
+    [
+        "Remote control is switched off on the appliance. Turn it on at the appliance, then try again.",
+        "refusals.thinqRemoteOff"
+    ],
+    ["The appliance cannot do that in the state it is in now.", "refusals.thinqState"],
+    ["The appliance is reporting an error. Check it, then try again.", "refusals.thinqError"],
+    ["The appliance is switched off. Switch it on first.", "refusals.thinqPowerOff"],
+    ["The appliance cannot do that in the mode it is in now.", "refusals.thinqMode"],
+    ["LG ThinQ is busy. Try again in a moment.", "refusals.thinqBusy"],
+    ["LG ThinQ refused the request.", "refusals.thinqRefused"],
+    ["LG ThinQ could not be reached. Try again in a moment.", "refusals.thinqUnreachable"],
+    ["LG ThinQ answered with something unexpected.", "refusals.thinqOdd"],
+    ["An LG appliance cannot be told to do that", "refusals.thinqCannot"],
+    ["That value is not one this device accepts", "refusals.profileValue"],
     ["Say what to set it to", "refusals.climateNoSetting"],
     ["That device has not said what it can be set to yet", "refusals.climateUnknown"],
     ["That mode is not one this device has", "refusals.climateMode"],

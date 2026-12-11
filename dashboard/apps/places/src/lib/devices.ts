@@ -79,6 +79,7 @@ const DEVICE_FIELDS = {
     appliance: true,
     litter: true,
     switchSettings: true,
+    profile: true,
     reach: true,
     stateAt: true,
     goneAt: true,
@@ -113,6 +114,8 @@ type DeviceRow = {
     appliance: Prisma.JsonValue | null;
     litter: Prisma.JsonValue | null;
     switchSettings: Prisma.JsonValue | null;
+    /** Absent on a row read by a query from before profiles. */
+    profile?: Prisma.JsonValue | null;
     reach: string | null;
     stateAt: Date | null;
     goneAt?: Date | null;
@@ -197,6 +200,19 @@ function switchSettingsColumn(
     return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
 }
 
+/** What a profiled appliance reports and accepts, as stored. Null for every
+ *  other kind. */
+function profileOf(row: Pick<DeviceRow, "kind" | "profile">): kinds.ProfileView | null {
+    return kinds.isProfileKind(kinds.deviceKind(row.kind)) ? kinds.profileView(row.profile) : null;
+}
+
+function profileColumn(
+    view: kinds.ProfileView | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = view ? kinds.profileView(view) : null;
+    return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
 function climateOf(row: DeviceRow): kinds.ClimateView | null {
     if (kinds.deviceKind(row.kind) !== "climate") return null;
     const settings = kinds.climateSettings(row.climate);
@@ -232,6 +248,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         appliance: applianceOf(row),
         litter: litterOf(row),
         switchSettings: switchSettingsOf(row),
+        profile: profileOf(row),
         reach: kinds.deviceReach(row.reach),
         accountId: row.accountId,
         gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
@@ -392,7 +409,8 @@ export async function actOnDevice(
         air: airOf(device),
         light: lightOf(device),
         litter: litterOf(device),
-        switchSettings: switchSettingsOf(device)
+        switchSettings: switchSettingsOf(device),
+        profile: profileOf(device)
     };
     if (kinds.needsCommand(action)) {
         if (!command || command.action !== action) throw new HomeError("Say what to set it to");
@@ -466,7 +484,9 @@ export async function actOnDevice(
                 ? { litter: litterColumn(applied.litter) }
                 : "switchSettings" in applied
                   ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
-                  : { air: airColumn(applied.air) }
+                  : "profile" in applied
+                    ? { profile: profileColumn(applied.profile) }
+                    : { air: airColumn(applied.air) }
         : kinds.needsCommand(action) ||
             action === "stop" ||
             kinds.deviceKind(device.kind) === "litter"
@@ -666,6 +686,7 @@ async function syncAccount(
                 appliance: applianceColumn(snapshot.appliance),
                 litter: litterColumn(snapshot.litter),
                 switchSettings: switchSettingsColumn(snapshot.switchSettings),
+                profile: profileColumn(snapshot.profile),
                 reach: snapshot.reach ?? null,
                 stateAt: new Date()
             };
@@ -754,7 +775,10 @@ async function markReturned(
             externalId: { in: [...listed] },
             goneAt: { not: null },
             returnedAt: null,
-            OR: [{ accountId }, ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])]
+            OR: [
+                { accountId },
+                ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])
+            ]
         },
         orderBy: { goneAt: "desc" },
         select: { id: true, accountId: true, externalId: true }
@@ -762,7 +786,11 @@ async function markReturned(
     const taken = new Set(
         (
             await prisma.placeDevice.findMany({
-                where: { accountId, goneAt: null, externalId: { in: back.map((row) => row.externalId) } },
+                where: {
+                    accountId,
+                    goneAt: null,
+                    externalId: { in: back.map((row) => row.externalId) }
+                },
                 select: { externalId: true }
             })
         ).map((row) => row.externalId)
