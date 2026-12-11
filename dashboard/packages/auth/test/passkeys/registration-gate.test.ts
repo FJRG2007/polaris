@@ -18,17 +18,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const userSecurity = { findUnique: vi.fn(), upsert: vi.fn() };
 const accountDevice = { findFirst: vi.fn(), findMany: vi.fn() };
 const session = { findFirst: vi.fn() };
-const sessionState = { findUnique: vi.fn(), findFirst: vi.fn() };
+const sessionState = { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() };
 const setting = { findUnique: vi.fn() };
 const user = { findUnique: vi.fn() };
-const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() };
 const stepUpGrant = { findUnique: vi.fn() };
 
 vi.mock("@polaris/db", () => ({
     prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey, stepUpGrant }
 }));
 
-const { refuseProtectedEndpoint } = await import("../../src/auth.js");
+const { closeKeyRecovery, refuseProtectedEndpoint } = await import("../../src/auth.js");
 
 const SIGNED_IN = { user: { id: "user-1" }, session: { id: "session-1" } };
 
@@ -415,5 +415,26 @@ describe("a session the dashboard has not let in", () => {
         ]) {
             expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
         }
+    });
+});
+
+describe("the way a backup code opened to register a key", () => {
+    const registered = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+    it("is closed by the server once a key is registered, for every session of the account", async () => {
+        passkey.findUnique.mockResolvedValue({ userId: "user-1" });
+        await closeKeyRecovery(post("/passkey/verify-registration"), registered(200, { id: "key-1" }));
+        expect(passkey.findUnique).toHaveBeenCalledWith({ where: { id: "key-1" }, select: { userId: true } });
+        expect(sessionState.updateMany).toHaveBeenCalledWith({
+            where: { userId: "user-1", keyRecoveryAt: { not: null } },
+            data: { keyRecoveryAt: null }
+        });
+    });
+
+    it("stays as it was when nothing was registered", async () => {
+        await closeKeyRecovery(post("/passkey/verify-registration"), registered(400, { code: "FAILED" }));
+        await closeKeyRecovery(post("/passkey/generate-register-options"), registered(200, { id: "key-1" }));
+        expect(sessionState.updateMany).not.toHaveBeenCalled();
     });
 });

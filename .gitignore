@@ -147,3 +147,5 @@ Thumbs.db
 # Run output left at the root or in dashboard/ by local scripts.
 /install.log
 /dashboard/tsc-out.txt
+# What the desktop launcher ranks by use; written beside the app when run from the checkout.
+clients/desktop/launcher-usage.json

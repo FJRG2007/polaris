@@ -20,7 +20,8 @@ import { clientIp } from "@/lib/request-context";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { requestOrigin } from "@/lib/domain-service";
 import { redeemDesktopCode } from "@/lib/desktop-sign-in";
-import { noteSignIn, signInWithConnection } from "@polaris/auth";
+import { sessionDevice } from "@/lib/session-device";
+import { noteSignIn, noteSignInAuthorizer, signInWithConnection, SSO_REQUIRED_CODE } from "@polaris/auth";
 import { parseSecondFactor, parseSignInMethod } from "@polaris/core";
 import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 
@@ -38,6 +39,12 @@ function landOn(origin: string, path: string): NextResponse {
     return NextResponse.redirect(new URL(path, origin), 303);
 }
 
+/** Whether a sign-in was refused because the account must use its identity provider. */
+function ssoRequired(caught: unknown): boolean {
+    const body = (caught as { body?: { code?: unknown } } | null)?.body;
+    return body?.code === SSO_REQUIRED_CODE;
+}
+
 export async function POST(request: Request): Promise<Response> {
     const here = requestOrigin(request);
     const refused = landOn(here, "/oauth/login?desktop=1");
@@ -46,7 +53,8 @@ export async function POST(request: Request): Promise<Response> {
         return refused;
 
     const ip = (await clientIp()) ?? "unknown";
-    if (!(await rateLimit(`desktop-sign-in:${ip}`, ATTEMPTS, WINDOW_MS)).ok) return refused;
+    if (!(await rateLimit(`desktop-sign-in:${ip}`, ATTEMPTS, WINDOW_MS)).ok)
+        return landOn(here, "/oauth/login?desktopBusy=1");
 
     let form: FormData;
     try {
@@ -65,27 +73,45 @@ export async function POST(request: Request): Promise<Response> {
             stepUp: null,
             session: { expiresAt: { gt: new Date() } }
         },
-        select: { signInMethod: true, secondFactor: true }
+        select: {
+            signInMethod: true,
+            secondFactor: true,
+            userAgent: true,
+            userAgentBrands: true,
+            userAgentPlatform: true,
+            session: { select: { userAgent: true } }
+        }
     });
-    if (!approver) return refused;
+    if (!approver) return landOn(here, "/oauth/login?desktopSignedOut=1");
+    const method = parseSignInMethod(approver.signInMethod);
 
     try {
         // No second-factor challenge: the browser session that approved this
         // already answered every one its account and this Polaris ask for.
         const issued = await signInWithConnection(
             auth,
-            { userId: grant.userId, provider: PROVIDER, challenge: false },
+            {
+                userId: grant.userId,
+                provider: PROVIDER,
+                challenge: false,
+                identityProviderProven: method === "sso"
+            },
             stemmedHeaders(request.headers)
         );
         if (!issued.sessionId) return refused;
         await noteSignIn(
             grant.userId,
-            {
-                method: parseSignInMethod(approver.signInMethod),
-                secondFactor: parseSecondFactor(approver.secondFactor)
-            },
+            { method, secondFactor: parseSecondFactor(approver.secondFactor) },
             issued.sessionId
         );
+        // A scanned-code sign-in counts as a key sign-in only through the
+        // session that let it in, so the approving browser is named as that.
+        if (method === "qr-code") {
+            await noteSignInAuthorizer(grant.userId, {
+                sessionId: grant.approvedBySessionId,
+                device: sessionDevice({ userAgent: approver.session.userAgent, state: approver })
+            });
+        }
         const response = landOn(here, "/");
         for (const cookie of issued.cookies)
             setOwnedResponseCookie(
@@ -97,6 +123,7 @@ export async function POST(request: Request): Promise<Response> {
             );
         return response;
     } catch (caught) {
+        if (ssoRequired(caught)) return landOn(here, "/oauth/login?desktopSso=1");
         console.error("[desktop-sign-in] exchange failed", caught);
         return refused;
     }

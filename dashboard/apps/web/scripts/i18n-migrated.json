@@ -2880,6 +2880,15 @@
         "web/src/app/(app)/router/router-tabs.tsx",
         "web/src/app/(app)/places/network/home-network-view.tsx",
         "web/src/app/(app)/places/network/layout.tsx",
-        "web/src/app/(app)/places/network/page.tsx"
+        "web/src/app/(app)/places/network/page.tsx",
+        "web/src/app/oauth/desktop/actions.ts",
+        "web/src/app/oauth/desktop/desktop-sign-in-view.tsx",
+        "web/src/app/oauth/desktop/page.tsx",
+        "web/src/components/desktop-browser-sign-in.tsx",
+        "web/src/app/oauth/security-key/actions.ts",
+        "web/src/app/oauth/security-key/key-problem.ts",
+        "web/src/app/oauth/security-key/page.tsx",
+        "web/src/app/oauth/security-key/security-key-view.tsx",
+        "web/src/app/api/desktop/sign-in/route.ts"
     ]
 }

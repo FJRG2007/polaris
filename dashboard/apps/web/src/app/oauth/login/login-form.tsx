@@ -59,7 +59,10 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     lockdown: "login.sessionNotices.lockdown",
     // The desktop app's sign-in through the browser came back with a code that
     // was late, already used, or not this app's.
-    desktop: "login.sessionNotices.desktop"
+    desktop: "login.sessionNotices.desktop",
+    desktopBusy: "login.sessionNotices.desktopBusy",
+    desktopSignedOut: "login.sessionNotices.desktopSignedOut",
+    desktopSso: "login.sessionNotices.desktopSso"
 };
 
 /**

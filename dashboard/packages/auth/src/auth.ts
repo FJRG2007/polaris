@@ -604,13 +604,15 @@ const SIGN_IN_METHOD_BY_PATH: ReadonlyMap<string, SignInMethod> = new Map([
 /**
  * Whether a session on this path is a way in that never asked an identity
  * provider, which an enforced domain refuses: every sign-in above except the
- * provider's own, and the connected-account one.
+ * provider's own, and the connected-account one unless Polaris says the person
+ * came through the provider already (the desktop app finishing a browser
+ * sign-in that did).
  */
-function bypassesIdentityProvider(path: string): boolean {
-    return (
-        path === CONNECTION_SIGN_IN_PATH ||
-        (SIGN_IN_METHOD_BY_PATH.has(path) && !ASSERTION_PATHS.has(path))
-    );
+export function bypassesIdentityProvider(path: string, body: unknown): boolean {
+    if (path === CONNECTION_SIGN_IN_PATH) {
+        return (body as { identityProviderProven?: unknown } | undefined)?.identityProviderProven !== true;
+    }
+    return SIGN_IN_METHOD_BY_PATH.has(path) && !ASSERTION_PATHS.has(path);
 }
 
 /**
@@ -989,7 +991,7 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
                     // way in: a passkey, a scanned code, an emailed link or a
                     // connected account is refused the same way a password is.
                     before: async (session, context) => {
-                        if (context?.path && bypassesIdentityProvider(context.path)) {
+                        if (context?.path && bypassesIdentityProvider(context.path, context.body)) {
                             await refuseSessionForEnforcedDomain(session.userId);
                         }
                     },
@@ -1091,6 +1093,7 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         const serve = async (incoming: Request): Promise<Response> => {
             const address = await resolvePasskeyAddress(incoming, options);
             const response = await instanceFor(address).handler(incoming);
+            await closeKeyRecovery(incoming, response);
             return address ? recordPasskeyOrigin(incoming, response, address) : response;
         };
         return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
@@ -1433,6 +1436,33 @@ async function removeKeepingSpare(request: Request, userId: string): Promise<Res
                 },
                 { status: 409 }
             );
+    }
+}
+
+/**
+ * End the way a spent backup code opened to register a key, once a key is
+ * registered: the code paid for one key, whatever the browser says afterwards.
+ * Closed for every session of the account, since any of them holding the way
+ * open is the same lost-keys recovery the new key has just answered.
+ */
+export async function closeKeyRecovery(request: Request, response: Response): Promise<void> {
+    if (response.status !== 200) return;
+    if (!new URL(request.url).pathname.endsWith("/passkey/verify-registration")) return;
+    const created: unknown = await response
+        .clone()
+        .json()
+        .catch(() => null);
+    const id = (created as { id?: unknown } | null)?.id;
+    if (typeof id !== "string") return;
+    try {
+        const passkey = await prisma.passkey.findUnique({ where: { id }, select: { userId: true } });
+        if (!passkey) return;
+        await prisma.sessionState.updateMany({
+            where: { userId: passkey.userId, keyRecoveryAt: { not: null } },
+            data: { keyRecoveryAt: null }
+        });
+    } catch (error) {
+        console.error("key recovery not closed:", error);
     }
 }
 

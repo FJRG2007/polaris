@@ -80,7 +80,14 @@ export function connectionSignInPlugin(): BetterAuthPlugin {
                          * forgot to decide should fail to compile, not quietly
                          * pick the answer that skips a gate.
                          */
-                        challenge: z.boolean()
+                        challenge: z.boolean(),
+                        /**
+                         * Whether the person behind this sign-in already came in
+                         * through their domain's identity provider moments ago (a
+                         * browser session that approved this one), so an enforced
+                         * domain lets it through. Absent means no.
+                         */
+                        identityProviderProven: z.boolean().optional()
                     })
                 },
                 async (ctx) => {
@@ -112,7 +119,7 @@ export function connectionSignInPlugin(): BetterAuthPlugin {
  *  which this package cannot name in the declarations it emits. */
 interface ConnectionSignInApi {
     polarisConnectionSignIn(input: {
-        body: { userId: string; provider: string; challenge: boolean };
+        body: { userId: string; provider: string; challenge: boolean; identityProviderProven?: boolean };
         headers: Headers;
         returnHeaders: true;
     }): Promise<{ headers: Headers; response?: { sessionId?: string } | null }>;
@@ -144,11 +151,16 @@ const TWO_FACTOR_COOKIE_SUFFIX = "two_factor";
  */
 export async function signInWithConnection(
     auth: Auth,
-    input: { userId: string; provider: string; challenge: boolean },
+    input: { userId: string; provider: string; challenge: boolean; identityProviderProven?: boolean },
     headers: Headers
 ): Promise<ConnectionSignInResult> {
     const { headers: issued, response } = await (auth.api as unknown as ConnectionSignInApi).polarisConnectionSignIn({
-        body: { userId: input.userId, provider: input.provider, challenge: input.challenge },
+        body: {
+            userId: input.userId,
+            provider: input.provider,
+            challenge: input.challenge,
+            identityProviderProven: input.identityProviderProven === true
+        },
         headers,
         returnHeaders: true
     });

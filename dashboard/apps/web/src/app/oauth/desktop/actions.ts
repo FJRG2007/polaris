@@ -20,6 +20,7 @@ export async function approveDesktopSignInAction(
     const user = await requireUser();
     if (user.viewingAs || !isChallenge(challenge) || !isState(state)) return { error: "invalid" };
     if (!(await rateLimit(`desktop-sign-in-mint:${user.id}`, MINTS, WINDOW_MS)).ok)
+        // i18n-ignore - a key the view translates, not words
         return { error: "tooMany" };
     const code = await mintDesktopCode({ userId: user.id, sessionId: user.sessionId, challenge });
     const link = new URL("polaris://signin");
