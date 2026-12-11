@@ -20,7 +20,11 @@ describe("CodeScreenHeader", () => {
     it("links back to Polar, draws the title and status, and keeps every action it was given", () => {
         render(
             <MessagesWrapper>
-                <CodeScreenHeader icon={<CalendarClock />} title="Scheduled" status={<span>refreshing</span>}>
+                <CodeScreenHeader
+                    icon={<CalendarClock />}
+                    title="Scheduled"
+                    status={<span>refreshing</span>}
+                >
                     <button type="button">Sessions</button>
                     <button type="button">Board</button>
                     <button type="button">New schedule</button>

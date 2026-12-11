@@ -13,7 +13,15 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { Archive, ArchiveRestore, CalendarClock, LayoutGrid, ListFilter, MessageSquare, Tags } from "lucide-react";
+import {
+    Archive,
+    ArchiveRestore,
+    CalendarClock,
+    LayoutGrid,
+    ListFilter,
+    MessageSquare,
+    Tags
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RelativeTime } from "@/components/relative-time";
@@ -21,7 +29,10 @@ import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-scre
 import { TagEditor } from "@/components/polar/session-lifecycle/tag-editor";
 import { SendToSessionDialog } from "@/components/polar/session-lifecycle/send-dialog";
 import { useSessionTagList } from "@/components/polar/session-lifecycle/use-session-tags";
-import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
+import {
+    postLifecycle,
+    readLifecycle
+} from "@/components/polar/session-lifecycle/lifecycle-client";
 import {
     SESSION_STATUS_FILTERS,
     sessionTagSchema,
@@ -51,16 +62,29 @@ function queryOf(filters: Filters, after: string | null): Record<string, string>
 }
 
 /** The badge a row's state reads as. Pure. */
-export function rowTone(row: Pick<SessionListRow, "failed" | "live" | "state">): "danger" | "primary" | "warning" | "neutral" {
+export function rowTone(
+    row: Pick<SessionListRow, "failed" | "live" | "state">
+): "danger" | "primary" | "warning" | "neutral" {
     if (row.failed) return "danger";
     if (row.state === "waiting" || row.state === "idle") return "warning";
     return row.live ? "primary" : "neutral";
 }
 
-export function SessionsScreen({ canManage, initialView = "active" }: { canManage: boolean; initialView?: SessionListView }) {
+export function SessionsScreen({
+    canManage,
+    initialView = "active"
+}: {
+    canManage: boolean;
+    initialView?: SessionListView;
+}) {
     const t = useTranslations("polar");
     const toast = ui.useToast();
-    const [filters, setFilters] = useState<Filters>({ view: initialView, status: ALL, tag: null, q: "" });
+    const [filters, setFilters] = useState<Filters>({
+        view: initialView,
+        status: ALL,
+        tag: null,
+        q: ""
+    });
     const [typed, setTyped] = useState("");
     const [rows, setRows] = useState<SessionListRow[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
@@ -75,7 +99,11 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
 
     // Typing settles before the list is read again.
     useEffect(() => {
-        const timer = setTimeout(() => setFilters((current) => (current.q === typed ? current : { ...current, q: typed })), 300);
+        const timer = setTimeout(
+            () =>
+                setFilters((current) => (current.q === typed ? current : { ...current, q: typed })),
+            300
+        );
         return () => clearTimeout(timer);
     }, [typed]);
 
@@ -84,11 +112,11 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
         const controller = new AbortController();
         reading.current = controller;
         try {
-            const answer = await readLifecycle<{ rows?: SessionListRow[]; next?: string | null; error?: string }>(
-                "/api/polar/code/sessions",
-                queryOf(current, null),
-                controller.signal
-            );
+            const answer = await readLifecycle<{
+                rows?: SessionListRow[];
+                next?: string | null;
+                error?: string;
+            }>("/api/polar/code/sessions", queryOf(current, null), controller.signal);
             if (controller.signal.aborted) return;
             if (answer.error) throw new Error(answer.error);
             setRows(answer.rows ?? []);
@@ -115,7 +143,10 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
             );
             setRows((current) => {
                 const seen = new Set((current ?? []).map((row) => row.id));
-                return [...(current ?? []), ...(answer.rows ?? []).filter((row) => !seen.has(row.id))];
+                return [
+                    ...(current ?? []),
+                    ...(answer.rows ?? []).filter((row) => !seen.has(row.id))
+                ];
             });
             setNext(answer.next ?? null);
         } catch {
@@ -127,17 +158,24 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
 
     const archive = async (row: SessionListRow, archived: boolean) => {
         try {
-            const answer = await postLifecycle<{ ok: boolean; error?: string }>("/api/polar/code/archive", {
-                action: archived ? "archive" : "unarchive",
-                sessionId: row.id
-            });
+            const answer = await postLifecycle<{ ok: boolean; error?: string }>(
+                "/api/polar/code/archive",
+                {
+                    action: archived ? "archive" : "unarchive",
+                    sessionId: row.id
+                }
+            );
             if (!answer.ok) {
                 toast.show({ title: answer.error ?? t("sessionLifecycle.errors.failed") });
                 return;
             }
             // It leaves the view it was in.
             setRows((current) => current?.filter((entry) => entry.id !== row.id) ?? current);
-            toast.show({ title: archived ? t("sessionLifecycle.archive.done") : t("sessionLifecycle.archive.restored") });
+            toast.show({
+                title: archived
+                    ? t("sessionLifecycle.archive.done")
+                    : t("sessionLifecycle.archive.restored")
+            });
         } catch {
             toast.show({ title: t("sessionLifecycle.errors.failed") });
         }
@@ -151,7 +189,11 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
         [t, tags]
     );
     const statusOptions = useMemo(
-        () => SESSION_STATUS_FILTERS.map((status) => ({ value: status, label: t(`sessionLifecycle.status.${status}`) })),
+        () =>
+            SESSION_STATUS_FILTERS.map((status) => ({
+                value: status,
+                label: t(`sessionLifecycle.status.${status}`)
+            })),
         [t]
     );
     const narrowed = filters.status !== ALL || filters.tag !== null || filters.q.trim() !== "";
@@ -159,13 +201,23 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
             <CodeScreenHeader icon={<ListFilter />} title={t("sessionLifecycle.sessions.title")}>
-                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                <ui.Button
+                    asChild
+                    variant="ghost"
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                >
                     <Link href="/polar/board" prefetch={false}>
                         <LayoutGrid className="size-4" aria-hidden />
                         {t("history.openBoard")}
                     </Link>
                 </ui.Button>
-                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                <ui.Button
+                    asChild
+                    variant="ghost"
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                >
                     <Link href="/polar/scheduled" prefetch={false}>
                         <CalendarClock className="size-4" aria-hidden />
                         {t("sessionLifecycle.scheduled.short")}
@@ -196,14 +248,22 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
                     <ui.Select
                         value={filters.status}
                         onValueChange={(value) =>
-                            setFilters((current) => ({ ...current, status: value as SessionStatusFilter }))
+                            setFilters((current) => ({
+                                ...current,
+                                status: value as SessionStatusFilter
+                            }))
                         }
                         options={statusOptions}
                         aria-label={t("sessionLifecycle.filters.status")}
                     />
                     <ui.Select
                         value={filters.tag ?? NO_TAG}
-                        onValueChange={(value) => setFilters((current) => ({ ...current, tag: value === NO_TAG ? null : value }))}
+                        onValueChange={(value) =>
+                            setFilters((current) => ({
+                                ...current,
+                                tag: value === NO_TAG ? null : value
+                            }))
+                        }
                         options={tagOptions}
                         aria-label={t("sessionLifecycle.filters.tag")}
                         disabled={tags === null}
@@ -212,11 +272,21 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
                 {filters.tag && canManage ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         <Tags className="size-3.5" aria-hidden />
-                        <span className="truncate">{t("sessionLifecycle.tags.selected", { tag: filters.tag })}</span>
-                        <ui.Button variant="ghost" size="xs" onClick={() => setRenaming(filters.tag)}>
+                        <span className="truncate">
+                            {t("sessionLifecycle.tags.selected", { tag: filters.tag })}
+                        </span>
+                        <ui.Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => setRenaming(filters.tag)}
+                        >
                             {t("sessionLifecycle.tags.rename")}
                         </ui.Button>
-                        <ui.Button variant="ghost" size="xs" onClick={() => setDeletingTag(filters.tag)}>
+                        <ui.Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => setDeletingTag(filters.tag)}
+                        >
                             {t("sessionLifecycle.tags.deleteEverywhere")}
                         </ui.Button>
                     </div>
@@ -252,7 +322,10 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
                     {rows.map((row) => (
-                        <li key={row.id} className="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
+                        <li
+                            key={row.id}
+                            className="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center"
+                        >
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
                                 <Link
                                     href={`/polar?session=${encodeURIComponent(row.id)}`}
@@ -260,152 +333,188 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
                                     className="truncate text-[0.875rem] font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     title={row.title}
                                 >
-                                {row.title}
-                            </Link>
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                                <ui.Badge variant={rowTone(row)}>
-                                    {row.failed ? t("sessionLifecycle.status.failed") : row.stateLabel}
-                                </ui.Badge>
-                                {row.repo ? (
-                                    <span className="max-w-[14rem] truncate" title={row.repo}>
-                                        {row.repo}
-                                    </span>
-                                ) : null}
-                                <RelativeTime iso={row.createdAt} />
-                                {row.tags.map((tag) => (
-                                    <button
-                                        key={tag}
-                                        type="button"
-                                        onClick={() => setFilters((current) => ({ ...current, tag }))}
-                                        className="max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground"
-                                        title={t("sessionLifecycle.tags.filterBy", { tag })}
-                                    >
-                                        {tag}
-                                    </button>
-                                ))}
+                                    {row.title}
+                                </Link>
+                                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                    <ui.Badge variant={rowTone(row)}>
+                                        {row.failed
+                                            ? t("sessionLifecycle.status.failed")
+                                            : row.stateLabel}
+                                    </ui.Badge>
+                                    {row.repo ? (
+                                        <span className="max-w-[14rem] truncate" title={row.repo}>
+                                            {row.repo}
+                                        </span>
+                                    ) : null}
+                                    <RelativeTime iso={row.createdAt} />
+                                    {row.tags.map((tag) => (
+                                        <button
+                                            key={tag}
+                                            type="button"
+                                            onClick={() =>
+                                                setFilters((current) => ({ ...current, tag }))
+                                            }
+                                            className="max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground"
+                                            title={t("sessionLifecycle.tags.filterBy", { tag })}
+                                        >
+                                            {tag}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
-                        </div>
-                        {canManage ? (
-                            <div className="-ms-1.5 flex shrink-0 items-center gap-1 sm:ms-0">
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => setTagging(row)}
-                                    aria-label={t("sessionLifecycle.tags.edit")}
-                                    title={t("sessionLifecycle.tags.edit")}
-                                >
-                                    <Tags className="size-4" aria-hidden />
-                                </ui.Button>
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => setSending(row)}
-                                    aria-label={t("sessionLifecycle.send.title")}
-                                    title={t("sessionLifecycle.send.title")}
-                                >
-                                    <MessageSquare className="size-4" aria-hidden />
-                                </ui.Button>
-                                {row.archived ? (
+                            {canManage ? (
+                                <div className="-ms-1.5 flex shrink-0 items-center gap-1 sm:ms-0">
                                     <ui.Button
                                         variant="ghost"
                                         size="icon-sm"
                                         className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => void archive(row, false)}
-                                        aria-label={t("sessionLifecycle.archive.unarchive")}
-                                        title={t("sessionLifecycle.archive.unarchive")}
+                                        onClick={() => setTagging(row)}
+                                        aria-label={t("sessionLifecycle.tags.edit")}
+                                        title={t("sessionLifecycle.tags.edit")}
                                     >
-                                        <ArchiveRestore className="size-4" aria-hidden />
+                                        <Tags className="size-4" aria-hidden />
                                     </ui.Button>
-                                ) : (
                                     <ui.Button
                                         variant="ghost"
                                         size="icon-sm"
                                         className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => void archive(row, true)}
-                                        disabled={row.live}
-                                        aria-label={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
-                                        title={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
+                                        onClick={() => setSending(row)}
+                                        aria-label={t("sessionLifecycle.send.title")}
+                                        title={t("sessionLifecycle.send.title")}
                                     >
-                                        <Archive className="size-4" aria-hidden />
+                                        <MessageSquare className="size-4" aria-hidden />
                                     </ui.Button>
-                                )}
-                            </div>
-                        ) : null}
-                    </li>
-                ))}
-            </ul>
-        )}
-        {next ? (
-            <ui.Button variant="ghost" size="sm" className="self-center" disabled={loadingMore} onClick={() => void loadMore()}>
-                {t("history.more")}
-            </ui.Button>
-        ) : null}
+                                    {row.archived ? (
+                                        <ui.Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="[@media(pointer:coarse)]:size-11"
+                                            onClick={() => void archive(row, false)}
+                                            aria-label={t("sessionLifecycle.archive.unarchive")}
+                                            title={t("sessionLifecycle.archive.unarchive")}
+                                        >
+                                            <ArchiveRestore className="size-4" aria-hidden />
+                                        </ui.Button>
+                                    ) : (
+                                        <ui.Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="[@media(pointer:coarse)]:size-11"
+                                            onClick={() => void archive(row, true)}
+                                            disabled={row.live}
+                                            aria-label={
+                                                row.live
+                                                    ? t("sessionLifecycle.archive.live")
+                                                    : t("sessionLifecycle.archive.archive")
+                                            }
+                                            title={
+                                                row.live
+                                                    ? t("sessionLifecycle.archive.live")
+                                                    : t("sessionLifecycle.archive.archive")
+                                            }
+                                        >
+                                            <Archive className="size-4" aria-hidden />
+                                        </ui.Button>
+                                    )}
+                                </div>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {next ? (
+                <ui.Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-center"
+                    disabled={loadingMore}
+                    onClick={() => void loadMore()}
+                >
+                    {t("history.more")}
+                </ui.Button>
+            ) : null}
 
-        {tagging ? (
-            <ui.Dialog open onOpenChange={(open) => (open ? undefined : setTagging(null))}>
-                <ui.DialogContent className="sm:max-w-md">
-                    <ui.DialogHeader>
-                        <ui.DialogTitle>{t("sessionLifecycle.tags.edit")}</ui.DialogTitle>
-                        <ui.DialogDescription className="truncate" title={tagging.title}>
-                            {tagging.title}
-                        </ui.DialogDescription>
-                    </ui.DialogHeader>
-                    <TagEditor
-                        sessionId={tagging.id}
-                        tags={tagging.tags}
-                        onChange={(next) => {
-                            setTagging({ ...tagging, tags: next });
-                            setRows((current) => current?.map((row) => (row.id === tagging.id ? { ...row, tags: next } : row)) ?? current);
-                            reloadTags();
-                        }}
-                    />
-                </ui.DialogContent>
-            </ui.Dialog>
-        ) : null}
-        {sending ? (
-            <SendToSessionDialog open onOpenChange={(open) => (open ? undefined : setSending(null))} from={null} to={sending.id} />
-        ) : null}
-        {renaming ? (
-            <RenameTagDialog
-                tag={renaming}
-                onClose={() => setRenaming(null)}
-                onRenamed={(to) => {
-                    setRenaming(null);
-                    reloadTags();
-                    setFilters((current) => ({ ...current, tag: to }));
-                }}
-            />
-        ) : null}
-        {deletingTag ? (
-            <ui.ConfirmDeleteDialog
-                open
-                onOpenChange={(open) => (open ? undefined : setDeletingTag(null))}
-                name={deletingTag}
-                requireTyping={false}
-                kind={t("sessionLifecycle.tags.kind")}
-                title={t("sessionLifecycle.tags.deleteTitle")}
-                question={t("sessionLifecycle.tags.deleteQuestion", { tag: deletingTag })}
-                confirmLabel={t("sessionLifecycle.tags.deleteConfirm")}
-                onConfirm={async () => {
-                    const tag = deletingTag;
-                    setDeletingTag(null);
-                    try {
-                        await postLifecycle("/api/polar/code/tags", { action: "delete", tag });
+            {tagging ? (
+                <ui.Dialog open onOpenChange={(open) => (open ? undefined : setTagging(null))}>
+                    <ui.DialogContent className="sm:max-w-md">
+                        <ui.DialogHeader>
+                            <ui.DialogTitle>{t("sessionLifecycle.tags.edit")}</ui.DialogTitle>
+                            <ui.DialogDescription className="truncate" title={tagging.title}>
+                                {tagging.title}
+                            </ui.DialogDescription>
+                        </ui.DialogHeader>
+                        <TagEditor
+                            sessionId={tagging.id}
+                            tags={tagging.tags}
+                            onChange={(next) => {
+                                setTagging({ ...tagging, tags: next });
+                                setRows(
+                                    (current) =>
+                                        current?.map((row) =>
+                                            row.id === tagging.id ? { ...row, tags: next } : row
+                                        ) ?? current
+                                );
+                                reloadTags();
+                            }}
+                        />
+                    </ui.DialogContent>
+                </ui.Dialog>
+            ) : null}
+            {sending ? (
+                <SendToSessionDialog
+                    open
+                    onOpenChange={(open) => (open ? undefined : setSending(null))}
+                    from={null}
+                    to={sending.id}
+                />
+            ) : null}
+            {renaming ? (
+                <RenameTagDialog
+                    tag={renaming}
+                    onClose={() => setRenaming(null)}
+                    onRenamed={(to) => {
+                        setRenaming(null);
                         reloadTags();
-                        setFilters((current) => ({ ...current, tag: null }));
-                    } catch {
-                        toast.show({ title: t("sessionLifecycle.errors.failed") });
-                    }
-                }}
-            />
-        ) : null}
-    </div>
-);
+                        setFilters((current) => ({ ...current, tag: to }));
+                    }}
+                />
+            ) : null}
+            {deletingTag ? (
+                <ui.ConfirmDeleteDialog
+                    open
+                    onOpenChange={(open) => (open ? undefined : setDeletingTag(null))}
+                    name={deletingTag}
+                    requireTyping={false}
+                    kind={t("sessionLifecycle.tags.kind")}
+                    title={t("sessionLifecycle.tags.deleteTitle")}
+                    question={t("sessionLifecycle.tags.deleteQuestion", { tag: deletingTag })}
+                    confirmLabel={t("sessionLifecycle.tags.deleteConfirm")}
+                    onConfirm={async () => {
+                        const tag = deletingTag;
+                        setDeletingTag(null);
+                        try {
+                            await postLifecycle("/api/polar/code/tags", { action: "delete", tag });
+                            reloadTags();
+                            setFilters((current) => ({ ...current, tag: null }));
+                        } catch {
+                            toast.show({ title: t("sessionLifecycle.errors.failed") });
+                        }
+                    }}
+                />
+            ) : null}
+        </div>
+    );
 }
 
-function RenameTagDialog({ tag, onClose, onRenamed }: { tag: string; onClose: () => void; onRenamed: (to: string) => void }) {
+function RenameTagDialog({
+    tag,
+    onClose,
+    onRenamed
+}: {
+    tag: string;
+    onClose: () => void;
+    onRenamed: (to: string) => void;
+}) {
     const t = useTranslations("polar");
     const [to, setTo] = useState(tag);
     const [busy, setBusy] = useState(false);
@@ -418,11 +527,14 @@ function RenameTagDialog({ tag, onClose, onRenamed }: { tag: string; onClose: ()
         }
         setBusy(true);
         try {
-            const answer = await postLifecycle<{ changed?: number; error?: string }>("/api/polar/code/tags", {
-                action: "rename",
-                from: tag,
-                to: parsed.data
-            });
+            const answer = await postLifecycle<{ changed?: number; error?: string }>(
+                "/api/polar/code/tags",
+                {
+                    action: "rename",
+                    from: tag,
+                    to: parsed.data
+                }
+            );
             if (answer.error) setError(answer.error);
             else onRenamed(parsed.data);
         } catch {
@@ -436,7 +548,9 @@ function RenameTagDialog({ tag, onClose, onRenamed }: { tag: string; onClose: ()
             <ui.DialogContent className="sm:max-w-md">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("sessionLifecycle.tags.renameTitle")}</ui.DialogTitle>
-                    <ui.DialogDescription>{t("sessionLifecycle.tags.renameHint", { tag })}</ui.DialogDescription>
+                    <ui.DialogDescription>
+                        {t("sessionLifecycle.tags.renameHint", { tag })}
+                    </ui.DialogDescription>
                 </ui.DialogHeader>
                 <ui.Input
                     value={to}

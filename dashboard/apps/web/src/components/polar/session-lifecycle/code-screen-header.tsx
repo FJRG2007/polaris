@@ -46,10 +46,17 @@ export function CodeScreenHeader({
                 <span className="flex shrink-0 text-muted-foreground [&_svg]:size-4" aria-hidden>
                     {icon}
                 </span>
-                <h1 className="min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight" title={title}>{title}</h1>
+                <h1
+                    className="min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
+                    title={title}
+                >
+                    {title}
+                </h1>
                 {status}
             </div>
-            {children ? <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div> : null}
+            {children ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
+            ) : null}
         </header>
     );
 }

@@ -268,7 +268,11 @@ export function ModelCard({
                     {model.source === "huggingface" &&
                     model.kind === "text" &&
                     list(model.hosts).includes("hfrouter") ? (
-                        <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
+                        <HuggingFaceUse
+                            model={model}
+                            connected={hfConnected}
+                            onConnect={onConnectHf}
+                        />
                     ) : null}
                 </div>
             </CardBody>

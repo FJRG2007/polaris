@@ -11,7 +11,16 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
-import { CalendarClock, History, LayoutGrid, ListFilter, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import {
+    CalendarClock,
+    History,
+    LayoutGrid,
+    ListFilter,
+    Pencil,
+    Play,
+    Plus,
+    Trash2
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
@@ -21,7 +30,10 @@ import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { SessionPicker } from "@/components/polar/session-lifecycle/session-picker";
-import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
+import {
+    postLifecycle,
+    readLifecycle
+} from "@/components/polar/session-lifecycle/lifecycle-client";
 import {
     SESSION_SCHEDULE_PROMPT_MAX,
     personalScheduleInputSchema,
@@ -106,13 +118,14 @@ function blankDraft(cli: string): ScheduleDraft {
     };
 }
 
-const STATUS_TONE: Record<PersonalRunView["status"], "success" | "primary" | "warning" | "danger"> = {
-    started: "primary",
-    queued: "primary",
-    delivered: "success",
-    skipped: "warning",
-    failed: "danger"
-};
+const STATUS_TONE: Record<PersonalRunView["status"], "success" | "primary" | "warning" | "danger"> =
+    {
+        started: "primary",
+        queued: "primary",
+        delivered: "success",
+        skipped: "warning",
+        failed: "danger"
+    };
 
 export function ScheduledScreen() {
     const t = useTranslations("polar");
@@ -148,12 +161,14 @@ export function ScheduledScreen() {
     const act = async (row: PersonalScheduleView, body: Record<string, unknown>, done?: string) => {
         setBusy(row.id);
         try {
-            const answer = await postLifecycle<{ ok?: boolean; status?: PersonalRunView["status"]; error?: string }>(
-                "/api/polar/code/schedules/action",
-                { id: row.id, ...body }
-            );
+            const answer = await postLifecycle<{
+                ok?: boolean;
+                status?: PersonalRunView["status"];
+                error?: string;
+            }>("/api/polar/code/schedules/action", { id: row.id, ...body });
             if (answer.error) toast.show({ title: answer.error });
-            else if (answer.status) toast.show({ title: t(`sessionLifecycle.scheduled.ran.${answer.status}`) });
+            else if (answer.status)
+                toast.show({ title: t(`sessionLifecycle.scheduled.ran.${answer.status}`) });
             else if (done) toast.show({ title: done });
             await read();
         } catch {
@@ -170,24 +185,45 @@ export function ScheduledScreen() {
                   when: row.runOnceAt ? format.dateTime(row.runOnceAt) : "",
                   zone: row.timezone
               })
-            : t("sessionLifecycle.scheduled.recurringAt", { when: row.scheduleText, zone: row.timezone });
+            : t("sessionLifecycle.scheduled.recurringAt", {
+                  when: row.scheduleText,
+                  zone: row.timezone
+              });
     const targetText = (row: PersonalScheduleView) =>
         row.target === "session"
-            ? t("sessionLifecycle.scheduled.intoSession", { session: row.sessionTitle || t("sessionLifecycle.scheduled.goneSession") })
+            ? t("sessionLifecycle.scheduled.intoSession", {
+                  session: row.sessionTitle || t("sessionLifecycle.scheduled.goneSession")
+              })
             : row.repoFullName
-              ? t("sessionLifecycle.scheduled.newIn", { agent: agentLabel(row.cli), repo: row.repoFullName })
+              ? t("sessionLifecycle.scheduled.newIn", {
+                    agent: agentLabel(row.cli),
+                    repo: row.repoFullName
+                })
               : t("sessionLifecycle.scheduled.newWorkspace", { agent: agentLabel(row.cli) });
 
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
-            <CodeScreenHeader icon={<CalendarClock />} title={t("sessionLifecycle.scheduled.title")}>
-                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+            <CodeScreenHeader
+                icon={<CalendarClock />}
+                title={t("sessionLifecycle.scheduled.title")}
+            >
+                <ui.Button
+                    asChild
+                    variant="ghost"
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                >
                     <Link href="/polar/sessions" prefetch={false}>
                         <ListFilter className="size-4" aria-hidden />
                         {t("sessionLifecycle.sessions.short")}
                     </Link>
                 </ui.Button>
-                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                <ui.Button
+                    asChild
+                    variant="ghost"
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                >
                     <Link href="/polar/board" prefetch={false}>
                         <LayoutGrid className="size-4" aria-hidden />
                         {t("history.openBoard")}
@@ -203,7 +239,9 @@ export function ScheduledScreen() {
                     {t("sessionLifecycle.scheduled.new")}
                 </ui.Button>
             </CodeScreenHeader>
-            <p className="text-[0.8125rem] text-muted-foreground">{t("sessionLifecycle.scheduled.intro")}</p>
+            <p className="text-[0.8125rem] text-muted-foreground">
+                {t("sessionLifecycle.scheduled.intro")}
+            </p>
 
             {failed && rows === null ? (
                 <ui.EmptyState
@@ -229,15 +267,23 @@ export function ScheduledScreen() {
             ) : (
                 <ul className="flex min-w-0 flex-col gap-2">
                     {rows.map((row) => (
-                        <li key={row.id} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border p-3">
+                        <li
+                            key={row.id}
+                            className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border p-3"
+                        >
                             <div className="flex min-w-0 items-center gap-2">
                                 <ui.Switch
                                     checked={row.enabled}
-                                    onChange={(on) => void act(row, { action: "enable", enabled: on })}
+                                    onChange={(on) =>
+                                        void act(row, { action: "enable", enabled: on })
+                                    }
                                     disabled={busy === row.id}
                                     aria-label={t("sessionLifecycle.scheduled.enabled")}
                                 />
-                                <p className="min-w-0 flex-1 truncate text-sm font-medium" title={row.name || row.prompt}>
+                                <p
+                                    className="min-w-0 flex-1 truncate text-sm font-medium"
+                                    title={row.name || row.prompt}
+                                >
                                     {row.name || row.prompt}
                                 </p>
                                 <ui.Button
@@ -284,18 +330,30 @@ export function ScheduledScreen() {
                             </div>
                             <p
                                 className="truncate text-xs text-muted-foreground"
-                                title={t("sessionLifecycle.scheduled.summary", { when: whenText(row), target: targetText(row) })}
+                                title={t("sessionLifecycle.scheduled.summary", {
+                                    when: whenText(row),
+                                    target: targetText(row)
+                                })}
                             >
-                                {t("sessionLifecycle.scheduled.summary", { when: whenText(row), target: targetText(row) })}
+                                {t("sessionLifecycle.scheduled.summary", {
+                                    when: whenText(row),
+                                    target: targetText(row)
+                                })}
                             </p>
                             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                                 {row.endedReason ? (
-                                    <ui.Badge variant={row.endedReason === "fired" ? "neutral" : "warning"}>
+                                    <ui.Badge
+                                        variant={
+                                            row.endedReason === "fired" ? "neutral" : "warning"
+                                        }
+                                    >
                                         {t(`sessionLifecycle.scheduled.ended.${row.endedReason}`)}
                                     </ui.Badge>
                                 ) : row.enabled && row.nextRunAt ? (
                                     <span title={format.dateTime(row.nextRunAt)}>
-                                        {t("sessionLifecycle.scheduled.next", { when: relativeTime(row.nextRunAt, format) })}
+                                        {t("sessionLifecycle.scheduled.next", {
+                                            when: relativeTime(row.nextRunAt, format)
+                                        })}
                                     </span>
                                 ) : (
                                     <span>{t("sessionLifecycle.scheduled.off")}</span>
@@ -303,9 +361,13 @@ export function ScheduledScreen() {
                                 {row.lastRun ? (
                                     <>
                                         <ui.Badge variant={STATUS_TONE[row.lastRun.status]}>
-                                            {t(`sessionLifecycle.scheduled.status.${row.lastRun.status}`)}
+                                            {t(
+                                                `sessionLifecycle.scheduled.status.${row.lastRun.status}`
+                                            )}
                                         </ui.Badge>
-                                        <span title={format.dateTime(row.lastRun.at)}>{relativeTime(row.lastRun.at, format)}</span>
+                                        <span title={format.dateTime(row.lastRun.at)}>
+                                            {relativeTime(row.lastRun.at, format)}
+                                        </span>
                                         {row.lastRun.sessionId ? (
                                             <Link
                                                 href={`/polar?session=${encodeURIComponent(row.lastRun.sessionId)}`}
@@ -350,7 +412,11 @@ export function ScheduledScreen() {
                     onConfirm={() => {
                         const row = removing;
                         setRemoving(null);
-                        void act(row, { action: "delete" }, t("sessionLifecycle.scheduled.removed"));
+                        void act(
+                            row,
+                            { action: "delete" },
+                            t("sessionLifecycle.scheduled.removed")
+                        );
                     }}
                 />
             ) : null}
@@ -376,8 +442,11 @@ function ScheduleEditor({
     const [error, setError] = useState<string | null>(null);
     const parsed = useMemo(() => personalScheduleInputSchema.safeParse(draft), [draft]);
     const issue = (field: string) =>
-        touched && !parsed.success ? parsed.error.issues.find((entry) => entry.path[0] === field)?.message : undefined;
-    const set = (change: Partial<ScheduleDraft>) => setDraft((current) => ({ ...current, ...change }));
+        touched && !parsed.success
+            ? parsed.error.issues.find((entry) => entry.path[0] === field)?.message
+            : undefined;
+    const set = (change: Partial<ScheduleDraft>) =>
+        setDraft((current) => ({ ...current, ...change }));
 
     const save = async () => {
         if (!parsed.success) {
@@ -405,7 +474,9 @@ function ScheduleEditor({
             <ui.DialogContent className="sm:max-w-lg">
                 <ui.DialogHeader>
                     <ui.DialogTitle>
-                        {draft.id ? t("sessionLifecycle.scheduled.editTitle") : t("sessionLifecycle.scheduled.newTitle")}
+                        {draft.id
+                            ? t("sessionLifecycle.scheduled.editTitle")
+                            : t("sessionLifecycle.scheduled.newTitle")}
                     </ui.DialogTitle>
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3 text-[0.8125rem]">
@@ -425,7 +496,10 @@ function ScheduleEditor({
                             onValueChange={(kind) => set({ kind })}
                             options={[
                                 { value: "once", label: t("sessionLifecycle.scheduled.once") },
-                                { value: "recurring", label: t("sessionLifecycle.scheduled.recurring") }
+                                {
+                                    value: "recurring",
+                                    label: t("sessionLifecycle.scheduled.recurring")
+                                }
                             ]}
                             aria-label={t("sessionLifecycle.scheduled.when")}
                             className="self-start"
@@ -447,17 +521,23 @@ function ScheduleEditor({
                                     placeholder="UTC"
                                 />
                                 {issue("runAt") || issue("timezone") ? (
-                                    <span className="text-xs text-danger">{t("sessionLifecycle.scheduled.runAtInvalid")}</span>
+                                    <span className="text-xs text-danger">
+                                        {t("sessionLifecycle.scheduled.runAtInvalid")}
+                                    </span>
                                 ) : null}
                             </div>
                         ) : (
                             <CronScheduleField
-                                    schedule={draft.schedule}
-                                    timezone={draft.timezone}
-                                    onSchedule={(schedule) => set({ schedule })}
-                                    onTimezone={(timezone) => set({ timezone })}
-                                    error={issue("schedule") || issue("timezone") ? t("sessionLifecycle.scheduled.scheduleInvalid") : undefined}
-                                />
+                                schedule={draft.schedule}
+                                timezone={draft.timezone}
+                                onSchedule={(schedule) => set({ schedule })}
+                                onTimezone={(timezone) => set({ timezone })}
+                                error={
+                                    issue("schedule") || issue("timezone")
+                                        ? t("sessionLifecycle.scheduled.scheduleInvalid")
+                                        : undefined
+                                }
+                            />
                         )}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1">
@@ -467,7 +547,10 @@ function ScheduleEditor({
                             onValueChange={(target) => set({ target })}
                             options={[
                                 { value: "new", label: t("sessionLifecycle.scheduled.targetNew") },
-                                { value: "session", label: t("sessionLifecycle.scheduled.targetSession") }
+                                {
+                                    value: "session",
+                                    label: t("sessionLifecycle.scheduled.targetSession")
+                                }
                             ]}
                             aria-label={t("sessionLifecycle.scheduled.where")}
                             className="self-start"
@@ -477,7 +560,10 @@ function ScheduleEditor({
                                 <ui.Select
                                     value={draft.cli}
                                     onValueChange={(cli) => set({ cli })}
-                                    options={agents.map((agent) => ({ value: agent.id, label: agent.label }))}
+                                    options={agents.map((agent) => ({
+                                        value: agent.id,
+                                        label: agent.label
+                                    }))}
                                     aria-label={t("sessionLifecycle.scheduled.agent")}
                                 />
                                 <PagedPicker<{ id: string; name: string }>
@@ -485,8 +571,15 @@ function ScheduleEditor({
                                     scope={{ kind: "repo" }}
                                     cache="polar-scheduled-repos"
                                     value={draft.repoId ?? NO_REPO}
-                                    onValueChange={(id) => set({ repoId: id === NO_REPO ? null : id })}
-                                    fixed={[{ value: NO_REPO, label: t("sessionLifecycle.scheduled.noRepo") }]}
+                                    onValueChange={(id) =>
+                                        set({ repoId: id === NO_REPO ? null : id })
+                                    }
+                                    fixed={[
+                                        {
+                                            value: NO_REPO,
+                                            label: t("sessionLifecycle.scheduled.noRepo")
+                                        }
+                                    ]}
                                     placeholder={t("sessionLifecycle.scheduled.noRepo")}
                                     searchPlaceholder={t("code.searchRepos")}
                                     emptyText={t("code.noRepoMatch")}
@@ -495,16 +588,25 @@ function ScheduleEditor({
                             </div>
                         ) : (
                             <>
-                                <SessionPicker value={draft.sessionId} onChange={(sessionId) => set({ sessionId })} />
-                                <span className="text-xs text-muted-foreground">{t("sessionLifecycle.scheduled.queuedHint")}</span>
+                                <SessionPicker
+                                    value={draft.sessionId}
+                                    onChange={(sessionId) => set({ sessionId })}
+                                />
+                                <span className="text-xs text-muted-foreground">
+                                    {t("sessionLifecycle.scheduled.queuedHint")}
+                                </span>
                                 {issue("sessionId") ? (
-                                    <span className="text-xs text-danger">{t("sessionLifecycle.scheduled.pickSession")}</span>
+                                    <span className="text-xs text-danger">
+                                        {t("sessionLifecycle.scheduled.pickSession")}
+                                    </span>
                                 ) : null}
                             </>
                         )}
                     </div>
                     <label className="flex min-w-0 flex-col gap-1">
-                        <span className="font-medium">{t("sessionLifecycle.scheduled.prompt")}</span>
+                        <span className="font-medium">
+                            {t("sessionLifecycle.scheduled.prompt")}
+                        </span>
                         <ui.Textarea
                             rows={4}
                             maxLength={SESSION_SCHEDULE_PROMPT_MAX}
@@ -512,7 +614,11 @@ function ScheduleEditor({
                             onChange={(event) => set({ prompt: event.target.value })}
                             placeholder={t("sessionLifecycle.scheduled.promptPlaceholder")}
                         />
-                        {issue("prompt") ? <span className="text-xs text-danger">{t("sessionLifecycle.scheduled.promptMissing")}</span> : null}
+                        {issue("prompt") ? (
+                            <span className="text-xs text-danger">
+                                {t("sessionLifecycle.scheduled.promptMissing")}
+                            </span>
+                        ) : null}
                     </label>
                     <div className="flex min-w-0 items-center justify-between gap-2">
                         <span className="min-w-0">{t("sessionLifecycle.scheduled.notify")}</span>
@@ -561,30 +667,52 @@ function ScheduleHistory({ task, onClose }: { task: PersonalScheduleView; onClos
         <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <ui.SheetContent className="sm:w-[28rem]">
                 <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
-                    <ui.DialogTitle className="pe-8">{t("sessionLifecycle.scheduled.historyOf", { task: task.name || task.prompt.slice(0, 40) })}</ui.DialogTitle>
+                    <ui.DialogTitle className="pe-8">
+                        {t("sessionLifecycle.scheduled.historyOf", {
+                            task: task.name || task.prompt.slice(0, 40)
+                        })}
+                    </ui.DialogTitle>
                     {failed ? (
-                        <p className="text-sm text-muted-foreground">{t("sessionLifecycle.errors.loadFailed")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t("sessionLifecycle.errors.loadFailed")}
+                        </p>
                     ) : runs === null ? (
                         <ui.Skeleton className="h-20 w-full" />
                     ) : runs.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("sessionLifecycle.scheduled.neverRan")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t("sessionLifecycle.scheduled.neverRan")}
+                        </p>
                     ) : (
                         <ol className="flex min-w-0 flex-col gap-2">
                             {runs.map((run) => (
-                                <li key={run.id} className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-2 text-xs">
+                                <li
+                                    key={run.id}
+                                    className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-2 text-xs"
+                                >
                                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                         <ui.Badge variant={STATUS_TONE[run.status]}>
                                             {t(`sessionLifecycle.scheduled.status.${run.status}`)}
                                         </ui.Badge>
                                         {run.trigger === "manual" ? (
-                                            <ui.Badge variant="neutral">{t("sessionLifecycle.scheduled.manual")}</ui.Badge>
-                                        ) : null}
-                                        {run.outcome ? (
-                                            <ui.Badge variant={run.outcome === "failed" ? "danger" : "success"}>
-                                                {t(`sessionLifecycle.scheduled.outcome.${run.outcome}`)}
+                                            <ui.Badge variant="neutral">
+                                                {t("sessionLifecycle.scheduled.manual")}
                                             </ui.Badge>
                                         ) : null}
-                                        <span className="text-muted-foreground" title={format.dateTime(run.at)}>
+                                        {run.outcome ? (
+                                            <ui.Badge
+                                                variant={
+                                                    run.outcome === "failed" ? "danger" : "success"
+                                                }
+                                            >
+                                                {t(
+                                                    `sessionLifecycle.scheduled.outcome.${run.outcome}`
+                                                )}
+                                            </ui.Badge>
+                                        ) : null}
+                                        <span
+                                            className="text-muted-foreground"
+                                            title={format.dateTime(run.at)}
+                                        >
                                             {relativeTime(run.at, format)}
                                         </span>
                                         {run.sessionId ? (
@@ -598,7 +726,9 @@ function ScheduleHistory({ task, onClose }: { task: PersonalScheduleView; onClos
                                         ) : null}
                                     </div>
                                     {run.error ? (
-                                        <p className="break-words text-muted-foreground">{run.error}</p>
+                                        <p className="break-words text-muted-foreground">
+                                            {run.error}
+                                        </p>
                                     ) : null}
                                 </li>
                             ))}
