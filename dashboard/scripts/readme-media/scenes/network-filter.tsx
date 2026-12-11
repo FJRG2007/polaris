@@ -155,6 +155,7 @@ function NetworkFilter() {
 
 export const networkFilter = defineScene({
     id: "network-filter",
+    app: "dns-blocker",
     path: "/network-filter",
     api: (ctx) => ({
         "GET /api/dns-blocker/status": () =>

@@ -15,6 +15,12 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { bundle } from "../readme-media/bundle.mjs";
 import { PLAIN_ROUTES, drawsPlainly } from "../readme-media/plain-routes.mjs";
+import {
+    MARKETPLACE_DIR,
+    MARKETPLACE_INDEX,
+    marketplaceShots,
+    sceneFiles
+} from "../readme-media/marketplace-shots.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import {
@@ -307,6 +313,27 @@ test("each language's README and feature pages show every scene, from files that
             assert.ok(
                 shown.has(mediaName(scene.id, "dark", language, "desktop")),
                 `no ${language} page shows ${scene.id}`
+            );
+        }
+    }
+});
+
+test("each app's Marketplace page shows its scenes, from copies of the pictures", () => {
+    assert.deepEqual(
+        JSON.parse(readFileSync(join(repo, MARKETPLACE_INDEX), "utf8")),
+        marketplaceShots(SCENES),
+        "the Marketplace index is out of date - run capture.mjs --marketplace"
+    );
+    assert.ok(marketplaceShots(SCENES).mail?.includes("mail-thread"), "Mail's page shows its conversation");
+    for (const scene of SCENES) {
+        if (scene.app === undefined) continue;
+        assert.match(scene.app, /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, `${scene.id}: app ${scene.app}`);
+        for (const file of sceneFiles(scene.id)) {
+            const copy = join(repo, MARKETPLACE_DIR, file);
+            assert.ok(existsSync(copy), `${file} is not in the Marketplace - run capture.mjs --marketplace`);
+            assert.ok(
+                readFileSync(copy).equals(readFileSync(join(repo, MEDIA_DIR, file))),
+                `${file} in the Marketplace differs from docs/assets/media`
             );
         }
     }
