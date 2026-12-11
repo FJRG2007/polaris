@@ -8,7 +8,7 @@ import { IdleWatch } from "@/components/idle-watch";
 import { DropGuard } from "@/components/drop-guard";
 import { CopyFallback } from "@/components/copy-fallback";
 import { ContextMenuFallback } from "@/components/context-menu-fallback";
-import { PhoneRegionProvider } from "@polaris/ui";
+import { PhoneRegionProvider, TitleTooltips } from "@polaris/ui";
 import { localeDirection, themeClass } from "@polaris/core";
 import { requestCountry } from "@/lib/request-context";
 import { resolveSession } from "@/lib/session";
@@ -138,6 +138,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                     <LocaleSync locale={locale} signedIn={session !== null} />
                     <DropGuard />
                     <ContextMenuFallback />
+                    <TitleTooltips />
                     <CopyFallback />
                     <IdleWatch />
                     <ConnectionBanner />

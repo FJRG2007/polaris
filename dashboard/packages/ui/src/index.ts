@@ -12,6 +12,8 @@ export { listenForRowMenus, rowMenuTrigger } from "./lib/row-context-menu";
 export { DirectionProvider, useDirection } from "@radix-ui/react-direction";
 export { PUBLIC_DOCS, publicDocHref } from "./lib/public-docs";
 export { OverlayPortal, useOverlayRoot } from "./lib/overlay-root";
+export { listenForTitles } from "./lib/title-tooltips";
+export { TitleTooltips } from "./components/title-tooltips";
 export { applePlatform, formatShortcut } from "./lib/shortcut";
 export { KeyNamesProvider, useKeyNames } from "./lib/key-names";
 export { keepFocusOnClose } from "./lib/menu-focus";
@@ -261,7 +263,12 @@ export {
     PHONE_TABS_HIDE,
     shellScroller
 } from "./shell/app-shell";
-export { clearOfWindowControls, clearWindowControls, windowControlsBand, windowControlsHeight } from "./shell/window-controls";
+export {
+    clearOfWindowControls,
+    clearWindowControls,
+    windowControlsBand,
+    windowControlsHeight
+} from "./shell/window-controls";
 export type { CollisionPadding } from "./shell/window-controls";
 export { SWIPE_BACK_EDGE } from "./shell/swipe-back";
 export {

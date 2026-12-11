@@ -65,9 +65,9 @@ notice is not offered.
 ## Updates
 
 `clients/desktop/src/main/plugins/updates.ts` decides, `manager.ts` acts. With anything
-installed the catalog is looked at a minute after start and every 6 hours, a
+installed the catalog is looked at a minute after start and every hour, a
 failed look (offline, GitHub down) retried from 5 minutes, doubling up to the
-6 hours; opening the store or plugging a claimed device in looks too.
+hour; opening the store or plugging a claimed device in looks too.
 
 - A newer version that fits this app goes in by itself, the way the app updates
   itself, through the same signed, hashed, manifest-checked install. The setting
@@ -141,7 +141,14 @@ Each group is a screen of its own in the plugin's rail
 no group), Profiles, Custom actions, Import & export and Official software
 where they apply, and Details (`pluginSubapp` in `lib/apps.ts`, read from the
 manifest by `plugin-nav.ts`). The knobs' and the buttons' screens both draw the
-device, each with its own controls selected first.
+device, each with its own controls selected first; a plugin with a `dials` or
+`buttons` group draws the same device on General too, so every control is
+reachable from the first screen. Picking a knob or a button there selects
+every setting that belongs to it together - a knob's turn and press, its own
+picture, off picture and name; a button and what holding it runs - instead of
+one at a time. Picking the screen (when the manifest has a `screen` or `look`
+group, past what a selected knob already owns) selects that group's settings
+the same way, inline beside the drawing.
 
 An `action` setting is picked from categories (`action-catalog.ts`): Polaris
 calls, the device's own, the apps its own actions reach, custom actions,

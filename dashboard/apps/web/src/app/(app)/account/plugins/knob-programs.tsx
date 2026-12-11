@@ -10,7 +10,7 @@
 
 import { Plus, RotateCcw, X } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
-import type { PluginLive } from "@/lib/device-plugins-client";
+import { useProgramIcons, type PluginLive } from "@/lib/device-plugins-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Badge, Button, cn, Input, settingType, Skeleton } from "@polaris/ui";
 import * as engine from "./device-programs";
@@ -39,12 +39,19 @@ interface KnobProgramsProps {
 function matches(row: Row, query: string): boolean {
     const wanted = query.trim().toLowerCase();
     if (!wanted) return true;
-    return row.name.toLowerCase().includes(wanted) || (engine.compact(wanted) !== "" && engine.compact(row.name).includes(engine.compact(wanted)));
+    return (
+        row.name.toLowerCase().includes(wanted) ||
+        (engine.compact(wanted) !== "" && engine.compact(row.name).includes(engine.compact(wanted)))
+    );
 }
 
 export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgramsProps) {
     const t = useTranslations("account");
-    const say: Say = (key, values) => (t as unknown as (key: string, values?: Record<string, string | number>) => string)(`plugins.replica.programs.${key}`, values);
+    const say: Say = (key, values) =>
+        (t as unknown as (key: string, values?: Record<string, string | number>) => string)(
+            `plugins.replica.programs.${key}`,
+            values
+        );
     const [query, setQuery] = useState("");
     const [typed, setTyped] = useState("");
     const [refused, setRefused] = useState(false);
@@ -53,10 +60,23 @@ export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgram
     const running: readonly engine.RunningProgram[] = live?.programs ?? [];
     const listed = engine.members(rules, running, scope);
     const rows: Row[] = [
-        ...listed.map((member): Row => ({ ...member, category: running.find((program) => engine.compact(program.name) === engine.compact(member.name))?.category ?? null })),
-        ...engine.suggestions(listed, running).map((program): Row => ({ name: program.name, kind: "running", playing: program.playing, running: true, category: program.category }))
+        ...listed.map((member): Row => ({
+            ...member,
+            category:
+                running.find(
+                    (program) => engine.compact(program.name) === engine.compact(member.name)
+                )?.category ?? null
+        })),
+        ...engine.suggestions(listed, running).map((program): Row => ({
+            name: program.name,
+            kind: "running",
+            playing: program.playing,
+            running: true,
+            category: program.category
+        }))
     ];
     const shown = rows.filter((row) => matches(row, query));
+    const icons = useProgramIcons(rows.map((row) => row.name));
     const inList = listed.filter((member) => member.kind !== "excluded").length;
 
     const save = (next: ReturnType<typeof engine.parseRules>) => {
@@ -68,8 +88,15 @@ export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgram
         onChange(engine.serializeRules(next));
     };
 
-    const add = (name: string, category: engine.RunningProgram["category"]) => save(engine.addTo(rules, scope, { name, category }));
-    const leave = (row: Row) => save(engine.removeFrom(rules, scope, { name: row.name, kind: row.kind === "added" ? "added" : "automatic" }));
+    const add = (name: string, category: engine.RunningProgram["category"]) =>
+        save(engine.addTo(rules, scope, { name, category }));
+    const leave = (row: Row) =>
+        save(
+            engine.removeFrom(rules, scope, {
+                name: row.name,
+                kind: row.kind === "added" ? "added" : "automatic"
+            })
+        );
 
     const addTyped = () => {
         const name = engine.cleanName(typed);
@@ -100,46 +127,114 @@ export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgram
         <section className="flex min-w-0 flex-col gap-2" aria-label={say("title")}>
             <div className="min-w-0">
                 <p className={cn(settingType.title, "truncate font-medium")}>{say("title")}</p>
-                <p className={settingType.hint}>{say(scope.kind === "knob" ? "hintKnob" : "hintCategory")}</p>
+                <p className={settingType.hint}>
+                    {say(scope.kind === "knob" ? "hintKnob" : "hintCategory")}
+                </p>
             </div>
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={searchKeys} placeholder={say("search")} aria-label={say("search")} />
+            <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={searchKeys}
+                placeholder={say("search")}
+                aria-label={say("search")}
+            />
             {loading ? (
                 <div className="flex flex-col gap-1.5" aria-busy="true" aria-label={say("loading")}>
                     <Skeleton className="h-9 w-full" />
                     <Skeleton className="h-9 w-full" />
                 </div>
             ) : (
-                <ul className="flex max-h-72 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain" aria-label={say("list", { count: inList })}>
+                <ul
+                    className="flex max-h-72 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain"
+                    aria-label={say("list", { count: inList })}
+                >
                     {shown.map((row) => (
-                        <li key={`${row.kind}:${engine.compact(row.name)}`} className="flex min-w-0 items-center gap-2 rounded-md border border-border px-2 py-1.5">
-                            <span aria-hidden className={cn(settingType.small, "flex size-7 shrink-0 items-center justify-center rounded bg-muted font-medium text-muted-foreground")}>
-                                {engine.initial(row.name)}
-                            </span>
-                            <span className={cn(settingType.body, "min-w-0 flex-1 truncate", row.kind === "excluded" && "text-muted-foreground line-through")} title={row.name}>
+                        <li
+                            key={`${row.kind}:${engine.compact(row.name)}`}
+                            className="flex min-w-0 items-center gap-2 rounded-md border border-border px-2 py-1.5"
+                        >
+                            {icons.get(row.name) ? (
+                                // eslint-disable-next-line @next/next/no-img-element -- a data URL the desktop app read from the program
+                                <img
+                                    src={icons.get(row.name)}
+                                    alt=""
+                                    aria-hidden
+                                    className="size-7 shrink-0 rounded object-contain"
+                                />
+                            ) : (
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        settingType.small,
+                                        "flex size-7 shrink-0 items-center justify-center rounded bg-muted font-medium text-muted-foreground"
+                                    )}
+                                >
+                                    {engine.initial(row.name)}
+                                </span>
+                            )}
+                            <span
+                                className={cn(
+                                    settingType.body,
+                                    "min-w-0 flex-1 truncate",
+                                    row.kind === "excluded" && "text-muted-foreground line-through"
+                                )}
+                                title={row.name}
+                            >
                                 {row.name}
                             </span>
-                            {row.kind === "automatic" ? <Badge variant="neutral">{say("automatic")}</Badge> : null}
+                            {row.kind === "automatic" ? (
+                                <Badge variant="neutral">{say("automatic")}</Badge>
+                            ) : null}
                             {badge(row)}
                             {row.kind === "running" ? (
-                                <Button type="button" variant="outline" size="sm" onClick={() => add(row.name, row.category)} aria-label={say("addNamed", { name: row.name })}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => add(row.name, row.category)}
+                                    aria-label={say("addNamed", { name: row.name })}
+                                >
                                     <Plus className="size-3.5" aria-hidden />
                                     {say("add")}
                                 </Button>
                             ) : row.kind === "excluded" ? (
-                                <Button type="button" variant="outline" size="sm" onClick={() => save(engine.restoreTo(rules, scope, row.name))} aria-label={say("restoreNamed", { name: row.name })}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => save(engine.restoreTo(rules, scope, row.name))}
+                                    aria-label={say("restoreNamed", { name: row.name })}
+                                >
                                     <RotateCcw className="size-3.5" aria-hidden />
                                     {say("restore")}
                                 </Button>
                             ) : (
-                                <Button type="button" variant="outline" size="sm" onClick={() => leave(row)} aria-label={say(scope.kind === "knob" || row.kind === "added" ? "removeNamed" : "excludeNamed", { name: row.name })}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => leave(row)}
+                                    aria-label={say(
+                                        scope.kind === "knob" || row.kind === "added"
+                                            ? "removeNamed"
+                                            : "excludeNamed",
+                                        { name: row.name }
+                                    )}
+                                >
                                     <X className="size-3.5" aria-hidden />
-                                    {say(scope.kind === "knob" || row.kind === "added" ? "remove" : "exclude")}
+                                    {say(
+                                        scope.kind === "knob" || row.kind === "added"
+                                            ? "remove"
+                                            : "exclude"
+                                    )}
                                 </Button>
                             )}
                         </li>
                     ))}
                     {shown.length === 0 ? (
-                        <li className={cn(settingType.body, "px-1 py-2 text-muted-foreground")}>{query.trim() ? say("noMatch") : say(unknown ? "unknown" : "empty")}</li>
+                        <li className={cn(settingType.body, "px-1 py-2 text-muted-foreground")}>
+                            {query.trim() ? say("noMatch") : say(unknown ? "unknown" : "empty")}
+                        </li>
                     ) : null}
                 </ul>
             )}
@@ -163,7 +258,13 @@ export function KnobPrograms({ scope, text, live, limit, onChange }: KnobProgram
                     aria-label={say("typed")}
                     className="min-w-0 flex-1"
                 />
-                <Button type="button" variant="outline" size="sm" disabled={engine.cleanName(typed) === ""} onClick={addTyped}>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={engine.cleanName(typed) === ""}
+                    onClick={addTyped}
+                >
                     {say("add")}
                 </Button>
             </div>

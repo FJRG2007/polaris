@@ -11,6 +11,10 @@
         },
         "./styles.css": "./src/styles/tokens.css",
         "./preset": "./src/tailwind-preset.ts",
+        "./title-tooltips": {
+            "types": "./src/lib/title-tooltips.ts",
+            "import": "./src/lib/title-tooltips.ts"
+        },
         "./zoom": {
             "types": "./src/lib/zoom.ts",
             "import": "./src/lib/zoom.ts"
