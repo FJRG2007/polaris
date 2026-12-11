@@ -6,7 +6,8 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { revokeApiKey } from "@polaris/auth";
+import { hasPermission } from "@polaris/core";
+import { getUserPermissions, revokeApiKey } from "@polaris/auth";
 import { forgetSubject } from "@/lib/access/forget";
 import { grantedSubjects } from "@/lib/access/grants";
 import { TERMINAL_CONTROL_SCOPE, TERMINAL_GRANT } from "@/lib/terminal/relay";
@@ -23,9 +24,12 @@ export interface TerminalView {
     readonly os: string | null;
     readonly version: string | null;
     readonly online: boolean;
-    /** False when its sign-in does not carry `terminal.control`, so its relay
-     *  socket is refused and it can never come online until it signs in again. */
+    /** False when its relay socket is refused: the sign-in does not carry
+     *  `terminal.control`, or its owner no longer holds that permission. */
     readonly reachable: boolean;
+    /** True when the owner does not hold `terminal.control`, so signing in
+     *  again cannot help until an administrator grants it. */
+    readonly controlWithheld: boolean;
     readonly lastSeenAt: string | null;
     readonly createdAt: string;
     /** `owner` for the account's own; otherwise what a share of it gives. */
@@ -36,6 +40,7 @@ export interface TerminalView {
 
 const select = {
     id: true,
+    userId: true,
     name: true,
     label: true,
     os: true,
@@ -49,6 +54,7 @@ const select = {
 
 type Row = {
     id: string;
+    userId: string;
     name: string | null;
     label: string | null;
     os: string | null;
@@ -70,7 +76,23 @@ function holdsControl(scopes: string): boolean {
     }
 }
 
-function view(row: Row, access: TerminalView["access"]): TerminalView {
+/**
+ * Which of these accounts hold `terminal.control` right now, judged the way
+ * `verifyApiKey` narrows a key's scopes before the relay reads them.
+ */
+async function holdingControl(userIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) return new Set();
+    const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, isAdmin: true } });
+    const held = await Promise.all(
+        users.map(async (user) =>
+            user.isAdmin || hasPermission(await getUserPermissions(user.id), TERMINAL_CONTROL_SCOPE) ? user.id : null
+        )
+    );
+    return new Set(held.filter((id): id is string => id !== null));
+}
+
+function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boolean): TerminalView {
     return {
         id: row.id,
         // Until its first hello, what the terminal said when it signed in.
@@ -78,7 +100,8 @@ function view(row: Row, access: TerminalView["access"]): TerminalView {
         os: row.os ?? row.apiKey.clientOs,
         version: row.version ?? row.apiKey.clientVersion,
         online: Boolean(row.relayNode),
-        reachable: holdsControl(row.apiKey.scopes),
+        reachable: ownerHoldsControl && holdsControl(row.apiKey.scopes),
+        controlWithheld: !ownerHoldsControl,
         lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         access,
@@ -137,9 +160,12 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
                   select,
                   orderBy: { createdAt: "desc" }
               });
+    const holders = await holdingControl([...(owned.length > 0 ? [userId] : []), ...shared.map((row) => row.userId)]);
     return {
-        owned: owned.map((row) => view(row, "owner")),
-        shared: shared.map((row) => view(row, grants.get(row.id) === "control" ? "control" : "view"))
+        owned: owned.map((row) => view(row, "owner", holders.has(userId))),
+        shared: shared.map((row) =>
+            view(row, grants.get(row.id) === "control" ? "control" : "view", holders.has(row.userId))
+        )
     };
 }
 
@@ -151,9 +177,11 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
 export async function linkedTerminal(id: string): Promise<{ view: TerminalView; ownerId: string } | null> {
     const row = await prisma.terminalInstance.findFirst({
         where: { id, apiKey: liveKey },
-        select: { ...select, userId: true }
+        select
     });
-    return row ? { view: view(row, "view"), ownerId: row.userId } : null;
+    if (!row) return null;
+    const holders = await holdingControl([row.userId]);
+    return { view: view(row, "view", holders.has(row.userId)), ownerId: row.userId };
 }
 
 /** One terminal the caller may at least watch, or null. */

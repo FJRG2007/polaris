@@ -60,14 +60,17 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
 
     const display = (terminal: TerminalView) => terminal.name ?? t("terminals.list.unnamed");
 
-    // Signed in but not connected says why: a sign-in that cannot hold the
-    // relay, one that never connected, or one that was here before.
+    // Signed in but not connected says why: an account without terminal
+    // access, a sign-in that cannot hold the relay, one that never connected,
+    // or one that was here before.
     const offlineHint = (terminal: TerminalView) =>
-        !terminal.reachable
-            ? t("terminals.list.unreachableHint")
-            : terminal.lastSeenAt
-              ? t("terminals.list.offlineHint")
-              : t("terminals.list.neverConnectedHint");
+        terminal.controlWithheld
+            ? t("terminals.list.controlWithheldHint")
+            : !terminal.reachable
+              ? t("terminals.list.unreachableHint")
+              : terminal.lastSeenAt
+                ? t("terminals.list.offlineHint")
+                : t("terminals.list.neverConnectedHint");
 
     const revoke = async (terminal: TerminalView) => {
         const ok = await confirm({

@@ -2711,6 +2711,7 @@
             "offline": "Not connected",
             "offlineHint": "Open Polaris Terminal on that computer, signed in to this account. It reconnects by itself.",
             "neverConnectedHint": "Signed in, not connected yet. Open Polaris Terminal on that computer; it connects by itself. If it stays like this, update Polaris Terminal.",
+            "controlWithheldHint": "Your account does not have terminal access. Ask an administrator for it. If this terminal still does not connect afterwards, sign out and sign in again in Polaris Terminal.",
             "unreachableHint": "This sign-in cannot be reached from here. In Polaris Terminal, open Settings > Account, sign out and sign in again.",
             "lastSeen": "Last seen",
             "neverSeen": "Never connected",

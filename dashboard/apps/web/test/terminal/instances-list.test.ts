@@ -41,6 +41,7 @@ interface Instance {
 
 let keys: Key[] = [];
 let instances: Instance[] = [];
+let granted: Record<string, string[]> = {};
 
 function key(over: Partial<Key>): Key {
     return {
@@ -62,6 +63,10 @@ const keyLive = (row: Key) => row.revokedAt === null && row.enabled;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        user: {
+            findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+                where.id.in.map((id) => ({ id, isAdmin: false }))
+        },
         apiKey: {
             findMany: async ({ where, take }: { where: Record<string, unknown>; take: number }) => {
                 const now = new Date();
@@ -115,7 +120,13 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
-vi.mock("@polaris/auth", () => ({ revokeApiKey: async () => undefined }));
+vi.mock("@polaris/auth", () => ({
+    revokeApiKey: async () => undefined,
+    getUserPermissions: async (userId: string) => new Set(granted[userId] ?? [])
+}));
+vi.mock("@polaris/core", () => ({
+    hasPermission: (held: Iterable<string>, required: string) => [...held].includes(required)
+}));
 vi.mock("@/lib/access/forget", () => ({ forgetSubject: async () => undefined }));
 vi.mock("@/lib/access/grants", () => ({ grantedSubjects: async () => new Map() }));
 vi.mock("@/lib/terminal/relay", () => ({
@@ -128,6 +139,7 @@ const { listTerminals } = await import("@/lib/terminal/instances");
 beforeEach(() => {
     keys = [];
     instances = [];
+    granted = { [ME]: ["terminal.control"] };
 });
 
 describe("listTerminals", () => {
@@ -141,6 +153,7 @@ describe("listTerminals", () => {
             version: "0.2026.11.30",
             online: false,
             reachable: true,
+            controlWithheld: false,
             lastSeenAt: null,
             access: "owner"
         });
@@ -176,7 +189,14 @@ describe("listTerminals", () => {
     it("says a sign-in without terminal.control cannot be reached", async () => {
         keys.push(key({ scopes: JSON.stringify(["polar.use"]) }));
         const { owned } = await listTerminals(ME);
-        expect(owned[0]?.reachable).toBe(false);
+        expect(owned[0]).toMatchObject({ reachable: false, controlWithheld: false });
+    });
+
+    it("says the account lacks terminal access when its owner no longer holds terminal.control", async () => {
+        keys.push(key({}));
+        granted = {};
+        const { owned } = await listTerminals(ME);
+        expect(owned[0]).toMatchObject({ reachable: false, controlWithheld: true });
     });
 
     it("leaves out ended sign-ins, other kinds of key and other accounts", async () => {
