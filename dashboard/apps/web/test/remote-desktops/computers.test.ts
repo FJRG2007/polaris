@@ -20,7 +20,9 @@ const state = vi.hoisted(() => ({
     tickets: [] as Record<string, unknown>[],
     audits: [] as Record<string, unknown>[],
     shelf: null as string | null,
-    members: new Map<string, string[]>()
+    members: new Map<string, string[]>(),
+    /** Computers shared with this person by name rather than through a team or role. */
+    direct: new Set<string>()
 }));
 
 vi.mock("@polaris/app-host", () => ({
@@ -35,7 +37,24 @@ vi.mock("@polaris/app-host", () => ({
             liveGrants: vi.fn(async (_user: string, _subject: string, id: string) =>
                 state.granted.has(id) ? [{ id: "g", capability: "connect", actions: [], until: null }] : []
             ),
-            dropGrantsFor: vi.fn(async () => undefined)
+            dropGrantsFor: vi.fn(async () => undefined),
+            // The dashboard's one check (lib/access/org-resources.ts), as it answers.
+            orgResourceAccess: vi.fn(
+                async (_user: unknown, _subject: string, id: string, orgId: string | null, _capability: string, reaches: readonly string[]) => {
+                    const permissions = orgId ? state.members.get(orgId) : [];
+                    const member = orgId === null || permissions !== undefined;
+                    if (orgId && permissions && reaches.some((key) => permissions.includes(key) || permissions.includes("*")))
+                        return { allowed: true, via: "role", member };
+                    const held = state.granted.has(id) && (member || state.direct.has(id));
+                    return { allowed: held, via: held ? "grant" : null, member };
+                }
+            ),
+            outsideGrantedIds: vi.fn(async (_user: string, _subject: string, ids: readonly string[]) =>
+                ids.filter((id) => {
+                    const orgId = state.computers.get(id)?.orgId as string | null | undefined;
+                    return state.direct.has(id) && Boolean(orgId) && !state.members.has(orgId as string);
+                })
+            )
         },
         auditService: { recordAudit: vi.fn(async (event: Record<string, unknown>) => void state.audits.push(event)) },
         remoteDesktopsHost: {
@@ -159,6 +178,7 @@ beforeEach(() => {
     state.audits = [];
     state.shelf = null;
     state.members = new Map();
+    state.direct = new Set();
     seed();
 });
 
@@ -311,13 +331,49 @@ describe("workspaces", () => {
         expect(state.computers.get(PC_B)!.orgId).toBe(ORG);
     });
 
-    it("refuses an organization's computer to somebody no longer in it, share or not", async () => {
+    it("refuses an organization's computer to somebody no longer in it through a team or role share", async () => {
         state.computers.set(PC_A, { ...state.computers.get(PC_A)!, orgId: ORG });
         state.granted.add(PC_A);
         expect(await computers.mayConnect(USER, PC_A)).toBe(false);
         await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({ key: "errors.notFound" });
         expect(state.tickets).toHaveLength(0);
         state.members.set(ORG, []);
+        expect(await computers.mayConnect(USER, PC_A)).toBe(true);
+    });
+
+    it("opens one computer for an outside collaborator it was given to by name, and lists it on their own shelf", async () => {
+        state.computers.set(PC_A, { ...state.computers.get(PC_A)!, orgId: ORG });
+        state.granted.add(PC_A);
+        state.direct.add(PC_A);
+        expect(await computers.mayConnect(USER, PC_A)).toBe(true);
+        expect(await computers.mayConnect(USER, PC_B)).toBe(false);
+        const listed = await computers.listComputers(USER);
+        expect(listed.computers.map((one) => one.id)).toEqual([PC_A]);
+        expect(listed.computers[0]?.connectable).toBe(true);
+        await computers.startSession(USER, PC_A);
+        expect(state.tickets).toHaveLength(1);
+    });
+
+    it("lists every organization computer to a role that sees them, and opens them only with connect", async () => {
+        state.computers.set(PC_A, { ...state.computers.get(PC_A)!, orgId: ORG });
+        state.computers.set(PC_B, { ...state.computers.get(PC_B)!, orgId: ORG });
+        state.shelf = ORG;
+        // A guest of the organization: only what was shared with them.
+        state.members.set(ORG, []);
+        expect((await computers.listComputers(USER)).computers).toEqual([]);
+        state.members.set(ORG, ["remote-desktops.view"]);
+        const seen = await computers.listComputers(USER);
+        expect(seen.manager).toBe(false);
+        expect(seen.computers.map((one) => [one.id, one.connectable]).sort()).toEqual(
+            [
+                [PC_A, false],
+                [PC_B, false]
+            ].sort()
+        );
+        expect(seen.computers[0]).not.toHaveProperty("address");
+        expect(await computers.mayConnect(USER, PC_A)).toBe(false);
+        state.members.set(ORG, ["remote-desktops.connect"]);
+        expect((await computers.listComputers(USER)).computers.every((one) => one.connectable)).toBe(true);
         expect(await computers.mayConnect(USER, PC_A)).toBe(true);
     });
 

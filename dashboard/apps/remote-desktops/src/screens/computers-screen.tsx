@@ -290,6 +290,8 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const pick = <K extends keyof typeof picked>(key: K) => (value: string) => setPicked((before) => ({ ...before, [key]: value }) as typeof before);
 
     const openFromRow = (event: MouseEvent, computer: model.ComputerCard) => {
+        // Listed by a role that sees every computer without opening them: the row says why.
+        if (computer.connectable === false) return;
         const intent = rowClickIntent({
             target: event.target instanceof Element ? event.target : null,
             button: event.button,
@@ -674,9 +676,10 @@ function ComputerRow({
         .filter(Boolean)
         .join(" · ");
     const unreachable = computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
+    const viewOnly = computer.connectable === false;
     return (
         <tr
-            className={`cursor-pointer border-t border-border hover:bg-card-hover ${picked ? "bg-card-hover" : ""}`}
+            className={`${viewOnly ? "" : "cursor-pointer"} border-t border-border hover:bg-card-hover ${picked ? "bg-card-hover" : ""}`}
             draggable={manager}
             onDragStart={manager ? onDrag : undefined}
             onClick={(event) => onOpen(event, computer)}
@@ -700,9 +703,20 @@ function ComputerRow({
                         )}
                     </span>
                     <div className="flex min-w-0 flex-col">
-                        <Link href={connectHref(computer)} className="truncate font-medium hover:underline" title={computer.name}>
-                            {computer.name}
-                        </Link>
+                        {viewOnly ? (
+                            <span className="truncate font-medium" title={computer.name}>
+                                {computer.name}
+                            </span>
+                        ) : (
+                            <Link href={connectHref(computer)} className="truncate font-medium hover:underline" title={computer.name}>
+                                {computer.name}
+                            </Link>
+                        )}
+                        {viewOnly ? (
+                            <span className="truncate text-xs text-muted-foreground" title={t("card.viewOnly")}>
+                                {t("card.viewOnly")}
+                            </span>
+                        ) : null}
                         {notes ? (
                             <span className="truncate text-xs text-muted-foreground" title={notes}>
                                 {notes}
@@ -745,9 +759,15 @@ function ComputerRow({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                            <Link href={connectHref(computer)}>{t("actions.connect")}</Link>
-                        </DropdownMenuItem>
+                        {viewOnly ? (
+                            <DropdownMenuItem disabled title={t("card.viewOnly")}>
+                                {t("actions.connect")}
+                            </DropdownMenuItem>
+                        ) : (
+                            <DropdownMenuItem asChild>
+                                <Link href={connectHref(computer)}>{t("actions.connect")}</Link>
+                            </DropdownMenuItem>
+                        )}
                         {manager ? (
                             <>
                                 <DropdownMenuItem onSelect={onEdit}>{t("actions.edit")}</DropdownMenuItem>
