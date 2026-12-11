@@ -43,14 +43,25 @@ export type Credentials = Readonly<Record<string, string>>;
  * paid or trial plan the connection runs on has run out. Like a refused key it
  * stops every device on the account until somebody acts, but the fix is in the
  * maker's console, not a new credential typed here.
+ *
+ * `reached` is what a list still read another way while the account itself was
+ * refused - devices answering on this network when the maker's cloud is not -
+ * so they keep their state and keep being operated while the account says what
+ * is wrong with it.
  */
 export class DriverError extends Error {
     readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
+    readonly reached: readonly DeviceSnapshot[] | null;
 
-    constructor(message: string, kind: DriverError["kind"]) {
+    constructor(
+        message: string,
+        kind: DriverError["kind"],
+        reached: readonly DeviceSnapshot[] | null = null
+    ) {
         super(message);
         this.name = "DriverError";
         this.kind = kind;
+        this.reached = reached;
     }
 }
 

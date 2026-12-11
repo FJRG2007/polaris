@@ -14,9 +14,11 @@
 import { placesCatalogs } from "@polaris-app/places/messages";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { placesRefusalText } from "@polaris-app/places/src/lib/refusal-text";
+import * as registry from "@polaris-app/places/src/lib/device-connections";
 import {
     TUYA_LAPSED,
     TUYA_LAPSED_BEFORE,
+    TUYA_LAPSED_EXTEND,
     listTuyaDevices,
     tuyaCommand,
     tuyaFailure
@@ -160,6 +162,26 @@ describe("what the screen says about it", () => {
 
     it("still translates the sentence stored before it changed", () => {
         expect(placesRefusalText(es, TUYA_LAPSED_BEFORE)).toBe(es("refusals.tuyaLapsed"));
+        expect(placesRefusalText(es, TUYA_LAPSED_EXTEND)).toBe(es("refusals.tuyaLapsed"));
         expect(placesRefusalText(es, TUYA_LAPSED)).toBe(es("refusals.tuyaLapsed"));
+    });
+
+    it("leads with the switch to the app sign-in, not with extending the trial", () => {
+        for (const sentence of [en("refusals.tuyaLapsed"), es("refusals.tuyaLapsed")]) {
+            expect(sentence).toContain("Smart Life");
+            expect(sentence).not.toMatch(/Extend Trial Period/);
+        }
+    });
+});
+
+describe("which Tuya way in is offered", () => {
+    it("starts on the app sign-in and marks the developer project as advanced", () => {
+        expect(registry.recommendedConnection("Tuya")?.id).toBe("tuya-app");
+        expect(registry.deviceConnection("tuya-app")?.advanced).not.toBe(true);
+        expect(registry.deviceConnection("tuya-cloud")?.advanced).toBe(true);
+        expect(registry.connectionsOfBrand("Tuya").map((way) => way.id)).toEqual([
+            "tuya-app",
+            "tuya-cloud"
+        ]);
     });
 });

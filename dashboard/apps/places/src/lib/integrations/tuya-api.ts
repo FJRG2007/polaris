@@ -74,12 +74,22 @@ const LAPSED_WORDS = /cloud development plan has expired|subscription[^.]*(?:exp
 /**
  * What a lapsed plan is called on screen, whatever their own words were.
  *
+ * It leads with the way out that does not come back: the app sign-in, which
+ * needs no plan, and which the screen offers as one button beside it.
+ *
  * No length is given for the trial: Tuya's own help pages disagree (one month,
  * up to six months) and an owner was given one month after they said six. What
  * holds is that it is limited, that it comes back, and that it only works again
  * once Tuya approves the extension.
  */
 export const TUYA_LAPSED =
+    "Tuya ended the developer project's IoT Core trial, so its cloud refuses every command. Devices Polaris reaches on this network keep working. Switch to the Smart Life app sign-in to stop depending on that trial: it needs no developer project, and every device keeps its name, room and automations.";
+
+/**
+ * The sentence `TUYA_LAPSED` was while it sent the reader to extend the trial,
+ * still stored on accounts that lapsed under it until their next check.
+ */
+export const TUYA_LAPSED_EXTEND =
     "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.";
 
 /**
@@ -390,7 +400,7 @@ export async function tuyaSpecification(
 
 /** A device's specification with each point's `dp_id`: which number every
  *  code is on the local protocol (`GET /v1.1/devices/{device_id}/specifications`,
- *  as tinytuya reads it). */
+ *  as Tuya documents it). */
 export async function tuyaDpSpecification(
     credentials: TuyaCredentials,
     deviceId: string

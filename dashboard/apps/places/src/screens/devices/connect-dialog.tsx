@@ -318,10 +318,14 @@ function Field({
 export function ConnectDialog({
     open,
     reconnect,
+    start = null,
     onClose,
     onConnected
 }: {
     open: boolean;
+    /** The way in to open on rather than the list of makes: the one a failing
+     *  account is being switched to. */
+    start?: string | null;
     /** The account being given a new credential, where that is what this is. Its
      *  connection cannot change: a token is replaced, a way in is not. */
     reconnect: DeviceAccountView | null;
@@ -418,6 +422,16 @@ export function ConnectDialog({
             return next;
         });
     }, [connection, fields, zone, t.locale]);
+
+    // Opened to switch a failing account over: straight to the way in it is
+    // being switched to, with the make still changeable.
+    useEffect(() => {
+        if (!open || reconnect || !start) return;
+        const way = registry.deviceConnection(start);
+        if (!way) return;
+        setBrand(way.brand);
+        setChosen(way.id);
+    }, [open, reconnect, start]);
 
     // A closed dialog is waiting for nothing.
     useEffect(() => {
@@ -873,6 +887,11 @@ export function ConnectDialog({
                                                         {entry.recommended === true && (
                                                             <Badge className="border-accent/30 bg-accent/10 text-accent">
                                                                 {t("connect.recommended")}
+                                                            </Badge>
+                                                        )}
+                                                        {entry.advanced === true && (
+                                                            <Badge className="border-border bg-muted text-muted-foreground">
+                                                                {t("connect.advanced")}
                                                             </Badge>
                                                         )}
                                                     </>

@@ -161,7 +161,7 @@ la misma red o desde donde sea, y lista sus pasos.
 | Opción | Alcance | Qué le das |
 | --- | --- | --- |
 | App Smart Life / Tuya Smart | Desde donde sea | El User Code de la app (Yo > engranaje > Cuenta y seguridad) y después escanear con la misma app el código que muestra Polaris |
-| Proyecto de Tuya Cloud | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app |
+| Proyecto de Tuya Cloud (avanzado) | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app. Su prueba gratuita de IoT Core termina; cuando pasa, la conexión ofrece **Cambiar a App Smart Life / Tuya Smart**, que conserva el nombre, la sala y las automatizaciones de cada dispositivo |
 | Tapo en tu propia red | En la misma red | La IP del dispositivo y el correo y la contraseña de la app Tapo, una conexión por dispositivo |
 | Kasa en tu propia red | En la misma red | La IP del dispositivo; la cuenta de TP-Link solo con firmware reciente |
 | Shelly en tu propia red | En la misma red | La IP del Shelly, y su contraseña si le pusiste una |

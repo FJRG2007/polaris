@@ -8,10 +8,9 @@
  *
  * Matched only on an id the make itself issues, and only between connections that
  * declare the same `identity` (`device-connections`): Tuya's device id is the one
- * its developer API and its device-sharing API (`tuya-device-sharing-sdk`, which
- * Home Assistant's Tuya integration moved to while keeping every entity's
- * `tuya.<device id>` unique id) both answer with. Never on a name, and never on an
- * id that only means something on one bridge.
+ * its developer API and its device-sharing API (Tuya's `tuya-device-sharing-sdk`)
+ * both answer with, the same id for the same device. Never on a name, and never
+ * on an id that only means something on one bridge.
  *
  * Only within one install, which is one owner: a device sold or left behind and
  * connected by somebody else lands on their install as a new device, and nothing

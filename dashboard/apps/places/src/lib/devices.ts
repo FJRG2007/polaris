@@ -24,7 +24,7 @@ import * as labels from "./labels";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
-import { DriverError, type DeviceHistoryEntry } from "./drivers/contract";
+import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
 import { host } from "@polaris/app-host";
 
 const { dropGrantsFor } = host.accessGrants;
@@ -635,12 +635,35 @@ async function syncAccount(
             );
         }
 
-        const snapshots = await driver.list(credentials);
+        // An account its maker refused whose devices still answered another way
+        // (on this network): those are written as read, and the account is
+        // still marked with the refusal below.
+        let snapshots: readonly DeviceSnapshot[];
+        let refused: DriverError | null = null;
+        try {
+            snapshots = await driver.list(credentials);
+        } catch (caught) {
+            if (!(caught instanceof DriverError) || !caught.reached) throw caught;
+            refused = caught;
+            // Only what it already holds is refreshed: a failing account
+            // neither adds devices nor takes one from another connection, or
+            // one that came back through it.
+            const own = await prisma.placeDevice.findMany({
+                where: {
+                    installedAppId,
+                    accountId,
+                    externalId: { in: caught.reached.map((each) => each.externalId) }
+                },
+                select: { externalId: true }
+            });
+            const ids = new Set(own.map((row) => row.externalId));
+            snapshots = caught.reached.filter((snapshot) => ids.has(snapshot.externalId));
+        }
         const listed = snapshots.map((snapshot) => snapshot.externalId);
         // The same devices another of this house's connections holds: moved onto
         // this one, or left with the other while it still works.
         const held = await handover.claimTwins(installedAppId, accountId, listed);
-        await markReturned(installedAppId, accountId, view.connection, listed);
+        await markReturned(installedAppId, accountId, view.connection, listed, refused !== null);
         const vendor = view.brand.toLowerCase();
         // What each litter box said last time, so what has just started needing
         // somebody (a full bin, a fault) is told once rather than every minute.
@@ -719,6 +742,10 @@ async function syncAccount(
         });
         live.announceDevices(installedAppId, [...shown, ...gone].map(toView), []);
 
+        if (refused) {
+            await tellAutomations(installedAppId, read);
+            throw refused;
+        }
         if (driver.history)
             await ingestHistory(accountId, await driver.history(credentials, HISTORY_PAGE));
         await accounts.markSynced(accountId);
@@ -744,10 +771,11 @@ async function markReturned(
     installedAppId: string,
     accountId: string,
     connection: string,
-    listed: readonly string[]
+    listed: readonly string[],
+    refused: boolean
 ): Promise<void> {
     if (listed.length === 0) return;
-    const sharing = handover.connectionsSharingIds(connection);
+    const sharing = refused ? [] : handover.connectionsSharingIds(connection);
     const back = await prisma.placeDevice.findMany({
         where: {
             installedAppId,
