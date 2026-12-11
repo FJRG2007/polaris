@@ -39,6 +39,12 @@ export const SEALED_MAX_BYTES = 2 ** 40;
 const sealedSize = z.number().int().min(1 + 32 + 16).max(SEALED_MAX_BYTES);
 const nodeFields = { parentId, keyVersion: version, wrappedKey, metadata, nameTag, signature };
 
+/** A sealed thumbnail: header, a padded WebP of at most 256 px and its tags. */
+export const THUMBNAIL_MAX_BYTES = 64 * 1024;
+/** Thumbnails one request may ask for: about one screen of rows. */
+export const THUMBNAILS_PAGE = 100;
+const thumbnail = z.string().min(66).max(Math.ceil((THUMBNAIL_MAX_BYTES * 4) / 3)).regex(BASE64URL);
+
 export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("state") }),
     z.object({
@@ -62,7 +68,9 @@ export const driveE2eeBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("create-folder"), id: nodeId, ...nodeFields }),
     z.object({ op: z.literal("create-file"), id: nodeId, versionId: nodeId, blobId: nodeId, sealedSize, ...nodeFields }),
     z.object({ op: z.literal("update-node"), id: nodeId, ...nodeFields }),
-    z.object({ op: z.literal("delete-node"), id: nodeId })
+    z.object({ op: z.literal("delete-node"), id: nodeId }),
+    z.object({ op: z.literal("set-thumbnail"), id: nodeId, thumbnail }),
+    z.object({ op: z.literal("thumbnails"), ids: z.array(nodeId).min(1).max(THUMBNAILS_PAGE) })
 ]);
 
 export type DriveE2eeBody = z.infer<typeof driveE2eeBody>;

@@ -22632,6 +22632,9 @@ model DriveE2eeNode {
     versionId  String?   @db.Uuid
     blobId     String?   @db.Uuid
     sealedSize BigInt?
+    // Files only: a small preview made on the uploading device, sealed under
+    // the thumbnail key derived from the content key. Opaque here.
+    thumbnail  Bytes?
     // The writer's Ed25519 signature over the folder or version record.
     signature  Bytes
     createdAt  DateTime  @default(now())

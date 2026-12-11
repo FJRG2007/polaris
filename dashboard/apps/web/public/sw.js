@@ -179,6 +179,11 @@ function warmPages(paths) {
 
 self.addEventListener("message", (event) => {
     const data = event.data;
+    // A tab asking whether this worker answers encrypted Drive streams before it plays one.
+    if (data && data.type === "polaris:e2ee-ping" && event.ports[0]) {
+        event.ports[0].postMessage("polaris:e2ee-pong");
+        return;
+    }
     if (!data || data.type !== "keep-pages" || !Array.isArray(data.paths)) return;
     const paths = data.paths
         .filter((path) => typeof path === "string" && WARMABLE.test(path))
@@ -211,9 +216,37 @@ self.addEventListener("activate", (event) => {
     );
 });
 
+const E2EE_STREAM = "/__polaris/e2ee-stream/";
+/** How long a tab gets to open a range before the media element is told it failed. */
+const E2EE_ANSWER_MS = 60_000;
+
+async function e2eeRange(event, token) {
+    const client = event.clientId ? await self.clients.get(event.clientId) : null;
+    if (!client || !/^[0-9a-f-]{36}$/i.test(token)) return new Response(null, { status: 404 });
+    const channel = new MessageChannel();
+    const answer = new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), E2EE_ANSWER_MS);
+        channel.port1.onmessage = (message) => {
+            clearTimeout(timer);
+            resolve(message.data);
+        };
+    });
+    client.postMessage({ type: "polaris:e2ee-range", token, range: event.request.headers.get("range") }, [channel.port2]);
+    const data = await answer;
+    if (!data || typeof data.status !== "number") return new Response(null, { status: 504 });
+    return new Response(data.body, { status: data.status, headers: data.headers });
+}
+
 self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+    // An encrypted Drive file being played (docs/drive-e2ee-proposal.md 3.4):
+    // the tab that opened it holds the key, so the range is asked of that tab,
+    // which fetches and opens only the sealed chunks it needs. Nothing is kept.
+    if (url.pathname.startsWith(E2EE_STREAM)) {
+        event.respondWith(e2eeRange(event, url.pathname.slice(E2EE_STREAM.length)));
+        return;
+    }
     // A build's scripts and styles, kept with the pages that use them: their
     // names are content hashes, so the kept copy is the same file.
     if (url.pathname.startsWith("/_next/static/")) {

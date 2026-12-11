@@ -39,6 +39,7 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown>): 
             const value = row[field] as string;
             if ("in" in rule) return (rule as { in: unknown[] }).in.includes(value);
             if ("gt" in rule) return value > (rule as { gt: string }).gt;
+            if ("not" in rule) return row[field] !== undefined && row[field] !== (rule as { not: unknown }).not;
             return false;
         }
         return row[field] === rule;
@@ -231,6 +232,20 @@ vi.mock("@/components/transfers/move-file", () => ({
 
 import * as nodes from "@/lib/drive/e2ee/nodes";
 import * as tree from "@/lib/drive/e2ee/tree-client";
+import * as zips from "@/lib/drive/e2ee/zip-client";
+import * as thumbs from "@/lib/drive/e2ee/thumbnails";
+import * as streams from "@/lib/drive/e2ee/stream-client";
+
+/** A service worker controlling the tab, answering the stream ping, while `on`. */
+const worker = vi.hoisted(() => ({ on: false }));
+vi.stubGlobal("navigator", {
+    get serviceWorker() {
+        return {
+            controller: worker.on ? { postMessage: (_message: unknown, ports: MessagePort[]) => ports[0]!.postMessage("polaris:e2ee-pong") } : null,
+            addEventListener: () => undefined
+        };
+    }
+});
 import { handleDriveE2ee } from "@/lib/drive/e2ee/handler";
 import { DELETE, GET, PUT } from "@/app/api/drive/e2ee/blob/route";
 
@@ -657,5 +672,84 @@ describe("encrypted Drive tree", () => {
         if ("error" in child) throw new Error(child.error);
         expect(await tree.moveNode(session, folder, child.id)).toEqual({ error: "cycle" });
         expect(await tree.moveNode(session, folder, folder.id)).toEqual({ error: "no-parent" });
+    });
+    it("streams any byte range of a file, verified, and refuses a stream whose header the server changed", async () => {
+        const session = await newSession();
+        const file = fileOf("film.mp4", 300_000, 5);
+        await tree.uploadFile(session, "root", new File([file], "film.mp4", { type: "video/mp4" }));
+        const [entry] = await listed(session, "root");
+        worker.on = true;
+        const url = await streams.openStream(session, entry!);
+        if (typeof url !== "string" || url === "tampered") throw new Error(String(url));
+        const token = url.slice(streams.STREAM_PREFIX.length);
+        const clear = new Uint8Array(await file.arrayBuffer());
+        const asked = await streams.answerRange(token, "bytes=70000-70099");
+        expect(asked.status).toBe(206);
+        expect(asked.headers["content-range"]).toBe("bytes 70000-70099/300000");
+        expect(Buffer.from(asked.body!).equals(Buffer.from(clear.slice(70000, 70100)))).toBe(true);
+        const tail = await streams.answerRange(token, "bytes=-10");
+        expect(Buffer.from(tail.body!).equals(Buffer.from(clear.slice(-10)))).toBe(true);
+        expect((await streams.answerRange(token, "bytes=400000-")).status).toBe(416);
+        streams.closeStream(url);
+        expect((await streams.answerRange(token, "bytes=0-1")).status).toBe(404);
+
+        const path = nodes.blobPath(fake.nodes.get(entry!.id)!.blobId as string);
+        const blob = fake.blobs.get(path)!.slice();
+        blob[3]! ^= 1;
+        fake.blobs.set(path, blob);
+        expect(await streams.openStream(session, entry!)).toBe("tampered");
+        worker.on = false;
+        expect(await streams.openStream(session, entry!)).toBeNull();
+    });
+
+    it("keeps a sealed thumbnail that opens only for its own file", async () => {
+        const session = await newSession();
+        await tree.uploadFile(session, "root", fileOf("a.bin", 10, 1));
+        await tree.uploadFile(session, "root", fileOf("b.bin", 10, 2));
+        const [a, b] = await listed(session, "root");
+        const picture = Uint8Array.from({ length: 900 }, (_, index) => index & 0xff);
+        const contentKey = await driveKeys.unwrapContentKey(session.folderKeys.get("root")!, Buffer.from(a!.node.wrappedKey, "base64url"), {
+            nodeId: a!.id,
+            versionId: a!.node.versionId!,
+            keyVersion: 1
+        });
+        const sealed = await thumbs.sealThumbnail(contentKey, { nodeId: a!.id, versionId: a!.node.versionId! }, picture);
+        expect(Buffer.from(sealed).includes(Buffer.from(picture.slice(0, 32)))).toBe(false);
+        const text = Buffer.from(sealed).toString("base64url");
+        const stored = await handleDriveE2ee(new Request("http://polaris.test/api/drive/e2ee", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "set-thumbnail", id: a!.id, thumbnail: text }) }));
+        expect(stored.status).toBe(200);
+        const asked = await handleDriveE2ee(new Request("http://polaris.test/api/drive/e2ee", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "thumbnails", ids: [a!.id, b!.id] }) }));
+        const answer = (await asked.json()) as { thumbnails: Record<string, string>; };
+        expect(Object.keys(answer.thumbnails)).toEqual([a!.id]);
+        const opened = await thumbs.openEntryThumbnail(session.folderKeys.get("root")!, a!, answer.thumbnails[a!.id]!);
+        expect(opened && Buffer.from(opened).equals(Buffer.from(picture))).toBe(true);
+        // Presented as another file's thumbnail, it does not open.
+        expect(await thumbs.openEntryThumbnail(session.folderKeys.get("root")!, b!, answer.thumbnails[a!.id]!)).toBeNull();
+    });
+
+    it("zips a folder with its subfolders from files it opened and verified", async () => {
+        const session = await newSession();
+        const top = await tree.createFolder(session, "root", "Trip");
+        if ("error" in top) throw new Error(top.error);
+        const inner = await tree.createFolder(session, top.id, "Day 1");
+        if ("error" in inner) throw new Error(inner.error);
+        const one = fileOf("plan.txt", 1000, 1);
+        const two = fileOf("map.bin", 70_000, 2);
+        await tree.uploadFile(session, top.id, one);
+        await tree.uploadFile(session, inner.id, two);
+        const [folder] = await listed(session, "root");
+        const zipped = await zips.zipFolder(session, folder!);
+        if (!(zipped instanceof Blob)) throw new Error(zipped.error);
+        const { default: JSZip } = await import("jszip");
+        const archive = await JSZip.loadAsync(await zipped.arrayBuffer());
+        expect(Buffer.from(await archive.file("plan.txt")!.async("uint8array")).equals(Buffer.from(await one.arrayBuffer()))).toBe(true);
+        expect(Buffer.from(await archive.file("Day 1/map.bin")!.async("uint8array")).equals(Buffer.from(await two.arrayBuffer()))).toBe(true);
+
+        const row = [...fake.nodes.values()].find((item) => item.parentId === inner.id)!;
+        const path = nodes.blobPath(row.blobId as string);
+        const blob = fake.blobs.get(path)!.slice();
+        blob[100]! ^= 1;
+        fake.blobs.set(path, blob);
+        expect(await zips.zipFolder(session, folder!)).toEqual({ error: "tampered" });
     });
 });

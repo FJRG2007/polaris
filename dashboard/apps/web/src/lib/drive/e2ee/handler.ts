@@ -62,9 +62,10 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
     const parsed = driveE2eeBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const body = parsed.data;
-    const reads = body.op === "state" || body.op === "grants" || body.op === "nodes" || body.op === "node";
+    const reads = body.op === "state" || body.op === "grants" || body.op === "nodes" || body.op === "node" || body.op === "thumbnails";
     if (!reads && user.viewingAs) return json({ error: "refused" }, 403);
-    const treeOp = body.op === "nodes" || body.op === "node" || body.op.endsWith("-node") || body.op.startsWith("create-f");
+    const treeOp =
+        body.op === "nodes" || body.op === "node" || body.op.endsWith("-node") || body.op.startsWith("create-f") || body.op === "set-thumbnail" || body.op === "thumbnails";
     if (treeOp && !(await sessionCan(user, reads ? "drive.read" : "drive.write"))) return json({ error: "refused" }, 403);
     try {
         switch (body.op) {
@@ -180,6 +181,15 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
                 // The one destructive step here, recorded by id: the name is sealed.
                 if (result === "deleted") await recordAudit({ actorId: user.id, action: "drive.e2ee.delete", targetType: "drive-e2ee-node", targetId: body.id, metadata: {} });
                 return result === "deleted" ? json({ deleted: true }) : json({ error: result }, 409);
+            }
+            case "set-thumbnail": {
+                const refusal = await nodes.writeRefusal(user.id, false);
+                if (refusal) return json({ error: refusal }, 409);
+                return (await nodes.setThumbnail(user.id, body.id, bytes(body.thumbnail))) ? json({ id: body.id }) : json(NOT_FOUND, 404);
+            }
+            case "thumbnails": {
+                const found = await nodes.thumbnails(user.id, body.ids);
+                return json({ thumbnails: Object.fromEntries([...found].map(([id, sealed]) => [id, text(sealed)])) });
             }
             case "refuse-grant":
             case "revoke-grant": {

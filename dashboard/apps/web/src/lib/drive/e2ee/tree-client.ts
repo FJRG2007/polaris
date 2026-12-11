@@ -14,6 +14,7 @@ import type { NodeView } from "./handler";
 import type { DriveE2eeBody } from "./schemas";
 import { sendFile } from "@/components/transfers/move-file";
 import { beginTransfer } from "@/components/transfers/transfer-store";
+import * as thumbs from "./thumbnails";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import * as driveKeys from "@polaris/chat-crypto/drive-keys";
 import * as content from "@polaris/chat-crypto/drive-content";
@@ -508,6 +509,13 @@ export async function uploadFile(
             return { error };
         }
         transfer.done();
+        // The preview is made here, while the clear file and its key are in
+        // hand, and sealed before it leaves (3.5). A file without one still opens.
+        const picture = await thumbs.makeThumbnail(file);
+        if (picture) {
+            const sealedThumb = await thumbs.sealThumbnail(contentKey, { nodeId: id, versionId }, picture);
+            await post<{ id: string }>({ op: "set-thumbnail", id, thumbnail: toText(sealedThumb) });
+        }
         return { id };
     } catch (error) {
         stop.abort();
@@ -847,4 +855,27 @@ export async function openPath(
         parent = id;
     }
     return trail;
+}
+
+/**
+ * Sealed thumbnails of these files, opened with their folder's key, as
+ * object URLs the caller revokes. Asked a screen at a time; a file without
+ * one, or one that does not open, is left out.
+ */
+export async function loadThumbnails(session: DriveSession, entries: ReadonlyArray<SealedEntry>): Promise<Map<string, string>> {
+    const wanted = entries.filter((entry) => entry.kind === "file" && thumbs.thumbnailable(entry.mimeType) && entry.node.versionId);
+    const urls = new Map<string, string>();
+    for (let at = 0; at < wanted.length; at += 100) {
+        const page = wanted.slice(at, at + 100);
+        const answer = await post<{ thumbnails: Record<string, string> }>({ op: "thumbnails", ids: page.map((entry) => entry.id) });
+        if (!answer.data) break;
+        for (const entry of page) {
+            const sealed = answer.data.thumbnails[entry.id];
+            const parentKey = session.folderKeys.get(entry.parentId);
+            if (!sealed || !parentKey) continue;
+            const picture = await thumbs.openEntryThumbnail(parentKey, entry, sealed);
+            if (picture) urls.set(entry.id, URL.createObjectURL(new Blob([picture as Uint8Array<ArrayBuffer>], { type: "image/webp" })));
+        }
+    }
+    return urls;
 }

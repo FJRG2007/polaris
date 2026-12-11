@@ -16,6 +16,8 @@
 import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import * as tree from "@/lib/drive/e2ee/tree-client";
+import * as streams from "@/lib/drive/e2ee/stream-client";
+import * as zips from "@/lib/drive/e2ee/zip-client";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ROOT_NODE_ID } from "@/lib/drive/e2ee/key-client";
 import { normalizeName } from "@polaris/chat-crypto/drive-keys";
@@ -132,6 +134,29 @@ export function EncryptedView({
     const [dropping, setDropping] = useState(false);
     const [dropOn, setDropOn] = useState<string | null>(null);
     const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget } | null>(null);
+    /** Thumbnails of the pictures listed, opened in this tab, by node id. */
+    const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, string>>(new Map());
+
+    useEffect(() => {
+        const open = session.current;
+        if (!open || !entries || entries.length === 0) return;
+        let gone = false;
+        void tree.loadThumbnails(open, entries).then((urls) => {
+            if (gone) {
+                for (const url of urls.values()) URL.revokeObjectURL(url);
+                return;
+            }
+            // The previous folder's pictures are let go once the new ones are drawn, so no row flashes empty.
+            setThumbnails((before) => {
+                for (const url of before.values()) URL.revokeObjectURL(url);
+                return urls;
+            });
+        });
+        return () => {
+            gone = true;
+        };
+    }, [entries]);
+    useEffect(() => () => setThumbnails((before) => (before.forEach((url) => URL.revokeObjectURL(url)), new Map())), []);
     const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
     const initialPath = useRef(path);
@@ -263,12 +288,34 @@ export function EncryptedView({
     };
 
     const download = async (entry: tree.SealedEntry) => {
+        if (entry.kind === "folder") return downloadZip(entry);
         const opened = await decrypt(entry);
         if (!opened || !entry.name) return;
-        const url = URL.createObjectURL(opened);
+        save(opened, entry.name);
+    };
+
+    /** A folder as one zip, built in this tab from files it opens and verifies. */
+    const downloadZip = async (folder: tree.SealedEntry) => {
+        const open = session.current;
+        if (!open || !folder.name) return;
+        setNotice(null);
+        setBusy(t("encrypted.zipping", { name: folder.name }));
+        const zipped = await zips.zipFolder(open, folder, {
+            onFile: (done, total) => setBusy(t("encrypted.zippingProgress", { name: folder.name ?? "", done, total }))
+        });
+        setBusy(null);
+        if (!(zipped instanceof Blob)) {
+            if (zipped.error !== "stopped") setNotice(t(`encrypted.errors.zip.${zipped.error === "too-big" ? "tooBig" : zipped.error === "too-many" ? "tooMany" : zipped.error}`));
+            return;
+        }
+        save(zipped, `${folder.name}.zip`);
+    };
+
+    const save = (blob: Blob, name: string) => {
+        const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = entry.name;
+        anchor.download = name;
         anchor.rel = "noopener";
         document.body.append(anchor);
         anchor.click();
@@ -280,21 +327,36 @@ export function EncryptedView({
     /** Open a file in the Drive viewer from its decrypted bytes; one the viewers cannot draw in the browser is downloaded. */
     const preview = async (entry: tree.SealedEntry) => {
         if (!entry.name || !previewable(entry.name)) return download(entry);
+        const target = { path: entry.id, name: entry.name, size: entry.size === null ? undefined : String(entry.size) };
+        const kind = viewerKind(entry.name);
+        const open = session.current;
+        // Audio and video play as they arrive and seek without downloading the
+        // whole file; anything else, or a tab with no worker to stream through,
+        // opens whole.
+        if (open && (kind === "video" || kind === "audio")) {
+            setNotice(null);
+            const streamed = await streams.openStream(open, entry);
+            if (streamed === "tampered") {
+                setNotice(t("encrypted.errors.tampered"));
+                return;
+            }
+            if (streamed) {
+                setViewing({ url: streamed, target });
+                return;
+            }
+        }
         const opened = await decrypt(entry);
         if (!opened) return;
         setViewing({
             url: URL.createObjectURL(opened),
-            target: {
-                path: entry.id,
-                name: entry.name,
-                size: entry.size === null ? undefined : String(entry.size)
-            }
+            target
         });
     };
 
     const closePreview = () => {
         setViewing((current) => {
-            if (current) URL.revokeObjectURL(current.url);
+            if (current?.url.startsWith(streams.STREAM_PREFIX)) streams.closeStream(current.url);
+            else if (current) URL.revokeObjectURL(current.url);
             return null;
         });
     };
@@ -591,6 +653,7 @@ export function EncryptedView({
                                 <EntryRow
                                     key={entry.id}
                                     entry={entry}
+                                    thumbnail={thumbnails.get(entry.id) ?? null}
                                     write={write}
                                     target={dropOn === entry.id}
                                     onOpen={() =>
@@ -868,6 +931,7 @@ function MoveDialog({
 
 function EntryRow({
     entry,
+    thumbnail,
     write,
     target,
     onOpen,
@@ -879,6 +943,8 @@ function EntryRow({
     onDropNode
 }: {
     entry: tree.SealedEntry;
+    /** An object URL of the file's opened thumbnail, when it has one. */
+    thumbnail: string | null;
     write: boolean;
     /** A dragged row is over this folder. */
     target: boolean;
@@ -919,7 +985,13 @@ function EntryRow({
                 else onDragTarget(false);
             }}
         >
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {thumbnail ? (
+                // An object URL of bytes opened in this tab; never a server address.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbnail} alt="" className="size-8 shrink-0 rounded object-cover" />
+            ) : (
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            )}
             <button
                 type="button"
                 className="min-w-0 flex-1 truncate text-start text-sm hover:underline disabled:no-underline disabled:opacity-70"
@@ -935,7 +1007,7 @@ function EntryRow({
             <span className="hidden shrink-0 text-sm text-muted-foreground md:inline">
                 {entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleDateString() : ""}
             </span>
-            {!write && !(entry.kind === "file" && readable) ? null : (
+            {!write && !readable ? null : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button
@@ -947,9 +1019,9 @@ function EntryRow({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        {entry.kind === "file" && readable ? (
+                        {readable ? (
                             <DropdownMenuItem onSelect={onDownload}>
-                                {t("encrypted.download")}
+                                {t(entry.kind === "folder" ? "encrypted.downloadZip" : "encrypted.download")}
                             </DropdownMenuItem>
                         ) : null}
                         {write && readable ? (

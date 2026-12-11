@@ -293,6 +293,22 @@ export async function deleteNode(userId: string, id: string): Promise<DeleteResu
     return "deleted";
 }
 
+/** Keep a file's sealed thumbnail. Replaces one already there: the newest device's preview wins. */
+export async function setThumbnail(userId: string, id: string, thumbnail: Uint8Array): Promise<boolean> {
+    const updated = await prisma.driveE2eeNode.updateMany({ where: { id, userId, kind: "file" }, data: { thumbnail } });
+    return updated.count === 1;
+}
+
+/** The sealed thumbnails of these files that have one, by id. */
+export async function thumbnails(userId: string, ids: ReadonlyArray<string>): Promise<Map<string, Uint8Array>> {
+    const rows = await prisma.driveE2eeNode.findMany({
+        where: { userId, id: { in: [...ids] }, kind: "file", thumbnail: { not: null } },
+        select: { id: true, thumbnail: true },
+        take: ids.length
+    });
+    return new Map(rows.flatMap((row) => (row.thumbnail ? [[row.id, row.thumbnail] as const] : [])));
+}
+
 /** Run `work` against this account's drive and give the session back after. */
 async function withDrive<T>(
     userId: string,
