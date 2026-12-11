@@ -34,7 +34,7 @@ assignees, priority, dates, tags and custom fields, subtasks and checklists,
 files, a conversation with mentions, the commits that mention it, and the time
 logged on it. From the same panel it can be shared - into a recent chat, with
 the people already on the task, with anyone found by search, or through the
-messaging apps an administrator connected, all in one send - or handed to a coding agent
+sender's own messaging apps, all in one send - or handed to a coding agent
 that works on a branch of its own and comments back where the work is.
 
 ## Planning

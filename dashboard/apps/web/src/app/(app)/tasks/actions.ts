@@ -1452,18 +1452,18 @@ export async function sendTaskShareAction(input: unknown): Promise<{
     }
 }
 
-/** The messaging apps an administrator connected that a task can go out
- *  through. Empty, never an error, for anybody else. */
+/** The sender's own messaging apps a task can go out through. Empty, never an
+ *  error, for somebody who has none. */
 export async function taskShareConnectorsAction(): Promise<{
     connectors: connectors.ShareConnector[];
 }> {
     const caller = await actor("tasks.read");
-    return { connectors: await connectors.shareConnectors(caller) };
+    return { connectors: await connectors.shareConnectors(caller.id) };
 }
 
-/** Send a task's name and private link to one recipient through a messaging
- *  app the sender, a current administrator, connected. The link only opens for
- *  people who could already read the task. */
+/** Send a task's name and private link to one recipient through one of the
+ *  sender's messaging apps. Anybody who can read the task may hand on the link
+ *  that only opens for people who could already read it. */
 export async function sendTaskToConnectorAction(input: unknown): Promise<{ error?: string }> {
     const caller = await actor("tasks.read");
     const parsed = connectors.shareConnectorSchema.safeParse(input);
