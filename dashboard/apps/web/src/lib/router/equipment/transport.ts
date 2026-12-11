@@ -63,7 +63,8 @@ function pinnedAgent(fingerprint: string): Agent {
         connect: (options, callback) =>
             base(options, (error, socket) => {
                 if (error || !socket) return callback(error ?? new Error("no socket"), null);
-                const presented = (socket as TLSSocket).getPeerCertificate?.()?.fingerprint256 ?? "";
+                const presented =
+                    (socket as TLSSocket).getPeerCertificate?.()?.fingerprint256 ?? "";
                 if (presented !== fingerprint) {
                     socket.destroy();
                     return callback(new PinMismatchError(presented), null);
@@ -88,8 +89,7 @@ function unwrap(error: unknown): unknown {
 export function httpTransport(fingerprint: string | null): Transport {
     const dispatcher = fingerprint ? pinnedAgent(fingerprint) : undefined;
     return async (request) => {
-        if (request.url.startsWith("https:") && !dispatcher)
-            throw new PinMismatchError("");
+        if (request.url.startsWith("https:") && !dispatcher) throw new PinMismatchError("");
         try {
             const response = await fetch(request.url, {
                 method: request.method,

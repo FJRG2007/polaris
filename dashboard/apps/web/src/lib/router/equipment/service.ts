@@ -23,7 +23,13 @@ import {
     type UnifiSessionStore,
     type UnifiStatus
 } from "./unifi";
-import { PinMismatchError, UnreachableError, httpTransport, readFingerprint, type Transport } from "./transport";
+import {
+    PinMismatchError,
+    UnreachableError,
+    httpTransport,
+    readFingerprint,
+    type Transport
+} from "./transport";
 import {
     MAX_EQUIPMENT,
     baseUrl,
@@ -138,7 +144,8 @@ function sessionStore(stored: StoredEquipment): UnifiSessionStore {
         },
         save: (session) => {
             for (const [other, entry] of unifiSessions)
-                if (other.startsWith(`${stored.id}:`) || entry.until <= Date.now()) unifiSessions.delete(other);
+                if (other.startsWith(`${stored.id}:`) || entry.until <= Date.now())
+                    unifiSessions.delete(other);
             if (session) unifiSessions.set(key, { session, until: Date.now() + SESSION_TTL_MS });
         }
     };
@@ -194,7 +201,9 @@ export function controllerOf(
 }
 
 /** The certificate a device presents, for the operator to accept before anything is sent. */
-export async function probeCertificate(input: unknown): Promise<{ fingerprint: string; port: number }> {
+export async function probeCertificate(
+    input: unknown
+): Promise<{ fingerprint: string; port: number }> {
     const parsed = equipmentInputSchema.parse({ ...(input as object), fingerprint: null });
     const port = parsed.port ?? defaultPort(parsed.kind, parsed.scheme);
     try {

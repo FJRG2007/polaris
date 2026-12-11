@@ -3,7 +3,11 @@
  * vendors' documentation shows, and keeps every request it was sent.
  */
 
-import type { Transport, TransportAnswer, TransportRequest } from "@/lib/router/equipment/transport";
+import type {
+    Transport,
+    TransportAnswer,
+    TransportRequest
+} from "@/lib/router/equipment/transport";
 
 export interface Recorded {
     readonly status?: number;
@@ -34,7 +38,12 @@ export function replay(...routes: Route[]): Transport & { sent: TransportRequest
                           : JSON.stringify(answer.body)
             };
         }
-        return { status: 404, cookies: [], header: () => null, text: '{"error":404,"message":"Not Found"}' };
+        return {
+            status: 404,
+            cookies: [],
+            header: () => null,
+            text: '{"error":404,"message":"Not Found"}'
+        };
     };
     return Object.assign(transport, { sent });
 }
@@ -59,27 +68,99 @@ export const ROS_RESOURCE = {
 export const ROS_INTERFACES = [
     { ".id": "*1", name: "ether1", type: "ether", running: "true", disabled: "false", mtu: "1500" },
     { ".id": "*2", name: "ether2", type: "ether", running: "true", disabled: "false", mtu: "1500" },
-    { ".id": "*3", name: "ether3", type: "ether", running: "false", disabled: "false", mtu: "1500" },
-    { ".id": "*11", name: "sfp-sfpplus1", type: "ether", running: "true", disabled: "false", mtu: "1500" },
-    { ".id": "*12", name: "sfp-sfpplus2", type: "ether", running: "false", disabled: "true", mtu: "1500" },
-    { ".id": "*20", name: "bridge", type: "bridge", running: "true", disabled: "false", mtu: "1500" }
+    {
+        ".id": "*3",
+        name: "ether3",
+        type: "ether",
+        running: "false",
+        disabled: "false",
+        mtu: "1500"
+    },
+    {
+        ".id": "*11",
+        name: "sfp-sfpplus1",
+        type: "ether",
+        running: "true",
+        disabled: "false",
+        mtu: "1500"
+    },
+    {
+        ".id": "*12",
+        name: "sfp-sfpplus2",
+        type: "ether",
+        running: "false",
+        disabled: "true",
+        mtu: "1500"
+    },
+    {
+        ".id": "*20",
+        name: "bridge",
+        type: "bridge",
+        running: "true",
+        disabled: "false",
+        mtu: "1500"
+    }
 ];
 
 export const ROS_ADDRESSES = [
     { ".id": "*1", address: "192.168.88.1/24", interface: "bridge", disabled: "false" },
-    { ".id": "*2", address: "100.79.12.4/10", interface: "ether2", disabled: "false", dynamic: "true" },
-    { ".id": "*3", address: "203.0.113.20/24", interface: "ether1", disabled: "false", dynamic: "true" }
+    {
+        ".id": "*2",
+        address: "100.79.12.4/10",
+        interface: "ether2",
+        disabled: "false",
+        dynamic: "true"
+    },
+    {
+        ".id": "*3",
+        address: "203.0.113.20/24",
+        interface: "ether1",
+        disabled: "false",
+        dynamic: "true"
+    }
 ];
 
 export const ROS_DHCP_CLIENTS = [
-    { ".id": "*1", interface: "ether1", status: "bound", address: "203.0.113.20/24", gateway: "203.0.113.1" },
-    { ".id": "*2", interface: "ether2", status: "bound", address: "100.79.12.4/10", gateway: "100.64.0.1" }
+    {
+        ".id": "*1",
+        interface: "ether1",
+        status: "bound",
+        address: "203.0.113.20/24",
+        gateway: "203.0.113.1"
+    },
+    {
+        ".id": "*2",
+        interface: "ether2",
+        status: "bound",
+        address: "100.79.12.4/10",
+        gateway: "100.64.0.1"
+    }
 ];
 
 export const ROS_ROUTES = [
-    { ".id": "*80000001", "dst-address": "0.0.0.0/0", gateway: "203.0.113.1", active: "true", dynamic: "true", distance: "1" },
-    { ".id": "*80000002", "dst-address": "0.0.0.0/0", gateway: "100.64.0.1", active: "false", dynamic: "true", distance: "2" },
-    { ".id": "*80000003", "dst-address": "192.168.88.0/24", gateway: "bridge", active: "true", dynamic: "true" }
+    {
+        ".id": "*80000001",
+        "dst-address": "0.0.0.0/0",
+        gateway: "203.0.113.1",
+        active: "true",
+        dynamic: "true",
+        distance: "1"
+    },
+    {
+        ".id": "*80000002",
+        "dst-address": "0.0.0.0/0",
+        gateway: "100.64.0.1",
+        active: "false",
+        dynamic: "true",
+        distance: "2"
+    },
+    {
+        ".id": "*80000003",
+        "dst-address": "192.168.88.0/24",
+        gateway: "bridge",
+        active: "true",
+        dynamic: "true"
+    }
 ];
 
 /* UniFi controller replies, wrapped the way the controller wraps every answer. */
@@ -102,7 +183,14 @@ export const UNIFI_DEVICES = [
         uptime: 3600,
         num_sta: 12
     },
-    { _id: "65a000000000000000000002", mac: "ac:8b:a9:00:00:02", model: "U7PRO", type: "uap", state: 2, adopted: false }
+    {
+        _id: "65a000000000000000000002",
+        mac: "ac:8b:a9:00:00:02",
+        model: "U7PRO",
+        type: "uap",
+        state: 2,
+        adopted: false
+    }
 ];
 
 export const UNIFI_WLANS = [
@@ -119,6 +207,12 @@ export const UNIFI_WLANS = [
 ];
 
 export const UNIFI_NETWORKS = [
-    { _id: "65a000000000000000000020", name: "Home", purpose: "vlan-only", vlan_enabled: true, vlan: 10 },
+    {
+        _id: "65a000000000000000000020",
+        name: "Home",
+        purpose: "vlan-only",
+        vlan_enabled: true,
+        vlan: 10
+    },
     { _id: "65a000000000000000000021", name: "Default", purpose: "corporate" }
 ];

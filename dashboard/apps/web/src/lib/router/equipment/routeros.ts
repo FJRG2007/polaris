@@ -86,7 +86,11 @@ export class RouterOs {
             body: body === undefined ? undefined : JSON.stringify(body)
         });
         if (answer.status >= 300)
-            throw new RouterOsError(refusalOf(answer.status), answer.status, errorDetail(answer.text));
+            throw new RouterOsError(
+                refusalOf(answer.status),
+                answer.status,
+                errorDetail(answer.text)
+            );
         if (answer.text.trim() === "") return null;
         try {
             return JSON.parse(answer.text);

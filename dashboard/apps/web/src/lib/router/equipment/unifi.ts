@@ -151,7 +151,8 @@ export class UnifiController {
                     unifiOs: true
                 };
             if (answer.status === 401 || answer.status === 403) throw new UnifiError("auth", "");
-            if (this.target.unifiOs === true) throw new UnifiError("unexpected", `${answer.status}`);
+            if (this.target.unifiOs === true)
+                throw new UnifiError("unexpected", `${answer.status}`);
         }
         const answer = await this.transport({
             method: "POST",
