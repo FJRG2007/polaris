@@ -27,6 +27,7 @@
  */
 
 import { AGENT_GATE_MODES, type AgentGateMode } from "./agents.js";
+import { DEFAULT_SUBAGENT_MODELS, parseSubagentModels, type SubagentModels } from "./subagent-models.js";
 
 /**
  * The version of Enigma every session and every runner run installs, unless a
@@ -116,6 +117,11 @@ export interface EnigmaSettings {
      * decides the whole list: a list is one answer, not several settings.
      */
     readonly skillsOff?: readonly string[] | null;
+    /**
+     * Which model each subagent runs on: by task (the default) or one model for
+     * all. One answer per tier, like `skillsOff`.
+     */
+    readonly subagentModels?: SubagentModels | null;
 }
 
 /** Nothing decided at this tier. */
@@ -125,7 +131,8 @@ export const INHERIT_ENIGMA: EnigmaSettings = {
     gate: null,
     version: null,
     config: null,
-    skillsOff: null
+    skillsOff: null,
+    subagentModels: null
 };
 
 /** Everything decided, and every default it is decided to. On rather than off:
@@ -138,7 +145,8 @@ export const DEFAULT_ENIGMA: Required<{
     gate: "checks",
     version: "",
     config: {},
-    skillsOff: []
+    skillsOff: [],
+    subagentModels: DEFAULT_SUBAGENT_MODELS
 };
 
 /** A fully decided setup, with nothing left to ask anybody. */
@@ -179,7 +187,8 @@ export function resolveEnigma(
         gate: first("gate") ?? DEFAULT_ENIGMA.gate,
         version: first("version") ?? DEFAULT_ENIGMA.version,
         config,
-        skillsOff: first("skillsOff") ?? DEFAULT_ENIGMA.skillsOff
+        skillsOff: first("skillsOff") ?? DEFAULT_ENIGMA.skillsOff,
+        subagentModels: first("subagentModels") ?? DEFAULT_ENIGMA.subagentModels
     };
 }
 
@@ -334,7 +343,8 @@ export function parseEnigmaSettings(raw: string | null | undefined): EnigmaSetti
             ? record.skillsOff
                   .filter((name): name is string => typeof name === "string" && ENIGMA_SKILL_NAME.test(name))
                   .slice(0, ENIGMA_SKILLS_OFF_MOST)
-            : null
+            : null,
+        subagentModels: parseSubagentModels(record.subagentModels)
     };
 }
 

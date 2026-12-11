@@ -42,6 +42,7 @@ export { WebhookAddress } from "./webhook-fields";
 import { NoticeDeliveryFields } from "@/components/automations/notice-delivery-fields";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { AppStepFields } from "./app-step-fields";
+import { PackageFields } from "./package-fields";
 import { appStepView } from "../app-step-words";
 import {
     ConditionEditor,
@@ -100,6 +101,7 @@ export const STEP_TYPES = [
     "core.answer",
     "core.set",
     "core.code",
+    "core.package",
     "core.announce",
     "core.stop"
 ] as const;
@@ -174,6 +176,7 @@ export const DEFAULT_CONFIG: Record<string, () => unknown> = {
     "core.askAgent": () => ({ agentId: "", prompt: "" }),
     ...POLAR_NODE_DEFAULTS,
     "core.code": () => ({ code: CODE_TEMPLATES.filter, items: "" }),
+    "core.package": () => ({ package: "", action: "", version: 1, connectionId: "", input: {} }),
     "core.chat": () => ({
         preset: "slack",
         secretId: "",
@@ -470,6 +473,15 @@ export function NodeFields({
             return <AiDecideFields config={config} set={set} />;
         case "core.aiExtract":
             return <AiExtractFields config={config} set={set} />;
+        case "core.package":
+            return (
+                <PackageFields
+                    config={config}
+                    setConfig={setConfig}
+                    disabled={!detail.canEdit}
+                    connection={(kinds, value, onPick) => secretPick(value, kinds, onPick)}
+                />
+            );
         case "core.code":
             return <CodeFields config={config} set={set} />;
         case "core.connectivity":

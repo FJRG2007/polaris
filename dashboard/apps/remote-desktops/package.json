@@ -1,12 +1,12 @@
 {
     "name": "@polaris-app/remote-desktops",
-    "version": "0.1.0",
+    "version": "0.1.2",
     "private": true,
     "type": "module",
     "description": "Remote desktops: the office computers a person may use, opened in the browser over RDP or VNC, or a Polaris server's terminal over SSH. An installable Polaris app.",
     "polaris": {
         "id": "remote-desktops",
-        "hostApi": "1.10",
+        "hostApi": "1.20",
         "extension": "src/lib/remote-desktops-extension.ts#remoteDesktopsExtension",
         "integrations": {
             "screenKinds": [
@@ -75,6 +75,12 @@
                     "writes": true
                 }
             ],
+            "feeds": {
+                "provides": [],
+                "consumes": [
+                    "cloud-power/1"
+                ]
+            },
             "coreTables": true,
             "category": "Productivity",
             "icon": "Monitor",
@@ -91,8 +97,85 @@
                     "en-US": "Open your office computers in the browser",
                     "es-ES": "Abre los equipos de la oficina en el navegador"
                 }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Computers",
+                        "es-ES": "Equipos"
+                    },
+                    "path": "/remote-desktops",
+                    "icon": "Monitor",
+                    "permission": "remote-desktops.use",
+                    "keywords": [
+                        {
+                            "en-US": "rdp"
+                        },
+                        {
+                            "en-US": "vnc"
+                        },
+                        {
+                            "en-US": "ssh"
+                        },
+                        {
+                            "en-US": "remote desktop",
+                            "es-ES": "escritorio remoto"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Networks",
+                        "es-ES": "Redes"
+                    },
+                    "path": "/remote-desktops/networks",
+                    "icon": "Globe",
+                    "permission": "remote-desktops.use",
+                    "keywords": [
+                        {
+                            "en-US": "jump host",
+                            "es-ES": "host de salto"
+                        },
+                        {
+                            "en-US": "network path",
+                            "es-ES": "ruta de red"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Connection log",
+                        "es-ES": "Registro"
+                    },
+                    "path": "/remote-desktops/activity",
+                    "icon": "History",
+                    "permission": "remote-desktops.manage",
+                    "keywords": [
+                        {
+                            "en-US": "sessions",
+                            "es-ES": "sesiones"
+                        },
+                        {
+                            "en-US": "audit",
+                            "es-ES": "auditoría"
+                        }
+                    ]
+                }
+            ]
+        },
+        "orgPermissionDefs": [
+            {
+                "key": "remote-desktops.manage",
+                "label": {
+                    "en-US": "Manage the organization's remote desktops",
+                    "es-ES": "Gestionar los escritorios remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
             }
-        }
+        ]
     },
     "dependencies": {
         "@devolutions/iron-remote-desktop": "0.12.0",

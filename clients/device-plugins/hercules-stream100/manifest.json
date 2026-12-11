@@ -115,8 +115,8 @@
         {
             "group": "device",
             "label": {
-                "en-US": "Switch to the other page",
-                "es-ES": "Cambiar a la otra página"
+                "en-US": "Turn the page",
+                "es-ES": "Pasar de página"
             },
             "value": "device:page"
         },
@@ -139,8 +139,88 @@
         {
             "group": "device",
             "label": {
-                "en-US": "Nothing (even on page 2)",
-                "es-ES": "Nada (también en la página 2)"
+                "en-US": "Go to page 1",
+                "es-ES": "Ir a la página 1"
+            },
+            "value": "device:page.goto.1"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 2",
+                "es-ES": "Ir a la página 2"
+            },
+            "value": "device:page.goto.2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 3",
+                "es-ES": "Ir a la página 3"
+            },
+            "value": "device:page.goto.3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 4",
+                "es-ES": "Ir a la página 4"
+            },
+            "value": "device:page.goto.4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 5",
+                "es-ES": "Ir a la página 5"
+            },
+            "value": "device:page.goto.5"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 6",
+                "es-ES": "Ir a la página 6"
+            },
+            "value": "device:page.goto.6"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 7",
+                "es-ES": "Ir a la página 7"
+            },
+            "value": "device:page.goto.7"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 8",
+                "es-ES": "Ir a la página 8"
+            },
+            "value": "device:page.goto.8"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 9",
+                "es-ES": "Ir a la página 9"
+            },
+            "value": "device:page.goto.9"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 10",
+                "es-ES": "Ir a la página 10"
+            },
+            "value": "device:page.goto.10"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Nothing",
+                "es-ES": "Nada"
             },
             "value": "device:none"
         },
@@ -332,8 +412,8 @@
         },
         {
             "hint": {
-                "en-US": "For knobs set to Programs I pick: the knob, then its programs, as 2: Brave Browser, Spotify; 4: VLC",
-                "es-ES": "Para ruedas con Programas que elijo: la rueda y sus programas, como 2: Brave Browser, Spotify; 4: VLC"
+                "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
+                "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
             },
             "key": "programs",
             "label": {
@@ -371,18 +451,6 @@
             "label": {
                 "en-US": "Look",
                 "es-ES": "Aspecto"
-            },
-            "look": "rows"
-        },
-        {
-            "hint": {
-                "en-US": "What the controls do after a button that switches pages. Empty or Same as page 1 keeps page 1's.",
-                "es-ES": "Lo que hacen los controles tras un botón que cambia de página. Vacío o Igual que la página 1 deja lo de la 1."
-            },
-            "key": "page2",
-            "label": {
-                "en-US": "Second page",
-                "es-ES": "Segunda página"
             },
             "look": "rows"
         },
@@ -567,6 +635,9 @@
         },
         {
             "default": "calls",
+            "formerly": {
+                "2": "page2Knob1"
+            },
             "group": "knobs",
             "key": "knob1",
             "kind": "choice",
@@ -638,10 +709,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "music",
+            "formerly": {
+                "2": "page2Knob2"
+            },
             "group": "knobs",
             "key": "knob2",
             "kind": "choice",
@@ -713,10 +788,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "games",
+            "formerly": {
+                "2": "page2Knob3"
+            },
             "group": "knobs",
             "key": "knob3",
             "kind": "choice",
@@ -788,10 +867,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": "output",
+            "formerly": {
+                "2": "page2Knob4"
+            },
             "group": "knobs",
             "key": "knob4",
             "kind": "choice",
@@ -863,10 +946,14 @@
                     },
                     "value": "none"
                 }
-            ]
+            ],
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press1"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -877,10 +964,15 @@
             "label": {
                 "en-US": "Press knob 1",
                 "es-ES": "Pulsar rueda 1"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press2"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -891,10 +983,15 @@
             "label": {
                 "en-US": "Press knob 2",
                 "es-ES": "Pulsar rueda 2"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press3"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -905,10 +1002,15 @@
             "label": {
                 "en-US": "Press knob 3",
                 "es-ES": "Pulsar rueda 3"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": null,
+            "formerly": {
+                "2": "page2Press4"
+            },
             "group": "knobs",
             "hint": {
                 "en-US": "Nothing mutes what the knob turns.",
@@ -919,47 +1021,133 @@
             "label": {
                 "en-US": "Press knob 4",
                 "es-ES": "Pulsar rueda 4"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.mic",
+            "formerly": {
+                "2": "page2Button1"
+            },
             "group": "buttons",
             "key": "button1",
             "kind": "action",
             "label": {
                 "en-US": "Button 1",
                 "es-ES": "Botón 1"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.deafen",
+            "formerly": {
+                "2": "page2Button2"
+            },
             "group": "buttons",
             "key": "button2",
             "kind": "action",
             "label": {
                 "en-US": "Button 2",
                 "es-ES": "Botón 2"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.camera",
+            "formerly": {
+                "2": "page2Button3"
+            },
             "group": "buttons",
             "key": "button3",
             "kind": "action",
             "label": {
                 "en-US": "Button 3",
                 "es-ES": "Botón 3"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": "call.hangup",
+            "formerly": {
+                "2": "page2Button4"
+            },
             "group": "buttons",
             "key": "button4",
             "kind": "action",
             "label": {
                 "en-US": "Button 4",
                 "es-ES": "Botón 4"
-            }
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold1",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 1",
+                "es-ES": "Mantener el botón 1"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold2",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 2",
+                "es-ES": "Mantener el botón 2"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold3",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 3",
+                "es-ES": "Mantener el botón 3"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold4",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 4",
+                "es-ES": "Mantener el botón 4"
+            },
+            "pageDefault": null,
+            "paged": true
         },
         {
             "default": 2,
@@ -1001,6 +1189,59 @@
             "max": 24,
             "min": 0,
             "step": 1
+        },
+        {
+            "default": "polaris",
+            "group": "screen",
+            "hint": {
+                "en-US": "What the screen shows while this computer is locked, so nothing on it is read from the desk.",
+                "es-ES": "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."
+            },
+            "key": "lockScreen",
+            "kind": "choice",
+            "label": {
+                "en-US": "When the computer is locked",
+                "es-ES": "Con el equipo bloqueado"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "The Polaris logo",
+                        "es-ES": "El logo de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
+                        "en-US": "My image",
+                        "es-ES": "Mi imagen"
+                    },
+                    "value": "image"
+                },
+                {
+                    "label": {
+                        "en-US": "Keep showing the page",
+                        "es-ES": "Seguir mostrando la página"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "screen",
+            "height": 272,
+            "hint": {
+                "en-US": "Shown at 480 x 272 when \"My image\" is chosen.",
+                "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
+            },
+            "key": "lockImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Lock screen image",
+                "es-ES": "Imagen de bloqueo"
+            },
+            "width": 480
         },
         {
             "default": "mixer",
@@ -1153,6 +1394,9 @@
         },
         {
             "default": "",
+            "formerly": {
+                "2": "page2Programs"
+            },
             "group": "programs",
             "hint": {
                 "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
@@ -1164,7 +1408,8 @@
                 "en-US": "Programs",
                 "es-ES": "Programas"
             },
-            "maxLength": 200
+            "maxLength": 200,
+            "paged": true
         },
         {
             "default": "",
@@ -1527,429 +1772,6 @@
             ]
         },
         {
-            "default": "same",
-            "group": "page2",
-            "key": "page2Knob1",
-            "kind": "choice",
-            "label": {
-                "en-US": "Knob 1",
-                "es-ES": "Rueda 1"
-            },
-            "options": [
-                {
-                    "label": {
-                        "en-US": "Same as page 1",
-                        "es-ES": "Igual que la página 1"
-                    },
-                    "value": "same"
-                },
-                {
-                    "label": {
-                        "en-US": "Calls",
-                        "es-ES": "Llamadas"
-                    },
-                    "value": "calls"
-                },
-                {
-                    "label": {
-                        "en-US": "Music",
-                        "es-ES": "Música"
-                    },
-                    "value": "music"
-                },
-                {
-                    "label": {
-                        "en-US": "Games",
-                        "es-ES": "Juegos"
-                    },
-                    "value": "games"
-                },
-                {
-                    "label": {
-                        "en-US": "Browser",
-                        "es-ES": "Navegador"
-                    },
-                    "value": "browser"
-                },
-                {
-                    "label": {
-                        "en-US": "System sounds",
-                        "es-ES": "Sonidos del sistema"
-                    },
-                    "value": "system"
-                },
-                {
-                    "label": {
-                        "en-US": "Other apps",
-                        "es-ES": "Otras apps"
-                    },
-                    "value": "other"
-                },
-                {
-                    "label": {
-                        "en-US": "Programs I pick",
-                        "es-ES": "Programas que elijo"
-                    },
-                    "value": "apps"
-                },
-                {
-                    "label": {
-                        "en-US": "Whole output",
-                        "es-ES": "Toda la salida"
-                    },
-                    "value": "output"
-                },
-                {
-                    "label": {
-                        "en-US": "Nothing",
-                        "es-ES": "Nada"
-                    },
-                    "value": "none"
-                }
-            ]
-        },
-        {
-            "default": "same",
-            "group": "page2",
-            "key": "page2Knob2",
-            "kind": "choice",
-            "label": {
-                "en-US": "Knob 2",
-                "es-ES": "Rueda 2"
-            },
-            "options": [
-                {
-                    "label": {
-                        "en-US": "Same as page 1",
-                        "es-ES": "Igual que la página 1"
-                    },
-                    "value": "same"
-                },
-                {
-                    "label": {
-                        "en-US": "Calls",
-                        "es-ES": "Llamadas"
-                    },
-                    "value": "calls"
-                },
-                {
-                    "label": {
-                        "en-US": "Music",
-                        "es-ES": "Música"
-                    },
-                    "value": "music"
-                },
-                {
-                    "label": {
-                        "en-US": "Games",
-                        "es-ES": "Juegos"
-                    },
-                    "value": "games"
-                },
-                {
-                    "label": {
-                        "en-US": "Browser",
-                        "es-ES": "Navegador"
-                    },
-                    "value": "browser"
-                },
-                {
-                    "label": {
-                        "en-US": "System sounds",
-                        "es-ES": "Sonidos del sistema"
-                    },
-                    "value": "system"
-                },
-                {
-                    "label": {
-                        "en-US": "Other apps",
-                        "es-ES": "Otras apps"
-                    },
-                    "value": "other"
-                },
-                {
-                    "label": {
-                        "en-US": "Programs I pick",
-                        "es-ES": "Programas que elijo"
-                    },
-                    "value": "apps"
-                },
-                {
-                    "label": {
-                        "en-US": "Whole output",
-                        "es-ES": "Toda la salida"
-                    },
-                    "value": "output"
-                },
-                {
-                    "label": {
-                        "en-US": "Nothing",
-                        "es-ES": "Nada"
-                    },
-                    "value": "none"
-                }
-            ]
-        },
-        {
-            "default": "same",
-            "group": "page2",
-            "key": "page2Knob3",
-            "kind": "choice",
-            "label": {
-                "en-US": "Knob 3",
-                "es-ES": "Rueda 3"
-            },
-            "options": [
-                {
-                    "label": {
-                        "en-US": "Same as page 1",
-                        "es-ES": "Igual que la página 1"
-                    },
-                    "value": "same"
-                },
-                {
-                    "label": {
-                        "en-US": "Calls",
-                        "es-ES": "Llamadas"
-                    },
-                    "value": "calls"
-                },
-                {
-                    "label": {
-                        "en-US": "Music",
-                        "es-ES": "Música"
-                    },
-                    "value": "music"
-                },
-                {
-                    "label": {
-                        "en-US": "Games",
-                        "es-ES": "Juegos"
-                    },
-                    "value": "games"
-                },
-                {
-                    "label": {
-                        "en-US": "Browser",
-                        "es-ES": "Navegador"
-                    },
-                    "value": "browser"
-                },
-                {
-                    "label": {
-                        "en-US": "System sounds",
-                        "es-ES": "Sonidos del sistema"
-                    },
-                    "value": "system"
-                },
-                {
-                    "label": {
-                        "en-US": "Other apps",
-                        "es-ES": "Otras apps"
-                    },
-                    "value": "other"
-                },
-                {
-                    "label": {
-                        "en-US": "Programs I pick",
-                        "es-ES": "Programas que elijo"
-                    },
-                    "value": "apps"
-                },
-                {
-                    "label": {
-                        "en-US": "Whole output",
-                        "es-ES": "Toda la salida"
-                    },
-                    "value": "output"
-                },
-                {
-                    "label": {
-                        "en-US": "Nothing",
-                        "es-ES": "Nada"
-                    },
-                    "value": "none"
-                }
-            ]
-        },
-        {
-            "default": "same",
-            "group": "page2",
-            "key": "page2Knob4",
-            "kind": "choice",
-            "label": {
-                "en-US": "Knob 4",
-                "es-ES": "Rueda 4"
-            },
-            "options": [
-                {
-                    "label": {
-                        "en-US": "Same as page 1",
-                        "es-ES": "Igual que la página 1"
-                    },
-                    "value": "same"
-                },
-                {
-                    "label": {
-                        "en-US": "Calls",
-                        "es-ES": "Llamadas"
-                    },
-                    "value": "calls"
-                },
-                {
-                    "label": {
-                        "en-US": "Music",
-                        "es-ES": "Música"
-                    },
-                    "value": "music"
-                },
-                {
-                    "label": {
-                        "en-US": "Games",
-                        "es-ES": "Juegos"
-                    },
-                    "value": "games"
-                },
-                {
-                    "label": {
-                        "en-US": "Browser",
-                        "es-ES": "Navegador"
-                    },
-                    "value": "browser"
-                },
-                {
-                    "label": {
-                        "en-US": "System sounds",
-                        "es-ES": "Sonidos del sistema"
-                    },
-                    "value": "system"
-                },
-                {
-                    "label": {
-                        "en-US": "Other apps",
-                        "es-ES": "Otras apps"
-                    },
-                    "value": "other"
-                },
-                {
-                    "label": {
-                        "en-US": "Programs I pick",
-                        "es-ES": "Programas que elijo"
-                    },
-                    "value": "apps"
-                },
-                {
-                    "label": {
-                        "en-US": "Whole output",
-                        "es-ES": "Toda la salida"
-                    },
-                    "value": "output"
-                },
-                {
-                    "label": {
-                        "en-US": "Nothing",
-                        "es-ES": "Nada"
-                    },
-                    "value": "none"
-                }
-            ]
-        },
-        {
-            "default": "",
-            "group": "page2",
-            "hint": {
-                "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
-                "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
-            },
-            "key": "page2Programs",
-            "kind": "text",
-            "label": {
-                "en-US": "Programs",
-                "es-ES": "Programas"
-            },
-            "maxLength": 200
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button1",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 1",
-                "es-ES": "Botón 1"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button2",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 2",
-                "es-ES": "Botón 2"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button3",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 3",
-                "es-ES": "Botón 3"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Button4",
-            "kind": "action",
-            "label": {
-                "en-US": "Button 4",
-                "es-ES": "Botón 4"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press1",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 1",
-                "es-ES": "Pulsar rueda 1"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press2",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 2",
-                "es-ES": "Pulsar rueda 2"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press3",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 3",
-                "es-ES": "Pulsar rueda 3"
-            }
-        },
-        {
-            "default": null,
-            "group": "page2",
-            "key": "page2Press4",
-            "kind": "action",
-            "label": {
-                "en-US": "Press knob 4",
-                "es-ES": "Pulsar rueda 4"
-            }
-        },
-        {
             "default": "12",
             "group": "deviceActions",
             "key": "muteSelected",
@@ -2198,6 +2020,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.39",
+    "version": "0.1.45",
     "view": "view/index.html"
 }

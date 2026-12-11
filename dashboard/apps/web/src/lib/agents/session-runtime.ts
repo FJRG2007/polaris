@@ -275,6 +275,9 @@ interface Bootstrap {
     /** The native agent's launch variables (`native-launch.ts`), empty for
      *  every other tool. */
     readonly nativeEnv: Record<string, string>;
+    /** The Claude Code variables that pin every subagent to one model
+     *  ("One model"), empty otherwise (`subagentRouting`). */
+    readonly subagentEnv: Record<string, string>;
 }
 
 /**
@@ -421,13 +424,20 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // GitHub would be refusing over a repository nobody named.
     const githubToken = session.repoFullName ? await cloneToken(session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
-    const agentFiles = await repoAgentFilesFor(session, githubToken);
+    const enigma = await resolveSessionEnigma(session.id);
+    // Per-role subagent models (Claude Code's `model` frontmatter), unless
+    // Enigma already routes subagents for this session.
+    const routing = subagentRouting(session.cli, enigma);
+    const agentFiles = await repoAgentFilesFor(
+        session,
+        githubToken,
+        routing.definitions ? core.subagentDefinitionFiles(enigma.subagentModels, session.modelChoice?.model ?? null) : {}
+    );
 
     const base = (await appBaseUrl()).replace(/\/+$/, "");
     const ingest = `${base}/api/agents/sessions/${session.id}/events`;
     const mcp = `${base}/api/mcp`;
     const credential = `${base}/api/agents/sessions/${session.id}/git-credential`;
-    const enigma = await resolveSessionEnigma(session.id);
     // The person's subagent sizing; unreadable is every default.
     const sizing = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
     const maxAgents = sizing?.maxConcurrentAgents ?? null;
@@ -612,9 +622,11 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
                       modelChoice: session.modelChoice,
                       effort: session.effort,
                       place: session.place,
-                      repoFullName: session.repoFullName
+                      repoFullName: session.repoFullName,
+                      ...(core.enigmaRoutesSubagents(enigma) ? {} : { subagentModels: enigma.subagentModels })
                   })
-                : {}
+                : {},
+        subagentEnv: routing.env ? core.subagentEnv(enigma.subagentModels) : {}
     };
 }
 
@@ -919,14 +931,16 @@ async function cloneToken(repoFullName: string): Promise<string> {
  */
 export async function repoAgentFilesFor(
     session: Pick<SessionView, "repoFullName" | "baseRef">,
-    token: string
+    token: string,
+    defaults: Record<string, string> = {}
 ): Promise<string> {
     const [owner, name] = session.repoFullName.split("/");
     if (!owner || !name) return "";
     const files = await repoAgentFiles({ owner, name, token: token || null }, session.baseRef || null, [
         ".polaris/agents"
     ]).catch(() => []);
-    const rendered = sessionAgentFiles(files);
+    // Polaris's own role definitions first: the repository's win on a clash.
+    const rendered = { ...defaults, ...sessionAgentFiles(files) };
     return Object.keys(rendered).length > 0 ? asFile(JSON.stringify(rendered)) : "";
 }
 
@@ -1089,6 +1103,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         POLARIS_PREVIEW_BASE: boot.previewBase,
         ...sizingEnv(boot),
         ...boot.nativeEnv,
+        ...boot.subagentEnv,
         ...boot.autonomyEnv,
         // The egress proxy, where the network is restricted: after everything
         // of the environment's, so nothing it sets can point elsewhere.
@@ -1114,6 +1129,21 @@ export function sizingBoot(
         maxAgents: maxAgents === null ? "" : String(maxAgents),
         concurrencyEnv: core.agentConcurrencyEnv(cliId, maxAgents)
     };
+}
+
+/**
+ * How a session's subagent models are set, from the tier setting. Only Claude
+ * Code takes either route, and neither when Enigma's own routing is on for the
+ * session (it already picks them). "By task" ships agent definitions with a
+ * model each; "One model" sets the tool's variables. Pure, so asserted.
+ */
+export function subagentRouting(
+    cliId: string,
+    enigma: Pick<core.ResolvedEnigma, "enabled" | "config" | "subagentModels">
+): { definitions: boolean; env: boolean } {
+    const open = cliId === "claude" && !core.enigmaRoutesSubagents(enigma);
+    const pinned = core.pinnedSubagentModel(enigma.subagentModels) !== null;
+    return { definitions: open && !pinned, env: open && pinned };
 }
 
 /**
@@ -1819,7 +1849,7 @@ export async function changeSessionEffort(
 
 /** Whether a session's turn takes a message mid-turn at all (`steerTurn`). */
 function steerable(placement: NonNullable<Awaited<ReturnType<typeof sessionPlacement>>>): boolean {
-    return !core.isSessionOver(placement.state) && acpProviders.usesAcp(placement);
+    return !core.isSessionOver(placement.state) && acpProviders.steersMidTurn(placement);
 }
 
 /** Whether `steerTurn` can deliver into this session, asked before work that
@@ -1832,13 +1862,24 @@ export async function canSteerTurn(sessionId: string): Promise<boolean> {
 /**
  * Deliver a message into the turn the agent is on, so it reads it at its next
  * step and answers without stopping (Claude Code's own behavior for a message
- * typed mid-turn). Only Chat can: the ACP steering extension or Codex's
- * `turn/steer`. A runner turn (`claude -p`) has no input to add to. False
- * whenever it was not delivered, so the caller queues it instead; never throws.
+ * typed mid-turn). Chat can, through the ACP steering extension or Codex's
+ * `turn/steer`, and so can Polaris's own agent in the runner, which reads the
+ * message from its state dir before its next step (`steerPromptCommand`).
+ * Another runner turn (`claude -p`) has no input to add to. False whenever it
+ * was not delivered, so the caller queues it instead; never throws.
  */
 export async function steerTurn(sessionId: string, text: string): Promise<boolean> {
     const placement = await sessionPlacement(sessionId).catch(() => null);
     if (!placement || !steerable(placement)) return false;
+    if (!acpProviders.usesAcp(placement)) {
+        const handed = await runInSession(sessionId, commands.steerPromptCommand(stateDirFor(placement), text)).catch(
+            (error: unknown) => {
+                console.error(`[agent-session] ${sessionId}: the message did not reach the running turn`, error);
+                return null;
+            }
+        );
+        return handed?.code === 0;
+    }
     return acpDrivers
         .acpDriver(sessionId, placement.cli)
         .steer(text)

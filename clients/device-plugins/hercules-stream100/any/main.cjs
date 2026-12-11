@@ -48,6 +48,8 @@ const RETRY_MS = 3_000;
 const OWNERSHIP_EVERY_MS = 15_000;
 const CALL_TIMEOUT_MS = 10_000;
 const WATCH_MS = 1_000;
+/** How often a held button is looked at for its hold action: the native side does nothing while none is down. */
+const HOLD_TICK_MS = 100;
 /** The app's game detection looks every 15 s; asking more often finds nothing new. */
 const GAMES_EVERY_MS = 15_000;
 const MAX_GAMES = 64;
@@ -56,6 +58,9 @@ const BUTTONS = ["button1", "button2", "button3", "button4"];
 /** A renamed action shows its new name on the screen within this long. */
 const NAMES_EVERY_MS = 10_000;
 const MAX_NAMES = 256;
+/** How often the running programs are listed for the settings page: a program opened shows within this long. */
+const PROGRAMS_EVERY_MS = 2_000;
+const MAX_PROGRAMS = 64;
 
 /**
  * The names of the app's own actions in a `polaris.state` answer's `actions`
@@ -72,9 +77,12 @@ function actionNamesOf(value) {
     return JSON.stringify(names);
 }
 
-/** Whether a button holds one of the app's own actions, whose name only the app knows. */
+/**
+ * Whether a button or a knob press holds one of the app's own actions, whose
+ * name only the app knows - on any page (`button1@2`), not only the first.
+ */
 function holdsOwnAction(values) {
-    return BUTTONS.some((key) => typeof values[key] === "string" && /^(custom|launcher):/.test(values[key]));
+    return Object.entries(values).some(([key, value]) => /^(button|press)[1-4](@\d+)?$/.test(key) && typeof value === "string" && /^(custom|launcher):/.test(value));
 }
 
 /** The program keys in a `polaris.state` answer's `games`, or null when it sends none. */
@@ -280,6 +288,21 @@ function systemStats() {
  * Runs the plugin against `port` (the utility process's parentPort) and the
  * native module. Everything it touches is passed in, so it is tested with fakes.
  */
+/** The programs playing through the mixer right now, each once with its category, for the settings page. */
+function readPrograms(controller) {
+    if (typeof controller?.programsJson !== "function") return [];
+    try {
+        const found = JSON.parse(controller.programsJson());
+        if (!Array.isArray(found)) return [];
+        return found
+            .filter((program) => typeof program?.name === "string" && program.name.length > 0)
+            .slice(0, MAX_PROGRAMS)
+            .map((program) => ({ name: program.name.slice(0, 80), playing: program.playing === true, category: typeof program.category === "string" ? program.category : null }));
+    } catch {
+        return [];
+    }
+}
+
 function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null, levelsFile = null }) {
     let values = {};
     let controller = null;
@@ -294,6 +317,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let warnedKeep = false;
     let locale = "en-US";
     let watcher = null;
+    let holdTimer = null;
     /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
@@ -311,6 +335,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let touchedAt = now();
     let idle = false;
     let figures = stats;
+    /** Whether the computer is locked, as the app last said; the look decides what the screen shows then. */
+    let locked = false;
 
     /** Show the idle page, or go back to the chosen one. */
     function showIdle(next) {
@@ -371,6 +397,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (!controller) {
             controller = new native.Controller(settingsJson());
             controller.setLocale(locale);
+            if (typeof controller.setLocked === "function") controller.setLocked(locked);
             if (levelsFile && typeof controller.remember === "function") controller.remember(levelsFile);
         }
         return controller;
@@ -484,6 +511,18 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         }
     }
 
+    /** A held button's hold action, run once it is due while the button stays down. */
+    function tickHolds() {
+        if (!running || typeof controller?.tick !== "function") return;
+        let actions = [];
+        try {
+            actions = controller.tick(now());
+        } catch {
+            return;
+        }
+        for (const id of actions) void act(id);
+    }
+
     function feed(report) {
         let actions = [];
         try {
@@ -583,6 +622,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         stream.close();
         if (watcher !== null) stopEvery(watcher);
         watcher = null;
+        if (holdTimer !== null) stopEvery(holdTimer);
+        holdTimer = null;
         if (levelsTimer !== null) stopEvery(levelsTimer);
         levelsTimer = null;
         if (frameTimer !== null) stopEvery(frameTimer);
@@ -600,6 +641,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             values = message.settings ?? {};
             if (running) return;
             running = true;
+            locked = message.locked === true;
             locale = typeof message.locale === "string" && message.locale ? message.locale : systemLocale();
             ensureController();
             reader = new native.Reader();
@@ -611,6 +653,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                 keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
+            holdTimer = every(tickHolds, HOLD_TICK_MS);
+            holdTimer?.unref?.();
             void watch();
             keepLevels();
             syncLevels();
@@ -618,6 +662,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             if (message.live === true && typeof native.latestScreenJson === "function") {
                 let lastLive = "";
                 let lastRead = "null";
+                let programs = [];
+                let programsAt = -Infinity;
                 pushLive = () => {
                     if (!running) return;
                     let read = lastRead;
@@ -631,11 +677,16 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     // An app older than `notes` drops the field; the knobs still go.
                     const discordLine = discord.note(values, locale);
                     const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : [])];
-                    const next = `${read}|${JSON.stringify(notes)}`;
+                    // The running programs for the settings page; an app older than `programs` drops the field.
+                    if (now() - programsAt >= PROGRAMS_EVERY_MS) {
+                        programsAt = now();
+                        programs = readPrograms(controller);
+                    }
+                    const next = `${read}|${JSON.stringify(notes)}|${JSON.stringify(programs)}`;
                     if (next === lastLive) return;
                     lastLive = next;
                     try {
-                        send({ type: "state", ...JSON.parse(read), notes });
+                        send({ type: "state", ...JSON.parse(read), notes, programs });
                     } catch {
                         // A page that does not parse is skipped; the next one goes.
                     }
@@ -692,6 +743,9 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         } else if (message.type === "reply") {
             pending.get(message.id)?.(message);
             pending.delete(message.id);
+        } else if (message.type === "locked") {
+            locked = message.on === true;
+            if (typeof controller?.setLocked === "function") controller.setLocked(locked);
         } else if (message.type === "stop") stop();
     });
 }
@@ -709,7 +763,7 @@ function levelsFileFor(dir, path = require("node:path")) {
     return path.join(plugin, ".state", "knob-levels.json");
 }
 
-module.exports = { run, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
+module.exports = { run, readPrograms, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
 
 /** Started by the plugin host: load the native module, or say plainly that it did not load. */
 function main(port) {

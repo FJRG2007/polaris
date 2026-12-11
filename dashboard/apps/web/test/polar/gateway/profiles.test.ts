@@ -2,7 +2,7 @@
  * The gateway's credentials: URL tokens stored as a hash and compared in
  * constant time, revoked or a banned owner's tokens refused, every write
  * named by its owner, a profile's deletion revoking what follows it, a key
- * never handed out without its binding, and the ceilings.
+ * bound only by its owner, and the ceilings.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +14,7 @@ const db = {
     updates: [] as { model: string; args: Record<string, unknown> }[],
     bindingRows: [] as { apiKeyId: string }[],
     profileOwned: true,
-    bindingFails: false,
-    revoked: [] as string[],
+    keyOwned: true,
     counts: 0,
     keyLookups: 0,
     aggregate: { _count: { _all: 0 }, _sum: { inputTokens: 0, outputTokens: 0 } }
@@ -54,10 +53,9 @@ const prisma = {
     },
     polarGatewayKey: {
         count: async () => db.counts,
-        create: async (args: { data: Record<string, unknown> }) => {
-            if (db.bindingFails) throw new Error("write failed");
-            db.created.push(args.data);
-            return args.data;
+        upsert: async (args: Record<string, unknown>) => {
+            db.created.push(args);
+            return args;
         },
         findMany: async () => db.bindingRows,
         findFirst: async () => ({ apiKeyId: "k1" }),
@@ -71,6 +69,7 @@ const prisma = {
         }
     },
     apiKey: {
+        findFirst: async () => (db.keyOwned ? { id: "k1" } : null),
         updateMany: async (args: Record<string, unknown>) => {
             db.updates.push({ model: "apiKey", args });
             return { count: 1 };
@@ -81,13 +80,6 @@ const prisma = {
 };
 
 vi.mock("@polaris/db", () => ({ prisma }));
-vi.mock("@polaris/auth", () => ({
-    createApiKey: async (_userId: string, input: { scopes: string[] }) => {
-        db.created.push({ apiKey: input });
-        return { id: "k-new", prefix: "plk_x", secret: "plk_x.secret" };
-    },
-    revokeApiKey: async (_userId: string, id: string) => void db.revoked.push(id)
-}));
 
 const store = await import("@/lib/polar/gateway/profiles");
 
@@ -97,8 +89,7 @@ beforeEach(() => {
     db.updates = [];
     db.bindingRows = [];
     db.profileOwned = true;
-    db.bindingFails = false;
-    db.revoked = [];
+    db.keyOwned = true;
     db.counts = 0;
     db.keyLookups = 0;
 });
@@ -156,17 +147,18 @@ describe("URL tokens", () => {
 });
 
 describe("gateway keys", () => {
-    it("are Polaris API keys scoped to polar.use alone, bound to the profile", async () => {
-        const made = await store.createGatewayKey("u1", { name: "CI", profileId: "p1", expiresInDays: 30 });
-        expect(made).toEqual({ id: "k-new", secret: "plk_x.secret" });
-        expect((db.created[0]!.apiKey as { scopes: string[] }).scopes).toEqual(["polar.use"]);
-        expect(db.created[1]).toEqual({ apiKeyId: "k-new", userId: "u1", profileId: "p1" });
+    it("get a binding row the first time they are given a profile", async () => {
+        expect(await store.setKeyProfile("u1", "k1", "p1")).toBe(true);
+        expect(db.created.at(-1)).toEqual({ where: { apiKeyId: "k1" }, create: { apiKeyId: "k1", userId: "u1", profileId: "p1" }, update: { profileId: "p1" } });
     });
 
-    it("are revoked rather than handed out when the binding cannot be written", async () => {
-        db.bindingFails = true;
-        await expect(store.createGatewayKey("u1", { name: "CI", profileId: "p1", expiresInDays: 30 })).rejects.toThrow();
-        expect(db.revoked).toEqual(["k-new"]);
+    it("cannot be bound to somebody else's profile or key", async () => {
+        db.profileOwned = false;
+        expect(await store.setKeyProfile("u1", "k1", "theirs")).toBe(false);
+        db.profileOwned = true;
+        db.keyOwned = false;
+        expect(await store.setKeyProfile("u1", "theirs", "p1")).toBe(false);
+        expect(db.created).toHaveLength(0);
     });
 
     it("read their profile once and trust it for a few seconds", async () => {

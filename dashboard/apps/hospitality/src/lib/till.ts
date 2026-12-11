@@ -31,14 +31,18 @@ import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { briefsOf, kitchenMoves, type DeliveryBrief } from "./delivery";
-import { channelOf } from "../model/availability";
+import { channelOf, type Channel } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
 import { takeStock } from "./stock";
-import { passStepOf } from "./stations";
-import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
-import { kicksDrawerNow, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
+import { loadStations, passStepOf } from "./stations";
+import { stationKindOf } from "../model/stations";
+import { RECENT_LINES, recentBumps, recentSince, type RecentTicket } from "../model/recent-bumps";
+import { noteFor, readNoteTarget } from "../model/check-note";
+import { cashSettlement, discountOf, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
+import { kicksDrawerNow, methodCounts, methodTakings, readCounts, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
+import { shiftVoids } from "./voids";
 import { readTipPool, type PoolMember, type TipPool } from "../model/tip-pool";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
 import { tenderRules, venueTenders } from "./tenders";
@@ -51,8 +55,12 @@ export interface KitchenTicket {
     readonly waiterName: string;
     /** What the guests said they cannot eat (allergen keys). */
     readonly allergies: Allergen[];
+    /** The check's note, when it is for this station's kind (or for every station). Absent on a cached copy. */
+    readonly note?: string;
     /** A delivery: where it goes and when it is wanted (null: as soon as possible). Absent for any other order. */
     readonly delivery?: { readonly address: string; readonly wantedAt: string | null } | null;
+    /** Dine in, takeaway or delivery (model/order-type): the band the kitchen tells it by. Absent on a cached copy. */
+    readonly type?: Channel;
     readonly lines: ReadonlyArray<{
         id: string;
         name: string;
@@ -93,7 +101,9 @@ export async function readKitchen(
                     label: true,
                     waiterName: true,
                     allergies: true,
-                    channel: true
+                    channel: true,
+                    note: true,
+                    noteTarget: true
                 }
             }
         },
@@ -111,7 +121,8 @@ export async function readKitchen(
             lines.flatMap((l) => (l.productId && l.order.allergies.length > 0 ? [l.productId] : []))
         )
     ];
-    const [tables, products, deliveries] = await Promise.all([
+    const noted = lines.some((l) => l.order.note);
+    const [tables, products, deliveries, own] = await Promise.all([
         prisma.hospitalityTable.findMany({
             where: { id: { in: tableIds } },
             select: { id: true, name: true }
@@ -122,7 +133,9 @@ export async function readKitchen(
                   select: { id: true, allergens: true }
               })
             : [],
-        deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>()
+        deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>(),
+        // Which station is the kitchen and which the bar, only when a check has a note to route.
+        noted ? loadStations(prisma, venueId) : []
     ]);
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
     const contains = new Map(products.map((p) => [p.id, p.allergens]));
@@ -133,6 +146,7 @@ export async function readKitchen(
             table: (line.order.tableId && tableName.get(line.order.tableId)) || line.order.label,
             waiterName: line.order.waiterName,
             allergies: allergenList(line.order.allergies),
+            type: channelOf(line.order),
             delivery: deliveries.has(line.orderId)
                 ? {
                       address: deliveries.get(line.orderId)!.address,
@@ -162,7 +176,42 @@ export async function readKitchen(
         });
         tickets.set(line.orderId, ticket);
     }
-    return [...tickets.values()];
+    if (!noted) return [...tickets.values()];
+    const orderOf = new Map(lines.map((l) => [l.orderId, l.order]));
+    const stationsOf = new Map<string, Set<string>>();
+    for (const line of lines) stationsOf.set(line.orderId, (stationsOf.get(line.orderId) ?? new Set()).add(line.station));
+    // A note for the bar stays off the kitchen's screen, and the other way round.
+    return [...tickets.values()].map((ticket) => {
+        const order = orderOf.get(ticket.orderId)!;
+        const kinds = [...(stationsOf.get(ticket.orderId) ?? [])].map((key) => stationKindOf(key, own));
+        const note = noteFor(order.note, readNoteTarget(order.noteTarget), kinds);
+        return note ? { ...ticket, note } : ticket;
+    });
+}
+
+/** What a station bumped in the last half hour, for its "Recent" drawer: the latest 20 tickets. */
+export async function readRecentBumps(venueId: string, station: string | null): Promise<RecentTicket[]> {
+    const now = new Date();
+    // With no pass a bump serves the line, so a served line is a bump too; with one, it is the runner's.
+    const pass = await passStepOf(prisma, venueId);
+    const lines = await prisma.hospitalityOrderLine.findMany({
+        where: {
+            status: pass ? "ready" : { in: ["ready", "served"] },
+            readyAt: { gte: recentSince(now) },
+            ...(station ? { station } : {}),
+            order: { venueId, status: { in: ["open", "billed"] } }
+        },
+        orderBy: { readyAt: "desc" },
+        select: { id: true, orderId: true, name: true, quantity: true, readyAt: true, order: { select: { tableId: true, label: true } } },
+        take: RECENT_LINES
+    });
+    const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
+    const tables = tableIds.length > 0 ? await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }) : [];
+    const names = new Map(tables.map((x) => [x.id, x.name]));
+    return recentBumps(
+        lines.map((l) => ({ id: l.id, orderId: l.orderId, table: (l.order.tableId && names.get(l.order.tableId)) || l.order.label, name: l.name, quantity: l.quantity, readyAt: l.readyAt })),
+        now
+    );
 }
 
 interface MovingLine {
@@ -273,6 +322,23 @@ export async function markLines(
 }
 
 /**
+ * A linked device's own discount ceiling (`maxDiscountBp`, set by its admin),
+ * checked before any approval: no approver lifts it, since it limits what this
+ * device may enter at all. Only a real device row has one.
+ */
+async function withinDeviceDiscount(venueId: string, actor: Actor, share: number): Promise<void> {
+    if (!actor.device) return;
+    // enigma: cast until the generated client carries maxDiscountBp.
+    const device: { maxDiscountBp: number | null } | null = await (prisma.hospitalityDevice as any).findFirst({
+        where: { id: actor.id, venueId, revokedAt: null },
+        select: { maxDiscountBp: true }
+    });
+    const max = device?.maxDiscountBp ?? null;
+    if (max !== null && share > max)
+        throw new HospitalityRefusal("devices.limits.discountOver", { max: String(max / 100) });
+}
+
+/**
  * A discount on the whole order or on one line; `discount: null` removes it.
  * Above what the waiters may give alone, someone whose role covers it approves
  * (model/discount-limits); who did is on the record.
@@ -315,6 +381,8 @@ export async function setDiscount(
         throw new HospitalityRefusal("loyalty.rewardOnCheck");
     const value: Discount | null = input.discount;
     let approvedBy: Approver | null = null;
+    // What it takes off, for the voids and adjustments log (model/void-log): by the one pricing function.
+    let taken: { off: number; gross: number } | null = null;
     if (value) {
         const priced = order.lines.map((l) => ({
             ...l,
@@ -324,15 +392,14 @@ export async function setDiscount(
         const line = input.lineId ? priced.find((l) => l.id === input.lineId) : null;
         if (input.lineId && !line) throw new HospitalityRefusal("orders.gone");
         const base = line ? lineGross(line) : priced.reduce((sum, l) => sum + lineTotal(l), 0);
+        taken = { off: discountOf(Math.max(0, base), value), gross: Math.max(0, base) };
         const venue = await prisma.hospitalityVenue.findUnique({
             where: { id: order.venueId },
             select: { discountLimits: true }
         });
-        approvedBy = await approve(
-            order.venueId,
-            discountShare(value, base),
-            readLimits(venue?.discountLimits)
-        );
+        const share = discountShare(value, base);
+        await withinDeviceDiscount(order.venueId, actor, share);
+        approvedBy = await approve(order.venueId, share, readLimits(venue?.discountLimits));
     }
     const discount = value ? ({ ...value } as Prisma.InputJsonValue) : Prisma.DbNull;
     await prisma.$transaction(async (tx) => {
@@ -352,7 +419,7 @@ export async function setDiscount(
             orderId: input.orderId,
             subjectId: input.lineId,
             kind: "order.discount",
-            payload: { discount: value, approvedBy }
+            payload: { discount: value, approvedBy, ...(taken ?? {}) }
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
@@ -902,10 +969,14 @@ async function reportOf(shift: {
     ]);
     const driverName = new Map(drivers.map((d) => [d.id, d.name]));
     const feeLine = new Map(deliveries.map((d) => [d.orderId, d.feeLineId]));
-    return shiftReport({
+    const drawer = tenderRules(tenders).drawer;
+    // What each method outside the drawer should add up to, and the shift's voids: best-effort, a report without them still closes.
+    const voids = await shiftVoids(shift.id, orders.map((o) => o.id)).catch(() => undefined);
+    const methodsExpected = methodTakings({ payments, settlements, giftSales, refunds, drawer });
+    const report = shiftReport({
         pool,
         float: shift.float,
-        drawer: tenderRules(tenders).drawer,
+        drawer,
         payments: payments.map((p) => ({
             method: p.method,
             amount: p.amount,
@@ -951,6 +1022,7 @@ async function reportOf(shift: {
             };
         })
     });
+    return { ...report, methodsExpected, ...(voids ? { voids } : {}) };
 }
 
 /** The X report: the open shift so far. Closes nothing. */
@@ -1005,11 +1077,14 @@ export async function carriedOver(venueId: string): Promise<{ count: number; due
  * gives it the venue's next Z number. Orders still open stay open and are
  * taken by the next shift: that is the handover.
  */
-export async function closeShift(venueId: string, counted: number, actor: Actor) {
+export async function closeShift(venueId: string, counted: number, actor: Actor, methodCounted: Readonly<Record<string, number>> = {}) {
     const shift = await openShift(venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
     const [report, carried] = await Promise.all([reportOf(shift), carriedOver(venueId)]);
     const expected = report.expected;
+    // Only the methods this shift could take are kept; a count for anything else is a typo, not money.
+    const counts = readCounts(methodCounted);
+    const byMethod = methodCounts(report.methodsExpected ?? [], counts);
     const closedAt = new Date();
     const zNumber = await prisma.$transaction(async (tx) => {
         // Only an open shift closes: a second Z at the same moment is refused (and its number
@@ -1023,7 +1098,8 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
                 closedByName: actor.name,
                 counted,
                 expected,
-                zNumber: n
+                zNumber: n,
+                ...(byMethod.length ? { counts: Object.fromEntries(byMethod.map((m) => [m.method, m.counted])) } : {})
             }
         });
         if (closing.count === 0) throw new HospitalityRefusal("till.noShift");
@@ -1032,7 +1108,7 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
             venueId,
             shiftId: shift.id,
             kind: "shift.close",
-            payload: { zNumber: n, counted, expected, carried, tipSplit: report.tipSplit }
+            payload: { zNumber: n, counted, expected, carried, tipSplit: report.tipSplit, ...(byMethod.length ? { methods: byMethod } : {}) }
         });
         return n;
     });
@@ -1053,7 +1129,8 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
         openedByName: shift.openedByName,
         closedByName: actor.name,
         counted,
-        expected
+        expected,
+        methods: byMethod
     };
     // The Z prints as the button says; a printer that is off never undoes the close (the screen offers it again).
     const printed = await quietly("z report", () =>
@@ -1065,6 +1142,7 @@ export async function closeShift(venueId: string, counted: number, actor: Actor)
         counted,
         expected,
         difference: counted - expected,
+        methods: byMethod,
         report,
         carried,
         printed: printed as PrintOutcome | null
@@ -1102,7 +1180,8 @@ export async function reprintZ(shiftId: string, actor: Actor): Promise<PrintOutc
         openedByName: shift.openedByName,
         closedByName: shift.closedByName,
         counted: shift.counted ?? 0,
-        expected: shift.expected ?? 0
+        expected: shift.expected ?? 0,
+        methods: methodCounts(report.methodsExpected ?? [], readCounts(shift.counts))
     };
     return printShift(
         {
@@ -1133,6 +1212,10 @@ export interface ClosedShift {
     readonly closedByName: string;
     readonly counted: number;
     readonly expected: number;
+    /** What the other methods' counts were off by, summed (counted - expected); 0 when only cash was counted. */
+    readonly methodsDifference?: number;
+    /** How many other methods were counted at the close. */
+    readonly methodsCounted?: number;
 }
 
 /** How many past Z reports one page of the list holds. */
@@ -1150,6 +1233,13 @@ export async function closedShifts(venueId: string, before?: number): Promise<{ 
         take: CLOSED_PAGE + 1,
         select: { id: true, zNumber: true, openedAt: true, closedAt: true, closedByName: true, counted: true, expected: true }
     });
+    // The per-method differences were stored with each close (the audit row is append-only): read them for this page only.
+    const closes = rows.length
+        ? await Promise.resolve()
+              .then(() => prisma.hospitalityAuditEvent.findMany({ where: { shiftId: { in: rows.map((r) => r.id) }, kind: "shift.close" }, select: { shiftId: true, payload: true } }))
+              .catch(() => [])
+        : [];
+    const methodsOf = new Map(closes.map((c) => [c.shiftId, storedMethods((c.payload as { methods?: unknown } | null)?.methods)]));
     return {
         more: rows.length > CLOSED_PAGE,
         shifts: rows.slice(0, CLOSED_PAGE).map((r) => ({
@@ -1159,7 +1249,9 @@ export async function closedShifts(venueId: string, before?: number): Promise<{ 
             closedAt: (r.closedAt ?? r.openedAt).toISOString(),
             closedByName: r.closedByName ?? "",
             counted: r.counted ?? 0,
-            expected: r.expected ?? 0
+            expected: r.expected ?? 0,
+            methodsDifference: (methodsOf.get(r.id) ?? []).reduce((sum, m) => sum + m.difference, 0),
+            methodsCounted: (methodsOf.get(r.id) ?? []).length
         }))
     };
 }
@@ -1182,4 +1274,15 @@ export function storedSplit(raw: unknown): TipSplit | null {
             ? (x.rule as TipSplit["rule"])
             : "none";
     return { amount: x.amount, mode, rule, fellBack: x.fellBack === true, shares };
+}
+
+/** The per-method counts a close stored, read total. */
+export function storedMethods(raw: unknown): { method: string; expected: number; counted: number; difference: number }[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((m) => {
+        const row = m as Record<string, unknown> | null;
+        return row && typeof row.method === "string" && Number.isSafeInteger(row.expected) && Number.isSafeInteger(row.counted) && Number.isSafeInteger(row.difference)
+            ? [{ method: row.method, expected: row.expected as number, counted: row.counted as number, difference: row.difference as number }]
+            : [];
+    });
 }

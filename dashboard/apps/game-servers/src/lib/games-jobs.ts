@@ -13,6 +13,7 @@ import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 import { withTimeout } from "@polaris/core";
+import { inBackground } from "./minecraft/rcon-turn";
 
 const { isGameServerApp } = host.appsCatalog;
 const { ownersWithApps } = host.cronOwners;
@@ -359,7 +360,16 @@ async function runGameDnsSweep(): Promise<{
     return sweepGameDns();
 }
 
+/**
+ * Every pass runs at background priority on a server's RCON (`rcon-turn`), and
+ * so does every loop it starts: a person opening a screen while a pass probes
+ * dozens of places waits for the one command in flight, not the whole pass.
+ */
 export function gameJobTable(): readonly AppJob[] {
+    return jobs().map((job) => ({ ...job, run: () => inBackground(job.run) }));
+}
+
+function jobs(): readonly AppJob[] {
     return [
         {
             key: "game-dns-sweep",

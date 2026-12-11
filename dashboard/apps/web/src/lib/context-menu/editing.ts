@@ -30,17 +30,14 @@ export function isTextField(field: Element | null): field is TextField {
     return !!field && (field.tagName === "INPUT" || field.tagName === "TEXTAREA");
 }
 
-/** Puts text on the clipboard; false when every way was refused. */
-export async function copyText(text: string): Promise<boolean> {
-    try {
-        await navigator.clipboard.writeText(text);
-        return true;
-    } catch {
-        // Refused here: the desktop app's own clipboard, then the selection.
-    }
-    const editing = desktopBridge()?.editing;
-    if (editing && (await editing.writeClipboard(text).catch(() => false))) return true;
-    return command("copy");
+/**
+ * Puts text on the clipboard; false when every way was refused (`@polaris/ui/clipboard`),
+ * with the desktop app's own clipboard as the last way.
+ */
+export function copyText(text: string | PromiseLike<string>): Promise<boolean> {
+    return clipboard.copyText(text, {
+        fallback: async (value) => !!(await desktopBridge()?.editing?.writeClipboard(value).catch(() => false))
+    });
 }
 
 export type { ClipboardContents, ClipboardRead, ClipboardRefusal } from "@polaris/ui/clipboard";

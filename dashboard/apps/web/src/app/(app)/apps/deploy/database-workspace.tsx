@@ -54,6 +54,7 @@ import {
     Switch,
     cn
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type View = "data" | "stats" | "config" | "connect";
 
@@ -1397,7 +1398,7 @@ function ReferenceChip({ value, label }: { value: string; label: string }) {
             type="button"
             title={t("workspace.connect.copyReference", { reference: value })}
             onClick={() =>
-                void navigator.clipboard?.writeText(value).then(() => {
+                void writeClipboardText(value).then(() => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1200);
                 })

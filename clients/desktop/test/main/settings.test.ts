@@ -87,6 +87,13 @@ describe("the tray", () => {
         expect(toggle("startMinimized")).toBe(false);
     });
 
+    it("updates automatically unless somebody turned it off, from a file written before it existed", () => {
+        writeFileSync(join(folder.path, "settings.json"), JSON.stringify({ server: null, servers: [], pushes: {} }));
+        expect(toggle("updateAutomatically")).toBe(true);
+        rememberToggle("updateAutomatically", false);
+        expect(toggle("updateAutomatically")).toBe(false);
+    });
+
     it("keeps what was chosen", () => {
         rememberToggle("minimizeToTray", false);
         rememberToggle("startMinimized", false);

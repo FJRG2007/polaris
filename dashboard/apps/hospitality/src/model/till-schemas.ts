@@ -91,7 +91,14 @@ export const orderOnly = z.object({ orderId: id });
 
 export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
-export const shiftCloseInput = z.object({ venueId: id, counted: cents });
+/** Counted at the close: the drawer's cash, and what each other way to pay shows (a card terminal's batch), when counted. */
+export const shiftCloseInput = z.object({
+    venueId: id,
+    counted: cents,
+    methods: z.record(z.string().trim().min(1).max(60), z.number().int().min(-100_000_000).max(100_000_000)).refine((m) => Object.keys(m).length <= 20).default({}),
+    // A manager's PIN, when the Z is closed from the till rather than a manager's own session.
+    pin: z.string().trim().regex(/^\d{4,8}$/).optional()
+});
 export const shiftOnly = z.object({ shiftId: id });
 
 /** A page of a venue's past Z reports: `before` is the last Z number already shown. */
@@ -179,4 +186,3 @@ export type ReopenInput = z.infer<typeof reopenInput>;
 /** A table that left without paying (or paying part): what is left is written off. */
 export const walkOutInput = z.object({ orderId: id, version: z.number().int().min(0).optional(), reason: approvalReason, pin: approvalPin });
 export type WalkOutInput = z.infer<typeof walkOutInput>;
-

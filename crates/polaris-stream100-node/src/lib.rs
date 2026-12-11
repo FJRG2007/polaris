@@ -322,6 +322,14 @@ impl Controller {
         }
     }
 
+    /// Whether the computer is locked: the look's lock page shows while it is.
+    #[napi(catch_unwind)]
+    pub fn set_locked(&mut self, locked: bool) {
+        if self.engine.set_locked(locked) {
+            self.repaint();
+        }
+    }
+
     /// The names of the app's own actions, as JSON `{"custom:<id>": "name"}`
     /// (`actions` in the app's `polaris.state` answer), for the action zone.
     /// Anything not of that shape names nothing.
@@ -386,6 +394,17 @@ impl Controller {
         json(&sessions)
     }
 
+    /// The programs with audio open, once each, with the category they count
+    /// in after the overrides and whether they are making sound, as
+    /// `{ name, playing, category }[]` JSON for the settings view.
+    #[napi(catch_unwind)]
+    pub fn programs_json(&mut self) -> napi::Result<String> {
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        json(&self.engine.programs(&sessions, &peaks))
+    }
+
     /// One input report. Applies its volume and mute changes and answers the
     /// deck action ids it asked for (`["call.mic"]`), for the caller to run.
     /// A change the backend refuses (the app closed meanwhile) is skipped.
@@ -402,6 +421,33 @@ impl Controller {
         let commands = self
             .engine
             .feed(&report, now, &sessions, Output { volume, muted });
+        screen::post(
+            self.engine
+                .screen(&sessions, Output { volume, muted }, &commands),
+        );
+        Ok(apply_commands(self.mixer()?, commands))
+    }
+
+    /// Time passing with no report: runs a held button's hold once it is due
+    /// (the controller sends nothing while a button stays down). Nothing to do,
+    /// and nothing read, while no button with a hold action is down.
+    #[napi]
+    pub fn tick(&mut self, now_ms: f64) -> napi::Result<Vec<String>> {
+        if !self.engine.holds_pending() {
+            return Ok(Vec::new());
+        }
+        let now = if now_ms.is_finite() && now_ms > 0.0 {
+            now_ms as u64
+        } else {
+            0
+        };
+        let mixer = self.mixer()?;
+        let sessions: Vec<Session> = mixer.sessions().map_err(audio_error)?;
+        let (volume, muted) = mixer.output_volume().map_err(audio_error)?;
+        let commands = self.engine.tick(now, &sessions, Output { volume, muted });
+        if commands.is_empty() {
+            return Ok(Vec::new());
+        }
         screen::post(
             self.engine
                 .screen(&sessions, Output { volume, muted }, &commands),
@@ -431,21 +477,23 @@ pub fn latest_screen_json() -> String {
     read.to_string()
 }
 
-/// The page shown, for the plugin's drawing of the device to follow: on the
-/// second, each knob, button and press reads from its `page2` setting.
+/// The page shown, for the plugin's drawing of the device to follow: on a
+/// later page, each knob, button and press reads from its paged setting
+/// (`button1@2` for the first button of page 2).
 fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
     if mark.count < 2 {
         return None;
     }
     let mut slots = serde_json::Map::new();
-    if mark.index == 1 {
+    if mark.index > 0 {
+        let page = mark.index + 1;
         for index in 1..=4 {
-            slots.insert(
-                format!("button{index}"),
-                format!("page2Button{index}").into(),
-            );
-            slots.insert(format!("press{index}"), format!("page2Press{index}").into());
-            slots.insert(format!("knob{index}"), format!("page2Knob{index}").into());
+            for kind in ["button", "press", "knob"] {
+                slots.insert(
+                    format!("{kind}{index}"),
+                    format!("{kind}{index}@{page}").into(),
+                );
+            }
         }
     }
     Some(serde_json::json!({ "index": mark.index, "count": mark.count, "slots": slots }))

@@ -168,6 +168,10 @@
         "failed": "Polar no pudo responder. Reintenta o elige otro modelo.",
         "unanswered": "Polar paró sin dar una respuesta.",
         "modelGone": "El modelo de esta conversación ya no se ofrece; Polar respondió con el primero que tienes disponible.",
+        "streamless": {
+            "permission": "Llegó sin streaming: el usuario o rol IAM de esta clave no puede usar bedrock:InvokeModelWithResponseStream.",
+            "no-streaming": "Llegó sin streaming: este modelo no admite streaming."
+        },
         "stoodIn": "{busy} no estaba disponible, así que respondió {model}.",
         "passedOver": "Probados antes: {list}.",
         "passedOverEntry": "{provider} ({reason})",
@@ -181,7 +185,15 @@
             "busy": "{provider} dice que este modelo está saturado para todos ahora. No es tu clave. Vuelve a probar en un rato o elige otro modelo.",
             "down": "{provider} tiene problemas para responder ahora mismo. Vuelve a probar en unos minutos.",
             "model": "{provider} no ofrece este modelo con esta clave, o ya no lo sirve. Elige otro.",
+            "content": "{provider} rechazó este mensaje por su contenido. Tu clave está bien. Queda fuera de la conversación a partir de ahora, así que puedes seguir hablando o elegir otro modelo.",
+            "contentSaid": "{provider} rechazó este mensaje por su contenido: \"{said}\" Tu clave está bien. Queda fuera de la conversación a partir de ahora, así que puedes seguir hablando o elegir otro modelo.",
             "other": "{provider} no pudo responder. Reintenta o elige otro modelo.",
+            "details": {
+                "bedrock-stream-permission": "{provider} rechazó el streaming: el usuario o rol IAM de esta clave necesita bedrock:InvokeModelWithResponseStream junto a bedrock:InvokeModel.",
+                "bedrock-no-streaming": "{provider} indica que este modelo no admite streaming. Elige otro modelo.",
+                "bedrock-model-access": "{provider} no está disponible para esta cuenta de AWS. Solicita acceso al modelo en la consola de Amazon Bedrock (catálogo de modelos) o elige otro modelo.",
+                "bedrock-model-id": "{provider} no ofrece este modelo con ese id en esta región de AWS para esta cuenta. Elige otro modelo."
+            },
             "said": "{provider} dijo: \"{said}\"",
             "askAdmin": "Pide a tu administrador que revise la clave de {provider} de este Polaris.",
             "openKey": "Abrir la clave",
@@ -205,6 +217,7 @@
                 "busy": "saturado para todos",
                 "down": "no responde",
                 "model": "no ofrece este modelo",
+                "content": "rechazó el contenido del mensaje",
                 "other": "no pudo responder"
             }
         },
@@ -357,7 +370,8 @@
         "moveUp": "Subir {name}",
         "moveDown": "Bajar {name}",
         "zenFree": "Gratis, sin cuenta (OpenCode Zen)",
-        "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo."
+        "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo.",
+        "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles."
     },
     "intelligence": {
         "fast": "Rápido",
@@ -440,7 +454,8 @@
         "open": "Abrir {name}",
         "retry": "Reintentar {name}",
         "uploaded": "Subida terminada: {name}",
-        "uploading": "Subiendo {name}"
+        "uploading": "Subiendo {name}",
+        "notSentYet": "Aún sin enviar"
     },
     "suggestions": {
         "page": "¿Qué hay en esta página?",
@@ -563,22 +578,22 @@
         "forget": "Olvidar"
     },
     "memoryNotes": {
-            "kinds": {
-                "user": "Sobre ti",
-                "feedback": "Pautas",
-                "project": "Proyecto",
-                "reference": "Referencia"
-            },
-            "kindHints": {
-                "user": "Quién eres y qué prefieres.",
-                "feedback": "Cómo quieres que trabaje Polar.",
-                "project": "Trabajo en curso y su contexto.",
-                "reference": "Dónde encontrar las cosas."
-            },
-            "tools": {
-                "recall": "Recordar nota",
-                "update": "Editar memoria"
-            }
+        "kinds": {
+            "user": "Sobre ti",
+            "feedback": "Pautas",
+            "project": "Proyecto",
+            "reference": "Referencia"
+        },
+        "kindHints": {
+            "user": "Quién eres y qué prefieres.",
+            "feedback": "Cómo quieres que trabaje Polar.",
+            "project": "Trabajo en curso y su contexto.",
+            "reference": "Dónde encontrar las cosas."
+        },
+        "tools": {
+            "recall": "Recordar nota",
+            "update": "Editar memoria"
+        }
     },
     "settings": {
         "open": "Ajustes de Polar",
@@ -600,67 +615,67 @@
             "kind": "recuerdos",
             "clearTitle": "¿Borrar todos los recuerdos?",
             "clearQuestion": "Polar olvidará todo lo guardado aquí. Tus chats se quedan.",
-                "search": "Buscar recuerdos",
-                "kindFilter": "Tipo",
-                "scopeFilter": "Dónde",
-                "allKinds": "Todos",
-                "allScopes": "Todos",
-                "fields": {
-                    "name": "Nombre",
-                    "description": "Descripción",
-                    "body": "Detalles",
-                    "kind": "Tipo",
-                    "scope": "Se aplica a"
-                },
-                "namePlaceholder": "prefiere-sistema-metrico",
-                "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
-                "bodyPlaceholder": "Detalles opcionales",
-                "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
-                "scopes": {
-                    "person": "Cada chat",
-                    "project": "Solo {name}"
-                },
-                "pin": "Fijar",
-                "unpin": "Desfijar",
-                "pinned": "Fijada",
-                "sources": {
-                    "chat": "Guardada en un chat",
-                    "manual": "Añadida por ti",
-                    "import": "Importada"
-                },
-                "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
-                "links": "Enlaza a",
-                "backlinks": "Enlazada desde",
-                "missing": "Ningún recuerdo se llama {name}.",
-                "show": "Ver detalles",
-                "hide": "Menos detalles",
-                "export": "Exportar",
-                "import": "Importar",
-                "importing": "Importando…",
-                "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
-                "importErrors": {
-                    "large": "El archivo pasa de 1 MB.",
-                    "json": "El archivo no es JSON.",
-                    "version": "El archivo viene de un Polaris más reciente.",
-                    "shape": "El archivo no es una exportación de memoria.",
-                    "empty": "El archivo no tiene recuerdos.",
-                    "rate_limited": "Demasiadas importaciones. Espera un poco.",
-                    "failed": "No se pudo importar el archivo. Reinténtalo."
-                },
-                "noMatch": "Ningún recuerdo coincide.",
-                "count": "{shown} de {total}",
+            "search": "Buscar recuerdos",
+            "kindFilter": "Tipo",
+            "scopeFilter": "Dónde",
+            "allKinds": "Todos",
+            "allScopes": "Todos",
+            "fields": {
+                "name": "Nombre",
+                "description": "Descripción",
+                "body": "Detalles",
+                "kind": "Tipo",
+                "scope": "Se aplica a"
+            },
+            "namePlaceholder": "prefiere-sistema-metrico",
+            "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
+            "bodyPlaceholder": "Detalles opcionales",
+            "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
+            "scopes": {
+                "person": "Cada chat",
+                "project": "Solo {name}"
+            },
+            "pin": "Fijar",
+            "unpin": "Desfijar",
+            "pinned": "Fijada",
+            "sources": {
+                "chat": "Guardada en un chat",
+                "manual": "Añadida por ti",
+                "import": "Importada"
+            },
+            "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
+            "links": "Enlaza a",
+            "backlinks": "Enlazada desde",
+            "missing": "Ningún recuerdo se llama {name}.",
+            "show": "Ver detalles",
+            "hide": "Menos detalles",
+            "export": "Exportar",
+            "import": "Importar",
+            "importing": "Importando…",
+            "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
+            "importErrors": {
+                "large": "El archivo pasa de 1 MB.",
+                "json": "El archivo no es JSON.",
+                "version": "El archivo viene de un Polaris más reciente.",
+                "shape": "El archivo no es una exportación de memoria.",
+                "empty": "El archivo no tiene recuerdos.",
+                "rate_limited": "Demasiadas importaciones. Espera un poco.",
+                "failed": "No se pudo importar el archivo. Reinténtalo."
+            },
+            "noMatch": "Ningún recuerdo coincide.",
+            "count": "{shown} de {total}",
             "errors": {
                 "too_long": "Menos de {most} caracteres.",
                 "secret": "Parece una contraseña o clave. Polar nunca las guarda.",
                 "full": "Memoria llena. Borra alguno antes.",
                 "rate_limited": "Demasiados cambios. Espera un poco.",
                 "failed": "No se pudo guardar el cambio. Reinténtalo.",
-                    "empty": "Ponle una descripción.",
-                    "invalid_name": "Usa minúsculas, números y guiones.",
-                    "invalid_kind": "Elige un tipo.",
-                    "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
-                    "no_project": "Ese proyecto no está disponible.",
-                    "not_found": "Ese recuerdo ya no existe."
+                "empty": "Ponle una descripción.",
+                "invalid_name": "Usa minúsculas, números y guiones.",
+                "invalid_kind": "Elige un tipo.",
+                "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
+                "no_project": "Ese proyecto no está disponible.",
+                "not_found": "Ese recuerdo ya no existe."
             }
         },
         "tools": {
@@ -747,6 +762,7 @@
             "routing": "Respaldos",
             "codingTools": "Herramientas",
             "providers": "Proveedores IA",
+            "marketplace": "Mercado de modelos",
             "usage": "Uso",
             "skills": "Skills",
             "agents": "Agentes",
@@ -1127,6 +1143,17 @@
             "useSkill": "Usar {name}",
             "unavailable": "Ahora no se puede cargar la lista de skills.",
             "failed": "No se pudo guardar. Inténtalo de nuevo.",
+            "subagents": {
+                "label": "Modelos de subagentes",
+                "hint": "Por tarea manda las búsquedas a un modelo rápido y deja planificar a uno potente.",
+                "values": {
+                    "task": "Por tarea",
+                    "one": "Un modelo"
+                },
+                "model": "Modelo de todos los subagentes",
+                "modelHint": "Un nombre de modelo. Vacío es por tarea.",
+                "modelPlaceholder": "Nombre del modelo"
+            },
             "fields": {
                 "output-style": {
                     "label": "Extensión",
@@ -1753,6 +1780,8 @@
     },
     "visual": {
         "tool": "Vista dibujada",
+        "ask": "Preguntar a Polar",
+        "askPrompt": "Cuéntame más sobre esto: {name}",
         "drawing": "Dibujando una vista...",
         "copy": "Copiar texto",
         "copied": "Copiado",
@@ -1782,7 +1811,15 @@
             "stop": "Parar",
             "copy": "Copiar traducción",
             "copied": "Copiado",
-            "alternatives": "También"
+            "alternatives": "También",
+            "edit": "Texto a traducir",
+            "from": "De",
+            "to": "A",
+            "swap": "Invertir",
+            "search": "Buscar idioma",
+            "noMatch": "Ningún idioma coincide",
+            "working": "Traduciendo...",
+            "failed": "No se pudo traducir. Edita el texto para reintentar."
         },
         "weather": {
             "tool": "Tiempo consultado",
@@ -1931,7 +1968,25 @@
             "asks": "El agente quiere usar {tool}",
             "allow": "Permitir",
             "always": "Siempre",
-            "deny": "Denegar"
+            "deny": "Denegar",
+            "kept": "{kept} de {total} cambios aceptados",
+            "hunk": "Cambio {n}",
+            "keep": "Aceptar",
+            "reject": "Rechazar",
+            "keepAll": "Todos",
+            "rejectAll": "Ninguno",
+            "apply": "Aplicar aceptados"
+        },
+        "stopped": {
+            "steps": "Polar se detuvo en su límite de pasos por turno.",
+            "loop": "Polar se detuvo porque repetía el mismo paso.",
+            "continue": "Continuar"
+        },
+        "rewind": {
+            "action": "Revertir",
+            "title": "¿Revertir los archivos a antes de este mensaje?",
+            "description": "Los archivos que Polar editó desde este mensaje vuelven a como estaban. Los cambios hechos por comandos se mantienen.",
+            "confirm": "Revertir"
         },
         "signIn": "{agent} aún no tiene sesión iniciada en esta cuenta.",
         "openSettings": "Conectarlo",
@@ -2196,7 +2251,6 @@
             "polarisHint": "Su propia máquina en este servidor.",
             "online": "En línea",
             "offline": "Apagado",
-            "pair": "Vincular un equipo",
             "manage": "Tus equipos",
             "server": "Tu servidor",
             "serverOffline": "Servidor apagado",
@@ -2487,11 +2541,13 @@
         },
         "links": {
             "access": "Quién puede usar Polar y gastar las claves del despliegue es un permiso: <link>Roles</link>, o las Capacidades de cada persona en Usuarios.",
-            "shared": "Las claves de proveedor y el catálogo de modelos del despliegue están en <link>Proveedores de IA</link>. Los límites de uso y los ajustes de agentes, más abajo."
+            "shared": "Las claves de proveedor y el catálogo de modelos del despliegue están en <link>Proveedores de IA</link>. Los límites de uso y los ajustes de agentes, más abajo.",
+            "marketplace": "Los modelos de catálogos públicos se añaden para todos en el <link>mercado de modelos</link>."
         },
         "providers": {
             "title": "Proveedores IA",
             "intro": "Las cuentas propias de este despliegue con los proveedores de modelos. Una clave se entrega a una ejecución mediante una llamada autenticada y nunca se escribe en un repositorio, así que al sustituirla aquí el cambio se aplica en todas partes a la vez. Cada proveedor te factura directamente: Polaris no añade nada.",
+            "marketLink": "Hay más modelos, de catálogos públicos, en el <link>mercado de modelos</link>.",
             "keys": {
                 "title": "Las claves de proveedor del despliegue",
                 "hint": "Se prueban de arriba abajo. La primera clave cuyo proveedor sirve el modelo es la que usa una ejecución.",
@@ -2663,7 +2719,7 @@
             "keyName": "Polar en un editor",
             "keyFailed": "No se pudo crear la clave.",
             "keyMade": "Tu nueva clave está en el bloque. Cópiala ahora: no se volverá a mostrar.",
-            "keyHint": "O usa una de <link>Claves de API</link> con el permiso de Polar.",
+            "keyHint": "O usa una de <link>Claves API</link> con el permiso de Polar.",
             "node": "Requiere Node.js 20 o posterior en este equipo. Polar se actualiza al iniciarlo el editor.",
             "noAccess": "Tu cuenta no tiene permiso para usar Polar.",
             "noKeys": "Tu cuenta no puede usar claves con el permiso de Polar.",
@@ -2691,7 +2747,8 @@
                 "helper": "Títulos y sugerencias",
                 "api": "Herramientas",
                 "voice": "Voz",
-                "translate": "Traducción"
+                "translate": "Traducción",
+                "widget": "Al instante"
             },
             "unitemized": {
                 "own": "Tus claves",
@@ -2896,12 +2953,16 @@
     "claudeSubscription": {
         "label": "Claude (tu suscripción)",
         "note": "Anthropic no admite oficialmente usar tu suscripción en otras apps.",
-        "needsComputer": "Abre Polaris en tu ordenador para usar aquí tu suscripción de Claude.",
+        "needsComputer": "Para usar aquí tu suscripción de Claude, inicia sesión con ella en Polar o abre Polaris en tu ordenador.",
+        "signIn": "Entrar en Claude",
+        "signInAgain": "Volver a entrar",
         "errors": {
             "signed-out": "Claude cerró sesión en tu ordenador. Inicia sesión desde Polar Code.",
             "rate-limited": "Tu plan de Claude llegó a su límite. Inténtalo más tarde.",
             "not-installed": "Claude aún no está listo en tu ordenador. Prueba en un momento.",
-            "failed": "Claude se detuvo antes de responder. Inténtalo de nuevo."
+            "failed": "Claude se detuvo antes de responder. Inténtalo de nuevo.",
+            "relink": "El inicio de sesión de tu suscripción de Claude dejó de funcionar. Vuelve a iniciar sesión.",
+            "server-unavailable": "Claude no pudo iniciarse en el servidor. Prueba en un momento."
         }
     },
     "toolchain": {
@@ -3108,6 +3169,13 @@
                 "gpuLayersHint": "-1 pone en la GPU todas las que quepan.",
                 "trained": "El modelo se entrenó para {tokens, number} tokens."
             },
+            "fitHint": {
+                "some": "Con {context} de contexto, caben {fitting} de {layers} capas en la GPU.",
+                "all": "Con {context} de contexto, caben las {layers} capas en la GPU.",
+                "none": "Con {context} de contexto, no cabe ninguna capa en la GPU.",
+                "useContext": "Usar {context} de contexto",
+                "useLayers": "{count, plural, one {Usar # capa} other {Usar # capas}}"
+            },
             "inference": {
                 "temperature": "Temperatura",
                 "topP": "Top P",
@@ -3125,43 +3193,20 @@
                 "jsonSchemaInvalid": "Esto no es un esquema JSON que Polaris pueda usar (un objeto con un tipo, de 16.000 caracteres como mucho)."
             },
             "search": "Buscar en Hugging Face",
-            "searchPlaceholder": "Busca modelos, p. ej. qwen3 o gemma",
-            "format": "Formato",
-            "sort": "Orden",
             "sorts": {
-                "downloads": "Más descargados",
-                "likes": "Más gustados",
-                "trending": "Tendencia",
-                "updated": "Recientes"
+                "likes": "Más gustados"
             },
-            "mlxHint": "Los modelos MLX solo funcionan en Apple Silicon, en LM Studio en un Mac. El servidor de modelos de tus servidores ejecuta GGUF, así que estos se pueden ver pero no descargar aquí.",
             "staffPicks": "Selección",
-            "noHits": "Nada en Hugging Face coincide con eso.",
+            "find": {
+                "title": "Buscar modelos",
+                "hint": "Busca cualquier modelo, también los sin censura y de pesos abiertos, en el Mercado de modelos y descárgalo en un servidor o en tu ordenador.",
+                "open": "Buscar modelos"
+            },
             "uses": {
-                "vision": "Visión",
-                "tools": "Herramientas",
-                "embedding": "Embeddings",
-                "reasoning": "Razona",
                 "code": "Código"
             },
-            "gated": "Acceso limitado",
-            "hitStats": "{downloads, number} descargas, {likes, number} me gusta",
             "params": "{count} mil millones de parámetros",
-            "trainedContext": "Entrenado para {tokens, number} tokens",
-            "projector": "Proyector de visión {size}",
-            "plannedContext": "Contexto previsto",
-            "contextOption": "{tokens, number} tokens",
-            "noQuants": "Este repositorio no tiene ningún archivo GGUF que Polaris pueda leer.",
-            "estimatedSpeed": "Unos {speed} tokens/s",
-            "maxContext": "Caben hasta {tokens, number} tokens",
             "checked": "Verificado",
-            "blocked": {
-                "sharded": "Dividido en partes: el servidor de modelos no puede unirlas",
-                "ambiguous": "Varios archivos comparten este tamaño",
-                "mlx": "MLX: solo en Mac"
-            },
-            "download": "Descargar",
-            "downloadStarted": "Descarga iniciada",
             "noDownloads": "Sin descargas",
             "noDownloadsHint": "Los modelos que descargues desde Descubrir aparecen aquí mientras llegan.",
             "phase": {
@@ -3324,7 +3369,10 @@
         },
         "christmas": {
             "plain1": "Feliz Navidad. ¿En qué te ayudo?",
-            "named1": "Feliz Navidad, {name}"
+            "named1": "Feliz Navidad, {name}",
+            "plain2": "¡Jo, jo, jo! ¿Qué hay en tu lista?",
+            "plain3": "Felices fiestas. ¿En qué te ayudo?",
+            "named2": "¡Jo, jo, jo, {name}! ¿Qué hay en tu lista?"
         },
         "newYearsEve": {
             "plain1": "Último día del año. ¿Qué queda?",
@@ -3333,6 +3381,25 @@
         "newYear": {
             "plain1": "Feliz año nuevo. ¿Qué va primero?",
             "named1": "Feliz año nuevo, {name}"
+        },
+        "halloween": {
+            "plain1": "¿Truco o tarea? ¿En qué te ayudo?",
+            "plain2": "¿Algo terrorífico que resolver?",
+            "plain3": "Aquí no hay trucos. ¿Qué necesitas?",
+            "named1": "¡Bu, {name}! ¿En qué trabajamos?",
+            "named2": "Feliz Halloween, {name}"
+        },
+        "winter": {
+            "plain1": "¿Entramos en calor con una tarea?",
+            "plain2": "¿Día de nieve o de trabajo? ¿En qué te ayudo?",
+            "plain3": "¿Qué hay en tu lista de invierno?",
+            "named1": "Abrígate, {name}. ¿En qué te ayudo?",
+            "named2": "Hola desde el frío, {name}"
+        },
+        "lunarNewYear": {
+            "plain1": "Feliz Año Nuevo Lunar. ¿Por dónde empezamos?",
+            "plain2": "Un año nuevo. ¿Qué va primero?",
+            "named1": "Feliz Año Nuevo Lunar, {name}"
         }
     },
     "plus": {
@@ -3904,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
         "mode": {
@@ -4307,9 +4375,11 @@
         "nav": "API",
         "title": "Polar como API",
         "intro": "Conecta otros programas a Polar: usan tus modelos, tu enrutado y tus alternativas, y lo que gastan aparece en tu uso.",
+        "manage": "Las claves, los tokens de URL y los perfiles de cliente se gestionan en",
+        "manageLink": "Cuenta > Claves API",
         "addresses": {
             "title": "Direcciones",
-            "intro": "Cada tipo de cliente usa una dirección base distinta. Todos usan una clave de las de abajo.",
+            "intro": "Cada tipo de cliente usa una dirección base distinta. Todos usan una clave o un token de URL de Cuenta > Claves API.",
             "openai": "Compatible con OpenAI",
             "openaiHint": "Chat completions, completions, responses, embeddings, imágenes, audio, modelos y uso.",
             "anthropic": "Anthropic y Claude Code",
@@ -4323,52 +4393,6 @@
                 "loopback": "Activa, para clientes en el propio servidor de Polaris, con una clave o token de URL.",
                 "key": "Activa, para cualquier cliente con una clave o token de URL."
             }
-        },
-        "keys": {
-            "title": "Claves",
-            "intro": "Claves de API de Polaris que solo pueden usar Polar. Cada una puede seguir un perfil de cliente.",
-            "new": "Nueva clave",
-            "newHint": "La clave se muestra una sola vez, justo al crearla.",
-            "empty": "Aún no has creado claves aquí. También sirven las de Cuenta > Claves de API con acceso a Polar.",
-            "expires": "Caduca",
-            "never": "Nunca",
-            "days": "{count, plural, one {En # día} other {En # días}}",
-            "revokeTitle": "¿Revocar {name}?",
-            "revokeHint": "Todos los clientes que la usan dejan de funcionar al momento. No se puede deshacer."
-        },
-        "tokens": {
-            "title": "Tokens de URL",
-            "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
-            "new": "Nuevo token",
-            "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
-            "empty": "No hay tokens de URL.",
-            "revokeTitle": "¿Revocar {name}?",
-            "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
-        },
-        "profiles": {
-            "title": "Perfiles de cliente",
-            "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
-            "new": "Nuevo perfil",
-            "editTitle": "Editar perfil",
-            "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
-            "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
-            "label": "Perfil",
-            "none": "Sin perfil",
-            "noRules": "Aún sin reglas",
-            "hasPrompt": "Prompt impuesto",
-            "pinned": "Siempre {model}",
-            "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
-            "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
-            "prompt": "Prompt de sistema",
-            "promptPlaceholder": "Eres el asistente de...",
-            "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
-            "model": "Modelo",
-            "anyModel": "El que pida el cliente",
-            "monthlyTokens": "Tokens al mes",
-            "monthlyRequests": "Peticiones al mes",
-            "noCap": "Sin límite",
-            "deleteTitle": "¿Eliminar {name}?",
-            "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
         },
         "snippets": {
             "title": "Conectar un cliente",
@@ -4397,13 +4421,6 @@
                 "ollama": "La mayoría de clientes de Ollama aceptan la dirección. Uno que no pueda enviar clave usa una dirección con token de URL."
             }
         },
-        "secret": {
-            "title": "Cópialo ahora",
-            "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
-            "key": "Clave",
-            "tokenOpenai": "Dirección compatible con OpenAI",
-            "tokenOllama": "Dirección Ollama"
-        },
         "admin": {
             "title": "Para todo este Polaris",
             "intro": "Solo los administradores ven esto. Se aplica a las llamadas de todos.",
@@ -4422,26 +4439,15 @@
             "ollamaHint": "Cada llamada sigue necesitando una clave o un token de URL.",
             "saved": "Guardado."
         },
-        "lastUsed": "Usada <time></time>",
-        "neverUsed": "Nunca usada",
-        "notLive": "Revocada o caducada",
-        "name": "Nombre",
-        "edit": "Editar",
-        "delete": "Eliminar",
-        "revoke": "Revocar",
-        "create": "Crear",
-        "cancel": "Cancelar",
         "save": "Guardar",
-        "done": "Hecho",
         "errors": {
             "noAccess": "Esta cuenta no tiene permiso para usar Polar.",
             "viewingAs": "Estás viendo como otra persona, así que no se puede cambiar nada.",
             "invalid": "Revisa el formulario e inténtalo de nuevo.",
             "not_found": "Eso ya no existe.",
             "too_many": "Has llegado al máximo que puede tener una cuenta.",
-            "rateLimited": "Demasiadas claves nuevas en poco tiempo. Inténtalo más tarde.",
-            "adminOnly": "Solo un administrador puede cambiar esto.",
-            "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno."
+            "rateLimited": "Demasiados tokens de URL nuevos en poco tiempo. Inténtalo más tarde.",
+            "adminOnly": "Solo un administrador puede cambiar esto."
         }
     },
     "nativeLaunch": {
@@ -4453,6 +4459,195 @@
             "digest": "Polaris nativo no ha llegado entero a tu equipo, así que no se ha iniciado. Vuelve a intentarlo.",
             "node": "Tu equipo no tiene Node.js para ejecutar Polaris nativo y Polaris no ha podido instalarlo allí. Vuelve a intentarlo o elige otro motor.",
             "launch": "Polaris nativo no ha podido iniciarse en tu equipo. Vuelve a intentarlo o elige otro motor."
+        }
+    },
+    "computers": {
+        "title": "Tus equipos",
+        "intro": "Polaris Desktop con esta cuenta iniciada añade aquí su equipo por sí solo.",
+        "empty": "Instala Polaris Desktop e inicia sesión en tu equipo para ejecutar sesiones allí.",
+        "download": "Bajar Polaris Desktop",
+        "close": "Cerrar",
+        "list": {
+            "online": "En línea",
+            "offline": "Apagado",
+            "lastSeen": "Visto",
+            "neverSeen": "Nunca conectado",
+            "version": "Runner {version}",
+            "signedOut": "Sin sesión iniciada en este equipo",
+            "signedOutShort": "sin sesión",
+            "actions": "Acciones de {name}",
+            "off": "Desactivado"
+        },
+        "rename": {
+            "button": "Renombrar",
+            "title": "Renombrar equipo",
+            "label": "Nombre",
+            "save": "Guardar"
+        },
+        "off": {
+            "button": "Desactivar",
+            "title": "¿Desactivar {name}?",
+            "description": "Se desconecta ya y sigue desactivado hasta que lo actives aquí.",
+            "on": "Activar"
+        },
+        "revoke": {
+            "title": "¿Olvidar {name}?",
+            "description": "Se desconecta ya y vuelve si Polaris Desktop se abre allí otra vez. Desactívalo para que no vuelva.",
+            "confirm": "Olvidar"
+        },
+        "errors": {
+            "gone": "Ese equipo ya no está vinculado.",
+            "name": "Usa un nombre de 1 a 60 caracteres."
+        },
+        "here": {
+            "title": "Este equipo",
+            "unpaired": "Vinculando...",
+            "off": "Desactivado",
+            "state": {
+                "connecting": "Conectando",
+                "online": "Listo para sesiones",
+                "offline": "Reconectando",
+                "unpaired": "Revincúlalo",
+                "outdated": "Actualiza Polaris en este equipo",
+                "replaced": "Abierto en otra ventana",
+                "stopped": "Sin conexión"
+            },
+            "errors": {
+                "code": "Ese código no funcionó. Inténtalo de nuevo.",
+                "offline": "No se pudo contactar con Polaris. Reintenta.",
+                "storage": "Este equipo no puede guardar el acceso seguro.",
+                "limited": "Demasiados intentos. Espera unos minutos.",
+                "refused": "Esta ventana no puede vincular el equipo."
+            }
+        },
+        "local": {
+            "button": "Modelos locales",
+            "title": "Modelos locales en {name}",
+            "intro": "Los modelos que sirven Ollama, LM Studio, vLLM o llama.cpp en este equipo aparecen en Polar mientras está en línea.",
+            "none": "Aún no hay servidor de modelos en este equipo.",
+            "models": "{count, plural, one {# modelo} other {# modelos}}",
+            "lanLabel": "Buscar también en estas direcciones de red",
+            "lanHint": "Solo direcciones privadas, como 192.168.1.20. No se accede a nada más de tu red.",
+            "add": "Añadir",
+            "remove": "Quitar {host}",
+            "invalid": "Escribe una IP privada, como 192.168.1.20.",
+            "offline": "Este equipo está sin conexión. Abre Polaris en él y reinténtalo.",
+            "servers": {
+                "ollama": "Ollama",
+                "lmstudio": "LM Studio",
+                "vllm": "vLLM",
+                "llamacpp": "llama.cpp",
+                "jan": "Jan",
+                "gpt4all": "GPT4All",
+                "koboldcpp": "KoboldCpp",
+                "localai": "LocalAI",
+                "textgen": "text-generation-webui",
+                "tabbyapi": "TabbyAPI",
+                "aphrodite": "Aphrodite",
+                "sglang": "SGLang"
+            },
+            "settingsIntro": "Modelos instalados y servidos en tus equipos, que Polar usa mientras están en línea.",
+            "settingsEmpty": "Ninguno de tus equipos sirve modelos todavía."
+        },
+        "install": {
+            "title": "Instalar modelos",
+            "update": "Actualiza Polaris Desktop en este equipo para instalar modelos desde aquí.",
+            "invalid": "Ese paso no está disponible para este modelo.",
+            "measuring": "Comprobando la memoria y la tarjeta gráfica de este equipo...",
+            "memory": "{size} de memoria",
+            "gpu": "{name} ({size})",
+            "noGpu": "Sin GPU útil",
+            "disk": "{size} libres",
+            "runtime": {
+                "none": "Ollama se instala con el primer modelo.",
+                "ready": "Ollama {version} está en marcha.",
+                "stopped": "Ollama {version} está instalado, sin arrancar.",
+                "own": "Se usa el Ollama que ya tiene este equipo.",
+                "removing": "Quitando Ollama...",
+                "remove": "Quitar Ollama",
+                "removeHint": "Se borran de este equipo Ollama y los modelos que descargó Polaris."
+            },
+            "steps": {
+                "download": "Descargando Ollama...",
+                "verify": "Comprobando la descarga...",
+                "install": "Instalando Ollama...",
+                "pull": "Descargando...",
+                "paused": "En pausa.",
+                "failed": "Ha fallado.",
+                "done": "Listo."
+            },
+            "failures": {
+                "offline": "La descarga se detuvo. Revisa la conexión de este equipo y vuelve a intentarlo.",
+                "checksum": "La descarga llegó dañada. Vuelve a intentarlo.",
+                "disk": "No hay espacio libre suficiente en este equipo.",
+                "unsupported": "Ollama no funciona en el sistema de este equipo.",
+                "blocked": "Algo en este equipo bloqueó la instalación, como un antivirus.",
+                "install": "Ollama no arrancó en este equipo. Vuelve a intentarlo.",
+                "registry": "La biblioteca de modelos no respondió. Inténtalo más tarde.",
+                "not-found": "Este modelo ya no está publicado."
+            },
+            "fit": {
+                "fits": "Va bien",
+                "slow": "Va lento",
+                "no": "Muy grande"
+            },
+            "placement": {
+                "gpu": "En la GPU",
+                "split": "GPU y CPU",
+                "cpu": "En la CPU"
+            },
+            "uses": {
+                "chat": "Chat",
+                "code": "Código",
+                "reasoning": "Razonamiento",
+                "vision": "Imágenes"
+            },
+            "tools": "Usa funciones",
+            "speed": "unos {rate} tokens/s",
+            "params": "{count}B parámetros",
+            "download": "{size} de descarga",
+            "tooLarge": "Demasiado grande para la memoria de este equipo.",
+            "install": "Instalar",
+            "resume": "Reanudar",
+            "retry": "Reintentar",
+            "use": "Usar en Polar",
+            "pause": "Pausar {name}",
+            "cancel": "Cancelar {name}",
+            "remove": "Borrar {name}",
+            "keep": "Dejar",
+            "delete": "Borrar",
+            "installed": "Instalado",
+            "paused": "En pausa",
+            "starting": "Iniciando...",
+            "showAll": "Ver los {count} modelos",
+            "showFitting": "Solo lo que va aquí",
+            "server": {
+                "measuring": "Comprobando la memoria y la tarjeta gráfica de este servidor...",
+                "tooLarge": "Demasiado grande para la memoria de este servidor.",
+                "turnOn": "Encender",
+                "runtime": {
+                    "none": "El servidor de modelos está apagado. Enciéndelo para descargar modelos aquí.",
+                    "remove": "Quitar servidor",
+                    "removeHint": "El servidor de modelos y sus modelos se borran de este servidor."
+                },
+                "failures": {
+                    "offline": "La descarga se detuvo. Revisa la conexión de este servidor y vuelve a intentarlo.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unsupported": "Ollama no funciona en el sistema de este servidor.",
+                    "blocked": "Algo en este servidor bloqueó la instalación.",
+                    "install": "El servidor de modelos no arrancó en este servidor. Vuelve a intentarlo."
+                },
+                "errors": {
+                    "gone": "Este servidor ya no está conectado.",
+                    "public": "La dirección de este servidor es pública y el servidor de modelos no pide inicio de sesión, así que no se encendió. Polaris necesita una dirección privada para él.",
+                    "unknown": "Polaris aún no conoce la dirección de esta máquina. Vuelve a intentarlo en un minuto.",
+                    "swarm": "Este servidor ejecuta los servicios como pila de swarm, que publicaría el servidor de modelos en todas las direcciones. No se encendió.",
+                    "exists": "El servidor de modelos ya está encendido.",
+                    "absent": "Enciende primero el servidor de modelos.",
+                    "disk": "No hay espacio libre suficiente en este servidor.",
+                    "unreachable": "El servidor de modelos no responde. Vuelve a intentarlo en un momento."
+                }
+            }
         }
     }
 }

@@ -35,6 +35,7 @@ import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import * as readline from "node:readline";
 import { discoverAllRules } from "@/lib/polar/native/rules";
+import { fileCheckpointStore } from "@/lib/polar/native/checkpoint-store";
 import { commandDirs, commandsAsSkills, discoverCommands, OUTPUT_STYLES, runCommand, type CommandHost, type OutputStyle } from "@/lib/polar/native/commands";
 import { discoverSubagentTypes, subagentDirs } from "@/lib/polar/native/agent-tool";
 import { readSkillFile, HOME_SKILL_DIRS } from "@/lib/polar/native/skills";
@@ -153,6 +154,38 @@ export function stateDirOf(stateDir: string | undefined, home: string): string |
     return path.isAbsolute(dir) ? dir : null;
 }
 
+/** The most of one steered message read; the dashboard caps a prompt lower. */
+const STEER_FILE_MOST = 256 * 1024;
+
+/**
+ * The messages Polaris handed into the running turn (`steerPromptCommand`):
+ * every finished file in `<state>/steer`, oldest first, read and removed, as
+ * one text; null when none waits. Files still being written start with a dot
+ * and are left for the next read.
+ */
+export function readSteerFolder(dir: string | null): string | null {
+    if (!dir) return null;
+    let names: string[];
+    try {
+        names = fs.readdirSync(dir).filter((name) => !name.startsWith(".")).sort();
+    } catch {
+        return null;
+    }
+    const said: string[] = [];
+    for (const name of names) {
+        const file = path.join(dir, name);
+        try {
+            const size = fs.statSync(file).size;
+            const text = size <= STEER_FILE_MOST ? fs.readFileSync(file, "utf8").trim() : "";
+            fs.rmSync(file, { force: true });
+            if (text) said.push(text);
+        } catch {
+            // Gone or unreadable: nothing to hand on.
+        }
+    }
+    return said.length ? said.join("\n\n") : null;
+}
+
 /** The session's `mcp.json`, where the boot wrote it, or null. */
 export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
     const dir = stateDirOf(stateDir, home);
@@ -260,7 +293,14 @@ async function main(): Promise<number> {
     // The repository's memory goes to Polaris after every turn, as a CLI's
     // hook script sends it (`memory-sync.ts`), where the boot wrote the script.
     const memoryScript = memorySyncScriptIn(stateDirOf(config.POLARIS_STATE_DIR, home));
+    const stateDir = stateDirOf(config.POLARIS_STATE_DIR, home);
+    // `STEER_DIR` of session-commands.ts, which this bundle does not import.
+    const steerDir = stateDir ? path.join(stateDir, "steer") : null;
     const session = launchSession(args.effort ? { ...config, POLARIS_EFFORT: args.effort } : config, {
+        steerInbox: () => readSteerFolder(steerDir),
+        // Beside the transcript, so a `--resume` of the conversation rewinds
+        // turns an earlier process ran.
+        checkpointStore: fileCheckpointStore(`${transcriptPath.replace(/\.jsonl$/, "")}.checkpoints`),
         writeTranscript: (line) => {
             fs.appendFileSync(transcriptPath, `${line}\n`);
             const message = streaming ? transcriptMessage(line, conversation.id) : null;
@@ -366,7 +406,11 @@ async function main(): Promise<number> {
                 }
                 if (outcome?.kind === "prompt") text = outcome.text;
             }
-            const result = await session.turn(text, current.signal);
+            let result = await session.turn(text, current.signal);
+            // A message steered in as the turn was ending is answered now,
+            // in a turn of its own, rather than left unread.
+            for (let late = session.takeLateSteers(); late && !result.interrupted; late = session.takeLateSteers())
+                result = await session.turn(late, current.signal);
             if (structured) {
                 const message = resultMessage({ sessionId: conversation.id, durationMs: Date.now() - began, turn: result });
                 process.stdout.write(`${JSON.stringify(message)}\n`);

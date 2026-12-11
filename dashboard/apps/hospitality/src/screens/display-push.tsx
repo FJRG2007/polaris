@@ -22,7 +22,7 @@ function ignore(): void {
 }
 
 /** The screen this till shows on (null: none), and the switch to change it. */
-export function useCustomerScreen(venueId: string, orderId: string, amount: number): [number | null, (screen: number | null) => void] {
+export function useCustomerScreen(venueId: string, orderId: string, amount: number, enabled = true): [number | null, (screen: number | null) => void] {
     const [screen, setScreen] = useState<number | null>(null);
     useEffect(() => {
         try {
@@ -33,14 +33,14 @@ export function useCustomerScreen(venueId: string, orderId: string, amount: numb
     }, []);
     // A split or a tip moves the amount on every tap: send the one it settles on.
     useEffect(() => {
-        if (screen === null) return;
+        if (screen === null || !enabled) return;
         const timer = setTimeout(() => void showOnDisplayAction({ venueId, screen, orderId, amount }).catch(ignore), 300);
         return () => clearTimeout(timer);
-    }, [venueId, screen, orderId, amount]);
+    }, [venueId, screen, orderId, amount, enabled]);
     useEffect(() => {
-        if (screen === null) return;
+        if (screen === null || !enabled) return;
         return () => void clearDisplayAction({ venueId, screen, orderId }).catch(ignore);
-    }, [venueId, screen, orderId]);
+    }, [venueId, screen, orderId, enabled]);
     const choose = (next: number | null) => {
         setScreen(next);
         try {

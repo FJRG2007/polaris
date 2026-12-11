@@ -7,6 +7,7 @@
         "empty": "No cloud account connected yet",
         "emptyHint": "Connect one to create servers there.",
         "remove": "Remove account",
+        "transfer": "Transfer account",
         "removeTitle": "Remove {name}?",
         "removeBody": "Polaris forgets this account's credentials. Servers at the provider are not touched.",
         "provider": "Provider",
@@ -99,6 +100,7 @@
     "cancel": "Cancel",
     "errors": {
         "generic": "That did not work. Try again in a moment.",
+        "firewallSync": "The provider did not accept the firewall rules. Polaris tries again on its own.",
         "checkInput": "Check the highlighted fields.",
         "credentials": "Those credentials are not in the form this provider uses.",
         "provider": "The provider refused: {detail}",
@@ -114,7 +116,10 @@
         "noResize": "This provider does not resize servers through its API.",
         "unknownSize": "That size is not offered in this region.",
         "confirmName": "The name typed does not match.",
-        "orgNotManaged": "Only people who manage that organization can connect accounts for it."
+        "orgNotManaged": "Only people who manage that organization can connect accounts for it.",
+        "missingPermission": "This AWS account is not allowed to do that. Give its access key the {permission} permission, then try again.",
+        "instanceNotFound": "AWS has no instance with that id in this region.",
+        "powerInput": "Name an account, a region and an instance id (i-...)."
     },
     "hub": {
         "intro": "Accounts at cloud providers that servers are created at.",

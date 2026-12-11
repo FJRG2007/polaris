@@ -24,6 +24,7 @@
         "@polaris/genoffice-i18n": "*",
         "@polaris/genoffice-ui": "*",
         "@polaris/project-store": "*",
+        "@polaris/ui": "*",
         "@tiptap/core": "3.32.0",
         "@tiptap/extension-code-block": "3.32.0",
         "@tiptap/extension-image": "3.32.0",

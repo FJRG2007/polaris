@@ -1534,6 +1534,31 @@ export function queuePromptCommand(stateDir: string, text: string): string {
     ].join("\n");
 }
 
+/** The folder under the state dir Polaris's own agent reads steered messages
+ *  from (`native/main.ts`), one file each. */
+export const STEER_DIR = "steer";
+
+/**
+ * Hand Polaris's own agent a message for the turn it is running: written
+ * aside, then renamed into `STEER_DIR`, where the agent reads it before its
+ * next model call. Exits non-zero when no turn runs in the runner (no
+ * `turn.txt`), so the caller queues the message instead of leaving it unread.
+ */
+export function steerPromptCommand(stateDir: string, text: string): string {
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `q="${stateDir}/${STEER_DIR}"`,
+        'mkdir -p "$q"',
+        'n="$(date +%s%N 2>/dev/null)"',
+        'case "$n" in *N|"") n="$(date +%s)000000000" ;; esac',
+        'n="$n-$$"',
+        `printf %s ${encoded} | base64 -d > "$q/.$n"`,
+        'mv "$q/.$n" "$q/$n"'
+    ].join("\n");
+}
+
 /**
  * Claude Code's Shift+Tab cycle over the modes Polaris offers: `default`, then
  * `acceptEdits`, then `plan`, then `bypassPermissions`, which is in the cycle
@@ -1812,7 +1837,9 @@ const FIRST_RUN_FILE = "$(printenv TMPDIR || echo /tmp)/polaris-first-run.json";
  * the agent files they read in a checkout (`sessionAgentFiles`):
  * `.opencode/agent/` for OpenCode, `.claude/agents/` for Claude Code. A file
  * the repository already has there is never written over, and what is added
- * is listed in `.git/info/exclude`, so it is never committed.
+ * is listed in `.git/info/exclude`, so it is never committed. Also carries the
+ * per-task subagent definitions, which a workspace with no repository needs too,
+ * so it runs without one and only touches the exclude file of a real checkout.
  */
 export const REPO_AGENTS_PROGRAM = [
     "const fs = require(\"fs\"), path = require(\"path\");",
@@ -1826,7 +1853,7 @@ export const REPO_AGENTS_PROGRAM = [
     "  fs.writeFileSync(target, text, { flag: \"wx\" });",
     "  added.push(\"/\" + rel);",
     "}",
-    "if (added.length > 0) {",
+    "if (added.length > 0 && fs.existsSync(path.join(process.cwd(), \".git\"))) {",
     "  const exclude = path.join(process.cwd(), \".git\", \"info\", \"exclude\");",
     "  fs.mkdirSync(path.dirname(exclude), { recursive: true });",
     "  fs.appendFileSync(exclude, [\"\", ...added, \"\"].join(String.fromCharCode(10)));",
@@ -1834,7 +1861,7 @@ export const REPO_AGENTS_PROGRAM = [
 ].join("\n");
 
 export const REPO_AGENTS = [
-    'if [ -n "$POLARIS_REPO_AGENTS" ] && [ -n "$GITHUB_REPOSITORY" ]; then',
+    'if [ -n "$POLARIS_REPO_AGENTS" ]; then',
     '  printf %s "$POLARIS_REPO_AGENTS" | base64 -d > "$POLARIS_STATE_DIR/repo-agents.json"',
     `  printf %s ${Buffer.from(REPO_AGENTS_PROGRAM, "utf8").toString("base64")} | base64 -d > "$POLARIS_STATE_DIR/repo-agents.js"`,
     '  (cd "$POLARIS_WORKDIR" && as_agent "node \\"$POLARIS_STATE_DIR/repo-agents.js\\" \\"$POLARIS_STATE_DIR/repo-agents.json\\"") || echo "polaris: the agents in .polaris/agents could not be handed to the agent"',

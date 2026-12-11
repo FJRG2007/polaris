@@ -17,6 +17,7 @@ import { SIGNIN_PREFIX } from "@/lib/agents/agent-signins";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import * as models from "./model-marks";
 import * as email from "./email-marks";
+import { PROVIDER_LOGO_FILES } from "./provider-logo-files";
 import themed from "./agent-logo.module.css";
 
 /** The Models catalog, keyed by its integration slug. Kept as a map because that
@@ -41,6 +42,15 @@ const MODEL_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     zhipu: models.ZaiMark,
     "cloudflare-workers-ai": brand.CloudflareMark,
     minimax: models.MiniMaxMark,
+    // The index files each of these under its host's slug; the mark is the
+    // maker's (Moonshot, Qwen) or the cloud's (Azure is Microsoft's, Vertex's
+    // Claude is Anthropic's, the AI Gateway is Cloudflare's).
+    moonshotai: models.MoonshotMark,
+    qwen: models.QwenMark,
+    "google-vertex-anthropic": models.AnthropicMark,
+    "azure-cognitive-services": brand.MicrosoftMark,
+    "cloudflare-ai-gateway": brand.CloudflareMark,
+    amazon: brand.AwsMark,
     llama: models.MetaMark,
     alibaba: models.AlibabaCloudMark,
     upstage: models.UpstageMark,
@@ -142,6 +152,26 @@ function MaskMark({ src, className }: { src: string; className?: string }) {
             style={{ mask, WebkitMask: mask }}
             className={cn("inline-block shrink-0 bg-current", className)}
         />
+    );
+}
+
+/**
+ * A multi-ink mark too faint for one of the themes, drawn on a fixed dark
+ * backdrop of its own. The chip fills the box the caller sizes, and the mark
+ * sits inside it, so it lines up with every mark beside it in any theme.
+ */
+function ChipMark({ src, className }: { src: string; className?: string }) {
+    return (
+        <span
+            aria-hidden="true"
+            data-chip=""
+            className={cn(
+                "inline-flex shrink-0 items-center justify-center rounded-[22%] bg-[#171717] p-[12%] ring-1 ring-white/10",
+                className
+            )}
+        >
+            <img src={src} alt="" className="size-full object-contain" />
+        </span>
     );
 }
 
@@ -258,12 +288,14 @@ const SERVICE_IMAGES: Record<string, string> = {
  * Catalog providers drawn from the vendor's own file, under
  * `/logos/providers/<slug>`. `mask` is a single-ink mark, filled with
  * `currentColor` (`MaskMark`) so it reads on both themes; `image` is a
- * full-colour mark, or one on a tile of its own, that reads on both as it is.
+ * full-colour mark, or one on a tile of its own, that reads on both as it is;
+ * `chip` is a multi-ink mark drawn on a dark backdrop of our own (`ChipMark`)
+ * because it is too faint on one of the themes.
  * Bitmaps are resized to at most 256 px and re-encoded as WebP, colors
  * untouched; SVGs have only comments and sizing attributes removed. Each mark
  * is its owner's trademark, shown only to name the provider.
  */
-const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" }> = {
+const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chip" }> = {
     // The keys mark in venice.ai's own header (drawn in currentColor there).
     venice: { src: "/logos/providers/venice.svg", ink: "mask" },
     // coarena.ai/icon.svg, the site's favicon.
@@ -405,6 +437,7 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
         slug in SERVICE_MARKS ||
         slug in MODEL_MARKS ||
         slug in PROVIDER_FILES ||
+        slug in PROVIDER_LOGO_FILES ||
         slug in PROVIDER_AGENTS ||
         SPEECH_PROVIDER_SEEDS.some((seed) => seed.slug === slug)
     );
@@ -434,8 +467,10 @@ export function IntegrationLogo({
         return <img src={image} alt="" className={cn("shrink-0 object-contain", className)} />;
     const Mark = SERVICE_MARKS[slug] ?? MODEL_MARKS[slug];
     if (Mark) return <Mark className={className} />;
-    const file = PROVIDER_FILES[slug];
+    // The drawn catalog first, then the long tail's files (`provider-logo-files.ts`).
+    const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
     if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
+    if (file?.ink === "chip") return <ChipMark src={file.src} className={className} />;
     if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.

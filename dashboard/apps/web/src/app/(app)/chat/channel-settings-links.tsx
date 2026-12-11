@@ -38,6 +38,7 @@ import * as polls from "./chat-reads";
 import { WebhookFace } from "./webhook-face";
 import { chatAvatarUrl } from "@/lib/avatar-url";
 import { ChatPictureDialog } from "./picture-dialog";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long a copy button stays ticked. */
 const COPIED_MS = 1600;
@@ -56,7 +57,7 @@ function useCopied(): [string, (key: string, text: string) => Promise<void>] {
         return () => clearTimeout(timer);
     }, [copied]);
     const copy = useCallback(async (key: string, text: string) => {
-        await navigator.clipboard?.writeText(text).catch(() => undefined);
+        if (!(await writeClipboardText(text).then(() => true, () => false))) return;
         setCopied(key);
     }, []);
     return [copied, copy];

@@ -14,6 +14,7 @@ import { getSetting, setSetting } from "./setting-store";
 import { actingEnvironment, INBOUND_KEY, lineIsCgnat, readReach } from "./backup-access/inbound";
 import { deployZoneBase, zoneDnsVerified } from "./domain-zones";
 import { DEFAULT_SUBDOMAIN_BASE, magicDomain, normalizeZoneName } from "@polaris/deploy";
+import { HostdClient } from "@polaris/hostd-client";
 import { deployBase, duckdnsConfigured, getPublicIp } from "./domain-service";
 import {
     isCarrierGradeNat,
@@ -48,8 +49,17 @@ const KEYS = {
     environment: "network.environment",
     detectedEnvironment: "network.detectedEnvironment",
     detectedEnvironmentAt: "network.detectedEnvironmentAt",
-    detectedEnvironmentIp: "network.detectedEnvironmentIp"
+    detectedEnvironmentIp: "network.detectedEnvironmentIp",
+    detectedEnvironmentVersion: "network.detectedEnvironmentVersion"
 } as const;
+
+/**
+ * Bumped whenever the classification rules change, so a detection stored by an
+ * older rule set is ignored and run again instead of being trusted. Version 2:
+ * an address-shape guess is no longer a detection (a VPS whose dashboard only
+ * sees its docker bridge was stored as a home LAN).
+ */
+const DETECTION_VERSION = "2";
 
 /** Where Polaris is hosted, inferred from cloud signals. */
 export type ServerPlacement = "cloud" | "home" | "unknown";
@@ -82,55 +92,103 @@ function asEnvironment(value: string | null): ServerEnvironment | null {
         : null;
 }
 
+/** The last detection, or null when none is stored or it was made by an older
+ *  rule set (see `DETECTION_VERSION`). */
+async function storedDetection(): Promise<ServerEnvironment | null> {
+    if ((await getSetting(KEYS.detectedEnvironmentVersion)) !== DETECTION_VERSION) return null;
+    return asEnvironment(await getSetting(KEYS.detectedEnvironment));
+}
+
+/** The addresses on the host's own interfaces, read by the host daemon, or null
+ *  when there is no daemon (limited edition), it predates the endpoint, or it
+ *  failed. The dashboard's own interfaces are a docker bridge and say nothing. */
+async function hostInterfaceAddresses(): Promise<string[] | null> {
+    try {
+        const client = new HostdClient();
+        if (!(await client.configured())) return null;
+        return await client.hostAddresses();
+    } catch {
+        return null;
+    }
+}
+
+export interface EnvironmentSignals {
+    /** A cloud metadata service answered. */
+    metadata: boolean;
+    /** The host's own interface addresses, null when they could not be read. */
+    hostAddresses: string[] | null;
+    /** The address the internet sees this box as, null when nobody answered. */
+    externalIp: string | null;
+    /** The stored inbound verdict says this external address is a carrier NAT. */
+    reachCgnat: boolean;
+}
+
 /**
- * Classify the box Polaris runs on. After the cloud-metadata probe the shape of
- * the box's own address decides: a public address is a VPS/dedicated server,
- * carrier-NAT space a home line with no inbound ports, a private address a
- * home/office LAN box.
+ * Classify from what was observed, answering "unknown" rather than guessing:
+ * - a metadata service is a cloud VM;
+ * - the external address held on one of the host's own interfaces is a machine
+ *   that owns its public address (VPS, dedicated server);
+ * - carrier-NAT space, or an inbound verdict that says so, is a CGNAT line;
+ * - a host whose addresses are all private while the internet sees another one is
+ *   behind a router doing NAT (home or office LAN);
+ * - anything else, including a host whose addresses could not be read, is unknown.
+ *   A VPS provider can also NAT a private interface, which looks exactly like a
+ *   home router from inside, so that case only ever reaches home-nat when the host
+ *   holds no public address at all.
+ */
+export function classifyEnvironment(signals: EnvironmentSignals): ServerEnvironment {
+    const { metadata, hostAddresses, externalIp, reachCgnat } = signals;
+    if (metadata) return "cloud";
+    const held = externalIp?.toLowerCase();
+    if (held && hostAddresses?.some((address) => address.toLowerCase() === held)) return "vps";
+    if (externalIp && (isCarrierGradeNat(externalIp) || reachCgnat)) return "home-cgnat";
+    const v4 = (hostAddresses ?? []).filter(isIpv4);
+    if (externalIp && v4.length > 0 && v4.every((address) => isPrivateIp(address)))
+        return "home-nat";
+    return "unknown";
+}
+
+/**
+ * Classify the box Polaris runs on from the cloud-metadata probe, the host's own
+ * interface addresses (read by the host daemon, which is on the host network)
+ * and the address the internet sees it as. See `classifyEnvironment`.
  *
- * Only the metadata probe is conclusive - it reads the network itself, and a VM
- * does not move - so a `cloud` answer is cached for the life of the machine. The
- * address-shape guesses read the operator-editable public IP, so they are cached
- * only for the detection TTL and are dropped as soon as that IP changes:
- * otherwise a home server whose ISP address gets configured stays misclassified
- * as a VPS forever, and the exposure guidance with it.
+ * A `cloud` answer reads the network itself and a VM does not move, so it is kept
+ * for the life of the machine. Everything else is kept for the detection TTL and
+ * is run again as soon as the external address changes. A detection stored by an
+ * older rule set is ignored, so a box misclassified before is re-evaluated on its
+ * own.
  */
 export async function detectLocalEnvironment(force = false): Promise<ServerEnvironment> {
-    const ownIp = await getPublicIp();
+    const externalIp = await detectPublicIp(force);
     if (!force) {
-        const cached = asEnvironment(await getSetting(KEYS.detectedEnvironment));
+        const cached = await storedDetection();
         if (cached === "cloud") return cached;
         if (cached) {
             const at = Number(await getSetting(KEYS.detectedEnvironmentAt));
             const from = await getSetting(KEYS.detectedEnvironmentIp);
             const fresh = Number.isFinite(at) && Date.now() - at < DETECT_TTL_MS;
-            if (fresh && from === (ownIp ?? "")) return cached;
+            if (fresh && from === (externalIp ?? "")) return cached;
         }
     }
-    let environment: ServerEnvironment = "unknown";
-    if (await cloudMetadataReachable()) {
-        environment = "cloud";
-    } else if (ownIp && isCarrierGradeNat(ownIp)) {
-        environment = "home-cgnat";
-    } else if (ownIp && !isPrivateIp(ownIp)) {
-        environment = "vps";
-    } else {
-        // Only worth the echo-service walk when the box's own address says nothing.
-        const externalIp = await detectPublicIp(force);
-        // The echo services see the carrier's shared address on a CGNAT line, which
-        // looks public: the stored inbound verdict for that same address is what
-        // tells the two apart.
-        const reach = readReach(await getSetting(INBOUND_KEY));
-        if (externalIp)
-            environment =
-                isCarrierGradeNat(externalIp) ||
-                (lineIsCgnat(reach) && reach?.publicIp === externalIp)
-                    ? "home-cgnat"
-                    : "home-nat";
-    }
+    const [metadata, hostAddresses] = await Promise.all([
+        cloudMetadataReachable(),
+        hostInterfaceAddresses()
+    ]);
+    // The echo services see the carrier's shared address on a CGNAT line, which
+    // looks public: the stored inbound verdict for that same address is what tells
+    // the two apart.
+    const reach = readReach(await getSetting(INBOUND_KEY));
+    const environment = classifyEnvironment({
+        metadata,
+        hostAddresses,
+        externalIp,
+        reachCgnat: Boolean(externalIp) && lineIsCgnat(reach) && reach?.publicIp === externalIp
+    });
     await setSetting(KEYS.detectedEnvironment, environment);
     await setSetting(KEYS.detectedEnvironmentAt, String(Date.now()));
-    await setSetting(KEYS.detectedEnvironmentIp, ownIp ?? "");
+    await setSetting(KEYS.detectedEnvironmentIp, externalIp ?? "");
+    await setSetting(KEYS.detectedEnvironmentVersion, DETECTION_VERSION);
     return environment;
 }
 
@@ -155,7 +213,7 @@ export async function getLocalEnvironment(force = false): Promise<LocalEnvironme
     // suggestion is only offered while there is none. Report the last detection as
     // it stands rather than running a fresh one behind a render.
     if (answered && !force) {
-        const detected = asEnvironment(await getSetting(KEYS.detectedEnvironment)) ?? "unknown";
+        const detected = (await storedDetection()) ?? "unknown";
         const reach = readReach(await getSetting(INBOUND_KEY));
         return {
             environment: answered,
@@ -194,7 +252,7 @@ export async function detectPlacement(force = false): Promise<ServerPlacement> {
         environment = (await getLocalEnvironment(true)).environment;
     } else {
         const answered = asEnvironment(await getSetting(KEYS.environment));
-        const detected = asEnvironment(await getSetting(KEYS.detectedEnvironment));
+        const detected = await storedDetection();
         // Nothing known yet (a fresh install): warm the cache in the background so
         // the next load is classified, rather than reporting "unknown" until
         // someone opens Servers or hits re-detect.

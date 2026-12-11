@@ -248,7 +248,8 @@
             "domainsManage": "Add and verify the organization's domains",
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
-            "mailManage": "Hand out the organization's mailboxes"
+            "mailManage": "Hand out the organization's mailboxes",
+            "agentsManage": "Start the organization's agent sessions and run its environments"
         }
     },
     "settings": {

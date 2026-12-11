@@ -17,6 +17,7 @@ import { Copy, ExternalLink } from "lucide-react";
 import { Button, cn, Input, settingType } from "@polaris/ui";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Status =
     | { state: "off" }
@@ -86,7 +87,7 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
         }
     };
     const copy = (text: string) => {
-        void navigator.clipboard?.writeText(text).then(() => {
+        void writeClipboardText(text).then(() => {
             setCopied(text);
             setTimeout(() => setCopied(null), 1500);
         });

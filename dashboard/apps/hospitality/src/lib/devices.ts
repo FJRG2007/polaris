@@ -17,6 +17,7 @@ import { prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { CARRY_TTL_MS } from "../model/device-carry";
+import { readCustomerScreen } from "../model/customer-screen";
 import { deviceRole, type DeviceRole } from "../model/device-roles";
 import { createHash, randomBytes } from "node:crypto";
 import { LINK_TTL_MS, SEEN_EVERY_MS, normalizeUserCode, pollAnswer, userCodeFrom, type PollAnswer } from "../model/device-link";
@@ -58,9 +59,10 @@ export async function startLink(): Promise<{ deviceCode: string; userCode: strin
 export async function approveLink(input: { userCode: string; venueId: string; name: string; role: DeviceRole }, actorId: string): Promise<void> {
     const userCode = normalizeUserCode(input.userCode);
     if (!userCode) throw new HospitalityRefusal("devices.badCode");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true, archivedAt: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true, archivedAt: true, customerScreen: true } });
     if (!venue) throw new HospitalityRefusal("devices.badCode");
     if (venue.archivedAt) throw new HospitalityRefusal("venues.archived");
+    refuseOffCustomer(input.role, venue.customerScreen);
     const approved = await prisma.hospitalityDeviceLink.updateMany({
         where: { userCode, approvedAt: null, deviceId: null, expiresAt: { gt: new Date() } },
         data: { approvedAt: new Date(), approvedById: actorId, venueId: venue.id, name: input.name, role: input.role }
@@ -133,16 +135,34 @@ export interface DeviceView {
     readonly role: DeviceRole;
     readonly lastSeenAt: string | null;
     readonly createdAt: string;
+    /** Open checks it may hold at once; null: no limit. */
+    readonly maxOpenTables: number | null;
+    /** Largest discount it may give, in basis points of the order; null: no limit. */
+    readonly maxDiscountBp: number | null;
+}
+
+/** An admin's limits on one device; null lifts a limit. */
+export interface DeviceLimits {
+    readonly maxOpenTables: number | null;
+    readonly maxDiscountBp: number | null;
 }
 
 export async function listDevices(venueId: string): Promise<DeviceView[]> {
     const rows = await prisma.hospitalityDevice.findMany({
         where: { venueId, revokedAt: null },
         orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true },
+        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true },
         take: 500
     });
-    return rows.map((d) => ({ id: d.id, name: d.name, role: deviceRole(d.role), lastSeenAt: d.lastSeenAt?.toISOString() ?? null, createdAt: d.createdAt.toISOString() }));
+    return rows.map((d) => ({
+        id: d.id,
+        name: d.name,
+        role: deviceRole(d.role),
+        lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
+        createdAt: d.createdAt.toISOString(),
+        maxOpenTables: d.maxOpenTables ?? null,
+        maxDiscountBp: d.maxDiscountBp ?? null
+    }));
 }
 
 /** Tells the Devices tab of the device's venue to read its list again. */
@@ -156,9 +176,28 @@ export async function renameDevice(id: string, name: string, actorId: string): P
     await changed(id, actorId);
 }
 
+/** A venue with the customer screen switched off has no device in that role. */
+function refuseOffCustomer(role: DeviceRole, customerScreen: unknown): void {
+    if (role === "customer" && !readCustomerScreen(customerScreen).enabled) throw new HospitalityRefusal("devices.customerOff");
+}
+
 /** Takes effect on the device's next request: the server checks the role on every action. */
 export async function setDeviceRole(id: string, role: DeviceRole, actorId: string): Promise<void> {
+    if (role === "customer") {
+        const device = await prisma.hospitalityDevice.findUnique({ where: { id }, select: { venueId: true } });
+        const venue = device ? await prisma.hospitalityVenue.findUnique({ where: { id: device.venueId }, select: { customerScreen: true } }) : null;
+        refuseOffCustomer(role, venue?.customerScreen ?? null);
+    }
     await prisma.hospitalityDevice.updateMany({ where: { id, revokedAt: null }, data: { role } });
+    await changed(id, actorId);
+}
+
+/** Takes effect on the device's next check or discount: both read the limit on the server. */
+export async function setDeviceLimits(id: string, limits: DeviceLimits, actorId: string): Promise<void> {
+    await prisma.hospitalityDevice.updateMany({
+        where: { id, revokedAt: null },
+        data: { maxOpenTables: limits.maxOpenTables, maxDiscountBp: limits.maxDiscountBp }
+    });
     await changed(id, actorId);
 }
 

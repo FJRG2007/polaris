@@ -97,7 +97,7 @@ import type { RosterModeration } from "./call-moderation-menu";
 import type { ScheduledMessageView } from "@/lib/chat/scheduled";
 import type { KeptPick } from "@/components/file-picker/as-files";
 import { ChannelMembers, useMembersPanel } from "./members-panel";
-import { TYPING_TTL_MS, withoutWriters } from "./typing-everywhere";
+import { liveTypists, withTypist, withoutWriters } from "./typing-everywhere";
 import { ChatPrivacySection, type ChatRulesChange } from "./chat-privacy-section";
 import { unblockPersonAction } from "@/app/(app)/account/privacy/actions";
 import { callBandHeight, callBandLimit, callBandSize, type CallPlace } from "./call-band";
@@ -135,7 +135,7 @@ import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
 import * as reads from "./message-reads";
@@ -383,6 +383,9 @@ export function ChannelView({
      *  mentions and the text alone cannot tell them apart. */
     const [inserting, setInserting] = useState<{ token: number; text: string } | null>(null);
     const [typists, setTypists] = useState<readonly Typist[]>([]);
+    /** When each typist's latest frame came, kept out of state so a repeat
+     *  frame does not redraw the conversation. */
+    const typedAt = useRef(new Map<string, number>());
     // How much arrived below somebody who is reading further up. They are not
     // dragged to it - that is the one thing a chat must not do to somebody
     // mid-sentence - but they are told, and one press takes them there.
@@ -1587,15 +1590,20 @@ export function ChannelView({
                 }
                 onDraftFrame(frame);
                 if (frame.kind === "typing" && frame.channelId === channelId) {
-                    setTypists((current) => [
-                        ...current.filter((entry) => entry.userId !== frame.userId),
-                        {
-                            userId: frame.userId,
-                            name: frame.name,
-                            activity: frame.activity ?? "typing",
-                            at: Date.now()
-                        }
-                    ]);
+                    // The same list while they keep typing: only the time
+                    // moves, and that lives in a ref the expiry reads.
+                    setTypists((current) =>
+                        withTypist(
+                            current,
+                            {
+                                userId: frame.userId,
+                                name: frame.name,
+                                activity: frame.activity ?? "typing",
+                                at: Date.now()
+                            },
+                            typedAt.current
+                        )
+                    );
                 }
             },
             [channelId, askReceipts, catchUp, checkCall, freshenChanged, onDraftFrame]
@@ -1608,14 +1616,9 @@ export function ChannelView({
     useEffect(() => {
         if (typists.length === 0) return;
         const timer = setInterval(() => {
-            const cutoff = Date.now() - TYPING_TTL_MS;
             // The same list when nobody expired: a new one every second would
             // redraw this whole screen for as long as somebody kept typing.
-            setTypists((current) =>
-                current.every((entry) => entry.at > cutoff)
-                    ? current
-                    : current.filter((entry) => entry.at > cutoff)
-            );
+            setTypists((current) => liveTypists(current, typedAt.current, Date.now()));
         }, 1000);
         return () => clearInterval(timer);
     }, [typists.length]);
@@ -3081,7 +3084,7 @@ export function ChannelView({
                         >
                             {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
                                 <div key={entry.key} className="flex min-w-0 items-center gap-2">
-                                    <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+                                    <AlertCircle className="size-3.5 shrink-0 text-danger" />
                                     <span
                                         className="min-w-0 flex-1 truncate"
                                         title={entry.reason || ("body" in entry ? entry.body : undefined)}
@@ -3931,4 +3934,3 @@ function SlowmodeLine({ seconds, lastSentAt }: { seconds: number; lastSentAt: st
         </p>
     );
 }
-

@@ -221,7 +221,7 @@
     },
     {
         "id": "cloud-servers",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Cloud servers",
             "es-ES": "Servidores cloud"
@@ -974,7 +974,7 @@
     },
     {
         "id": "game-servers",
-        "version": "0.1.2",
+        "version": "0.1.5",
         "name": {
             "en-US": "Game servers",
             "es-ES": "Hosting juegos"
@@ -1483,6 +1483,39 @@
             },
             {
                 "label": {
+                    "en-US": "Home network",
+                    "es-ES": "Red de casa"
+                },
+                "path": "/places/network",
+                "icon": "Wifi",
+                "group": "Devices",
+                "permission": "system.manage",
+                "keywords": [
+                    {
+                        "en-US": "wifi"
+                    },
+                    {
+                        "en-US": "vlan"
+                    },
+                    {
+                        "en-US": "iot"
+                    },
+                    {
+                        "en-US": "router"
+                    },
+                    {
+                        "en-US": "mikrotik"
+                    },
+                    {
+                        "en-US": "unifi"
+                    },
+                    {
+                        "en-US": "ssid"
+                    }
+                ]
+            },
+            {
+                "label": {
                     "en-US": "NAS",
                     "es-ES": "NAS"
                 },
@@ -1816,7 +1849,7 @@
                 "path": "/hospitality/till",
                 "icon": "CreditCard",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.cash.read",
                 "keywords": [
                     {
                         "en-US": "till"
@@ -1842,7 +1875,7 @@
                 "path": "/hospitality/reports",
                 "icon": "ChartColumn",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.reports.read",
                 "keywords": [
                     {
                         "en-US": "sales"
@@ -1860,7 +1893,7 @@
                 "path": "/hospitality/customers",
                 "icon": "Users",
                 "group": "Sales",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.customers.manage",
                 "keywords": [
                     {
                         "en-US": "regulars"
@@ -1906,7 +1939,7 @@
                 "path": "/hospitality/stock",
                 "icon": "Boxes",
                 "group": "Management",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.stock.read",
                 "keywords": [
                     {
                         "en-US": "inventory"
@@ -1953,7 +1986,7 @@
                 "path": "/hospitality/devices",
                 "icon": "TabletSmartphone",
                 "group": "Administration",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.settings.read",
                 "keywords": [
                     {
                         "en-US": "link a device"
@@ -1974,7 +2007,7 @@
                 "path": "/hospitality/settings",
                 "icon": "SlidersHorizontal",
                 "group": "Administration",
-                "permission": "hospitality.manage",
+                "permission": "hospitality.settings.read",
                 "keywords": [
                     {
                         "en-US": "venue"
@@ -2015,7 +2048,8 @@
                         },
                         "path": "/hospitality/settings",
                         "icon": "Store",
-                        "permission": "hospitality.manage",
+                        "group": "Venue",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "name",
@@ -2031,31 +2065,13 @@
                     },
                     {
                         "label": {
-                            "en-US": "This device",
-                            "es-ES": "Este equipo"
-                        },
-                        "path": "/hospitality/settings/device",
-                        "icon": "MonitorSmartphone",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "view",
-                                "es-ES": "vista"
-                            },
-                            {
-                                "en-US": "screen",
-                                "es-ES": "pantalla"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
                             "en-US": "Taxes and rounding",
                             "es-ES": "Impuestos y redondeo"
                         },
                         "path": "/hospitality/settings/taxes",
                         "icon": "Percent",
-                        "permission": "hospitality.manage",
+                        "group": "Venue",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "tax",
@@ -2077,12 +2093,54 @@
                     },
                     {
                         "label": {
+                            "en-US": "Invoices",
+                            "es-ES": "Facturas"
+                        },
+                        "path": "/hospitality/settings/invoicing",
+                        "icon": "FileText",
+                        "group": "Venue",
+                        "permission": "hospitality.settings.read",
+                        "keywords": [
+                            {
+                                "en-US": "invoice",
+                                "es-ES": "factura"
+                            },
+                            {
+                                "en-US": "billing"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Staff",
+                            "es-ES": "Personal"
+                        },
+                        "path": "/hospitality/settings/staff",
+                        "icon": "Users",
+                        "group": "Team",
+                        "permission": "hospitality.staff.read",
+                        "keywords": [
+                            {
+                                "en-US": "waiters",
+                                "es-ES": "camareros"
+                            },
+                            {
+                                "en-US": "managers"
+                            },
+                            {
+                                "en-US": "pin"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
                             "en-US": "Service",
                             "es-ES": "Servicio"
                         },
                         "path": "/hospitality/settings/service",
                         "icon": "ConciergeBell",
-                        "permission": "hospitality.manage",
+                        "group": "Floor",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "void reasons"
@@ -2099,7 +2157,8 @@
                         },
                         "path": "/hospitality/settings/rooms",
                         "icon": "LayoutGrid",
-                        "permission": "hospitality.manage",
+                        "group": "Floor",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "dining room",
@@ -2121,7 +2180,8 @@
                         },
                         "path": "/hospitality/settings/stations",
                         "icon": "ChefHat",
-                        "permission": "hospitality.manage",
+                        "group": "Floor",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "kitchen stations"
@@ -2138,7 +2198,8 @@
                         },
                         "path": "/hospitality/settings/extras",
                         "icon": "Layers",
-                        "permission": "hospitality.manage",
+                        "group": "Sales",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "modifiers",
@@ -2161,7 +2222,8 @@
                         },
                         "path": "/hospitality/settings/payments",
                         "icon": "CreditCard",
-                        "permission": "hospitality.manage",
+                        "group": "Sales",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "tips",
@@ -2178,71 +2240,13 @@
                     },
                     {
                         "label": {
-                            "en-US": "Invoices",
-                            "es-ES": "Facturas"
-                        },
-                        "path": "/hospitality/settings/invoicing",
-                        "icon": "FileText",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "invoice",
-                                "es-ES": "factura"
-                            },
-                            {
-                                "en-US": "billing"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
-                            "en-US": "Staff",
-                            "es-ES": "Personal"
-                        },
-                        "path": "/hospitality/settings/staff",
-                        "icon": "Users",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "waiters",
-                                "es-ES": "camareros"
-                            },
-                            {
-                                "en-US": "managers"
-                            },
-                            {
-                                "en-US": "pin"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
-                            "en-US": "Printers",
-                            "es-ES": "Impresoras"
-                        },
-                        "path": "/hospitality/settings/printers",
-                        "icon": "Printer",
-                        "permission": "hospitality.manage",
-                        "keywords": [
-                            {
-                                "en-US": "receipt printer"
-                            },
-                            {
-                                "en-US": "kitchen printer"
-                            },
-                            {
-                                "en-US": "esc/pos"
-                            }
-                        ]
-                    },
-                    {
-                        "label": {
                             "en-US": "Guest menu and ordering",
                             "es-ES": "Carta y pedidos de clientes"
                         },
                         "path": "/hospitality/settings/guests",
                         "icon": "QrCode",
-                        "permission": "hospitality.manage",
+                        "group": "Sales",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "qr"
@@ -2263,7 +2267,8 @@
                         },
                         "path": "/hospitality/settings/gifts",
                         "icon": "Gift",
-                        "permission": "hospitality.manage",
+                        "group": "Sales",
+                        "permission": "hospitality.settings.read",
                         "keywords": [
                             {
                                 "en-US": "gift card",
@@ -2276,6 +2281,70 @@
                             {
                                 "en-US": "balance",
                                 "es-ES": "saldo"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "This device",
+                            "es-ES": "Este dispositivo"
+                        },
+                        "path": "/hospitality/settings/device",
+                        "icon": "MonitorSmartphone",
+                        "group": "Devices",
+                        "permission": "hospitality.settings.read",
+                        "keywords": [
+                            {
+                                "en-US": "view",
+                                "es-ES": "vista"
+                            },
+                            {
+                                "en-US": "screen",
+                                "es-ES": "pantalla"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Printers",
+                            "es-ES": "Impresoras"
+                        },
+                        "path": "/hospitality/settings/printers",
+                        "icon": "Printer",
+                        "group": "Devices",
+                        "permission": "hospitality.settings.read",
+                        "keywords": [
+                            {
+                                "en-US": "receipt printer"
+                            },
+                            {
+                                "en-US": "kitchen printer"
+                            },
+                            {
+                                "en-US": "esc/pos"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Import from another POS",
+                            "es-ES": "Importar desde otro TPV"
+                        },
+                        "path": "/hospitality/settings/import",
+                        "icon": "FileInput",
+                        "group": "Data",
+                        "permission": "hospitality.menu.write",
+                        "keywords": [
+                            {
+                                "en-US": "import",
+                                "es-ES": "importar"
+                            },
+                            {
+                                "en-US": "migrate",
+                                "es-ES": "migrar"
+                            },
+                            {
+                                "en-US": "csv"
                             }
                         ]
                     }
@@ -2291,7 +2360,7 @@
     },
     {
         "id": "remote-desktops",
-        "version": "0.1.0",
+        "version": "0.1.2",
         "name": {
             "en-US": "Remote desktops",
             "es-ES": "Escritorios remotos"
@@ -2315,6 +2384,70 @@
                 "es-ES": "Abre los equipos de la oficina en el navegador"
             }
         },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Computers",
+                    "es-ES": "Equipos"
+                },
+                "path": "/remote-desktops",
+                "icon": "Monitor",
+                "permission": "remote-desktops.use",
+                "keywords": [
+                    {
+                        "en-US": "rdp"
+                    },
+                    {
+                        "en-US": "vnc"
+                    },
+                    {
+                        "en-US": "ssh"
+                    },
+                    {
+                        "en-US": "remote desktop",
+                        "es-ES": "escritorio remoto"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Networks",
+                    "es-ES": "Redes"
+                },
+                "path": "/remote-desktops/networks",
+                "icon": "Globe",
+                "permission": "remote-desktops.use",
+                "keywords": [
+                    {
+                        "en-US": "jump host",
+                        "es-ES": "host de salto"
+                    },
+                    {
+                        "en-US": "network path",
+                        "es-ES": "ruta de red"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Connection log",
+                    "es-ES": "Registro"
+                },
+                "path": "/remote-desktops/activity",
+                "icon": "History",
+                "permission": "remote-desktops.manage",
+                "keywords": [
+                    {
+                        "en-US": "sessions",
+                        "es-ES": "sesiones"
+                    },
+                    {
+                        "en-US": "audit",
+                        "es-ES": "auditoría"
+                    }
+                ]
+            }
+        ],
         "icon": "Monitor",
         "opensAt": "/remote-desktops",
         "store": {

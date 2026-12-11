@@ -31,7 +31,7 @@
 import { cn } from "@polaris/ui";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/avatar";
-import { siteHost } from "@/lib/site-logo/site";
+import { siteHost } from "@polaris/core/site-host";
 import { coversWhole, markColor, plateFor } from "@/lib/site-logo/mark-plate";
 import {
     CloudflareMark,

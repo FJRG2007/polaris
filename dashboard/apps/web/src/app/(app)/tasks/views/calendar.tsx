@@ -233,7 +233,7 @@ export function CalendarView(props: ViewProps) {
                         aria-label={previousLabel}
                         title={previousKey ? `${previousLabel} (${previousKey})` : previousLabel}
                         onClick={() => setOffset(offset - 1)}
-                        className="rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <ChevronLeft className="size-4" />
                     </button>
@@ -242,7 +242,7 @@ export function CalendarView(props: ViewProps) {
                         aria-label={nextLabel}
                         title={nextKey ? `${nextLabel} (${nextKey})` : nextLabel}
                         onClick={() => setOffset(offset + 1)}
-                        className="rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded-md border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <ChevronRight className="size-4" />
                     </button>
@@ -590,7 +590,7 @@ function MoreEntries({
                     type="button"
                     onClick={(event) => event.stopPropagation()}
                     onDoubleClick={(event) => event.stopPropagation()}
-                    className="flex h-5 w-full items-center rounded px-1 text-start text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="tap-target flex h-5 w-full items-center rounded px-1 text-start text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     {t("calendar.more", { count: hidden })}
                 </button>

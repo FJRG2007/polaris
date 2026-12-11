@@ -38,6 +38,11 @@ pub struct Session {
     /// PulseAudio's event sounds).
     #[serde(default)]
     pub system: bool,
+    /// Not playing right now (Windows: the session is inactive). An app's
+    /// session is created before its sound starts and stays after it ends, so
+    /// an idle one is still the app's, and a knob moves it ahead of time.
+    #[serde(default)]
+    pub idle: bool,
     /// Volume 0-100.
     pub volume: u8,
     pub muted: bool,
@@ -243,6 +248,82 @@ const SYSTEM: &[&str] = &[
     "systemsoundserverd",
 ];
 
+/// Programs that are audio infrastructure, not apps: a virtual-device manager
+/// (SteelSeries Sonar and GG, VoiceMeeter, Elgato Wave Link, Nahimic), the
+/// Windows audio engine, and the official Stream Control. They hold sessions
+/// on every channel they mix, and moving one would turn the mixer's own
+/// channel up or down, so no knob follows them and no list offers them.
+const INFRASTRUCTURE: &[&str] = &[
+    "audiodg",
+    "stream-control",
+    "wavelink",
+    "wave link",
+    "elgatowavelink",
+    "equalizerapo",
+];
+/// Name prefixes of the same kind (`SteelSeriesSonar`, `voicemeeter8x64`).
+const INFRASTRUCTURE_PREFIXES: &[&str] = &["steelseries", "voicemeeter", "nahimic"];
+
+/// Whether `program` is an audio manager's own process ([`INFRASTRUCTURE`]).
+pub fn is_infrastructure(program: &str) -> bool {
+    let key = program_key(program);
+    INFRASTRUCTURE.contains(&key.as_str())
+        || INFRASTRUCTURE_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+}
+
+/// The endpoints the master knob moves together: the default one, and when
+/// that is a channel of a virtual-device manager (SteelSeries Sonar's
+/// `Sonar - Gaming`, VoiceMeeter's inputs), every other output channel of the
+/// same virtual driver, since the default alone moves one channel and not what
+/// is heard. `endpoints` are `(id, friendly name)` and the friendly name is
+/// `Channel (Driver)` as Windows writes it. A channel named Microphone is the
+/// manager's own capture path and is left out.
+pub fn output_group(default: &str, endpoints: &[(String, String)]) -> Vec<String> {
+    let driver = |name: &str| -> Option<String> {
+        let open = name.rfind('(')?;
+        let inner = name[open + 1..].trim_end().strip_suffix(')')?;
+        Some(inner.trim().to_ascii_lowercase())
+    };
+    let channel = |name: &str| {
+        name.split(" (")
+            .next()
+            .unwrap_or(name)
+            .trim()
+            .to_ascii_lowercase()
+    };
+    let is_virtual = |driver: &str| {
+        [
+            "virtual",
+            "sonar",
+            "voicemeeter",
+            "vb-audio",
+            "wave link",
+            "nahimic",
+        ]
+        .iter()
+        .any(|word| driver.contains(word))
+    };
+    let Some((_, name)) = endpoints.iter().find(|(id, _)| id == default) else {
+        return vec![default.to_owned()];
+    };
+    let Some(wanted) = driver(name).filter(|d| is_virtual(d)) else {
+        return vec![default.to_owned()];
+    };
+    let mut group: Vec<String> = endpoints
+        .iter()
+        .filter(|(id, other)| {
+            id == default
+                || (driver(other).as_deref() == Some(wanted.as_str())
+                    && !channel(other).ends_with("microphone"))
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    group.dedup();
+    group
+}
+
 /// The category of a session. `is_game` comes from the desktop app's game
 /// detection (its known-games list and launcher stores), which knows far more
 /// games than any list here could.
@@ -266,6 +347,100 @@ pub fn classify(session: &Session, is_game: impl Fn(&str) -> bool) -> Category {
     }
 }
 
+/// Programs moved into or out of a category by hand, so a launcher the
+/// automatic rules call a game (CurseForge) or a game they miss (`javaw`) can
+/// be put right. Read from the same line as the knobs' programs by
+/// [`overrides`]; an exclusion wins over an inclusion and over the rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overrides {
+    pub include: Vec<(Category, String)>,
+    pub exclude: Vec<(Category, String)>,
+}
+
+impl Category {
+    /// The category a lowercase name stands for (`games`), as serde spells it.
+    pub fn from_key(key: &str) -> Option<Category> {
+        match key {
+            "music" => Some(Category::Music),
+            "calls" => Some(Category::Calls),
+            "games" => Some(Category::Games),
+            "browser" => Some(Category::Browser),
+            "system" => Some(Category::System),
+            "other" => Some(Category::Other),
+            _ => None,
+        }
+    }
+}
+
+/// The category overrides in a line of entries (`games+: javaw; games-:
+/// CurseForge`): `+` puts the programs in that category, `-` takes them out.
+/// Anything else - a knob's own entry (`2: Spotify`), an unknown category -
+/// is left alone, so [`knob_apps`] and this read the same line.
+pub fn overrides(text: &str) -> Overrides {
+    let mut found = Overrides::default();
+    for entry in text.split([';', '\n']) {
+        let Some((name, apps)) = entry.split_once([':', '=']) else {
+            continue;
+        };
+        let name = name.trim().to_ascii_lowercase();
+        let (key, list) = if let Some(key) = name.strip_suffix('+') {
+            (key, &mut found.include)
+        } else if let Some(key) = name.strip_suffix('-') {
+            (key, &mut found.exclude)
+        } else {
+            continue;
+        };
+        let Some(category) = Category::from_key(key.trim()) else {
+            continue;
+        };
+        for app in app_list(apps) {
+            if !list
+                .iter()
+                .any(|(c, named)| *c == category && compact(named) == compact(&app))
+            {
+                list.push((category, app));
+            }
+        }
+    }
+    found
+}
+
+/// The category a session counts in once the overrides apply, or `None` when
+/// it was taken out of its own category and out of Other as well. A program
+/// put in a category by hand is there unless also taken out of it; one taken
+/// out of the category the rules give it falls to Other.
+pub fn category_of(
+    session: &Session,
+    is_game: impl Fn(&str) -> bool,
+    overrides: &Overrides,
+) -> Option<Category> {
+    if is_infrastructure(&session.program) {
+        return None;
+    }
+    let excluded = |category: Category| {
+        overrides
+            .exclude
+            .iter()
+            .any(|(c, app)| *c == category && app_matches(app, &session.program))
+    };
+    if let Some((category, _)) = overrides
+        .include
+        .iter()
+        .find(|(c, app)| app_matches(app, &session.program) && !excluded(*c))
+    {
+        return Some(*category);
+    }
+    let automatic = classify(session, is_game);
+    if !excluded(automatic) {
+        Some(automatic)
+    } else if !excluded(Category::Other) {
+        Some(Category::Other)
+    } else {
+        None
+    }
+}
+
 /// The sessions a knob moves right now, by id. `None` means the default
 /// output device itself; an empty list means the knob has nothing to move,
 /// and the caller then discards its pending counts.
@@ -273,6 +448,16 @@ pub fn resolve<'a>(
     target: &Target,
     sessions: &'a [Session],
     is_game: impl Fn(&str) -> bool,
+) -> Option<Vec<&'a str>> {
+    resolve_with(target, sessions, is_game, &Overrides::default())
+}
+
+/// [`resolve`] with the categories put right by hand ([`category_of`]).
+pub fn resolve_with<'a>(
+    target: &Target,
+    sessions: &'a [Session],
+    is_game: impl Fn(&str) -> bool,
+    overrides: &Overrides,
 ) -> Option<Vec<&'a str>> {
     match target {
         Target::Output => None,
@@ -282,7 +467,7 @@ pub fn resolve<'a>(
             Some(
                 sessions
                     .iter()
-                    .filter(|s| program_key(&s.program) == wanted)
+                    .filter(|s| program_key(&s.program) == wanted && !is_infrastructure(&s.program))
                     .map(|s| s.id.as_str())
                     .collect(),
             )
@@ -290,6 +475,7 @@ pub fn resolve<'a>(
         Target::Apps { apps } => Some(
             sessions
                 .iter()
+                .filter(|s| !is_infrastructure(&s.program))
                 .filter(|s| apps.iter().any(|app| app_matches(app, &s.program)))
                 .map(|s| s.id.as_str())
                 .collect(),
@@ -298,9 +484,13 @@ pub fn resolve<'a>(
             if *category == Category::Calls {
                 // A Polaris call is the call: while one plays audio, the knob
                 // moves it alone and leaves a Discord idling in the tray alone.
+                // Polaris keeps an idle session open all the time, so only an
+                // active one counts, or Slack and Discord would never be moved.
+                // Taken out of Calls by hand, it no longer stands in for them.
                 let polaris: Vec<&str> = sessions
                     .iter()
-                    .filter(|s| POLARIS.contains(&program_key(&s.program).as_str()))
+                    .filter(|s| POLARIS.contains(&program_key(&s.program).as_str()) && !s.idle)
+                    .filter(|s| category_of(s, &is_game, overrides) == Some(Category::Calls))
                     .map(|s| s.id.as_str())
                     .collect();
                 if !polaris.is_empty() {
@@ -310,7 +500,7 @@ pub fn resolve<'a>(
             Some(
                 sessions
                     .iter()
-                    .filter(|s| classify(s, &is_game) == *category)
+                    .filter(|s| category_of(s, &is_game, overrides) == Some(*category))
                     .map(|s| s.id.as_str())
                     .collect(),
             )
@@ -327,19 +517,28 @@ pub fn members<'a>(
     sessions: &'a [Session],
     is_game: impl Fn(&str) -> bool,
 ) -> Option<Vec<&'a str>> {
+    members_with(target, sessions, is_game, &Overrides::default())
+}
+
+/// [`members`] with the categories put right by hand ([`category_of`]).
+pub fn members_with<'a>(
+    target: &Target,
+    sessions: &'a [Session],
+    is_game: impl Fn(&str) -> bool,
+    overrides: &Overrides,
+) -> Option<Vec<&'a str>> {
     match target {
         Target::Category { category } => Some(
             sessions
                 .iter()
-                .filter(|s| classify(s, &is_game) == *category)
+                .filter(|s| category_of(s, &is_game, overrides) == Some(*category))
                 .map(|s| s.id.as_str())
                 .collect(),
         ),
-        other => resolve(other, sessions, is_game),
+        other => resolve_with(other, sessions, is_game, overrides),
     }
 }
-
-/// The volume shown for a knob following several sessions: the loudest one,
+// The volume shown for a knob following several sessions: the loudest one,
 /// so turning down always visibly starts from what is heard.
 pub fn shown_volume(sessions: &[Session], ids: &[&str]) -> Option<u8> {
     sessions
@@ -607,6 +806,7 @@ mod tests {
                 program: "brave.exe".into(),
                 pid: 1,
                 system: false,
+                idle: false,
                 volume: 50,
                 muted: false,
             },
@@ -615,10 +815,244 @@ mod tests {
                 program: "chrome.exe".into(),
                 pid: 2,
                 system: false,
+                idle: false,
                 volume: 50,
                 muted: false,
             },
         ];
         assert_eq!(resolve(&apps, &sessions, |_| false), Some(vec!["1"]));
+    }
+    fn running(id: &str, program: &str) -> Session {
+        Session {
+            id: id.into(),
+            program: program.into(),
+            pid: 1,
+            system: false,
+            idle: false,
+            volume: 50,
+            muted: false,
+        }
+    }
+
+    fn games() -> Target {
+        Target::Category {
+            category: Category::Games,
+        }
+    }
+
+    #[test]
+    fn overrides_are_read_beside_the_knobs_programs() {
+        let line = "2: Brave Browser, Spotify; games-: CurseForge; Games+ : javaw, javaw.exe; music+: VLC; bogus+: x; 5: y";
+        let found = overrides(line);
+        assert_eq!(
+            found.include,
+            [
+                (Category::Games, "javaw".to_string()),
+                (Category::Music, "VLC".to_string())
+            ]
+        );
+        assert_eq!(found.exclude, [(Category::Games, "CurseForge".to_string())]);
+        // The knobs read the same line and skip what is not theirs.
+        let knobs = knob_apps(line);
+        assert_eq!(knobs[1], ["Brave Browser", "Spotify"]);
+        assert!(knobs[0].is_empty() && knobs[2].is_empty() && knobs[3].is_empty());
+        assert_eq!(overrides("2: Spotify"), Overrides::default());
+        assert_eq!(overrides(""), Overrides::default());
+    }
+
+    #[test]
+    fn a_program_put_in_a_category_moves_with_it() {
+        let sessions = [running("1", "javaw.exe"), running("2", "brave.exe")];
+        assert_eq!(resolve(&games(), &sessions, |_| false), Some(vec![]));
+        let picked = overrides("games+: javaw");
+        assert_eq!(
+            resolve_with(&games(), &sessions, |_| false, &picked),
+            Some(vec!["1"])
+        );
+        assert_eq!(
+            category_of(&sessions[0], |_| false, &picked),
+            Some(Category::Games)
+        );
+        // Brave stays a browser.
+        assert_eq!(
+            category_of(&sessions[1], |_| false, &picked),
+            Some(Category::Browser)
+        );
+    }
+
+    #[test]
+    fn a_program_taken_out_of_a_category_falls_to_other() {
+        let sessions = [
+            running("1", "CurseForge.exe"),
+            running("2", "eldenring.exe"),
+        ];
+        let is_game = |key: &str| key == "curseforge" || key == "eldenring";
+        let taken = overrides("games-: CurseForge");
+        assert_eq!(
+            members_with(&games(), &sessions, is_game, &taken),
+            Some(vec!["2"])
+        );
+        assert_eq!(
+            category_of(&sessions[0], is_game, &taken),
+            Some(Category::Other)
+        );
+        let other = Target::Category {
+            category: Category::Other,
+        };
+        assert_eq!(
+            resolve_with(&other, &sessions, is_game, &taken),
+            Some(vec!["1"])
+        );
+        // Out of Other as well, it belongs nowhere.
+        let nowhere = overrides("games-: CurseForge; other-: CurseForge");
+        assert_eq!(category_of(&sessions[0], is_game, &nowhere), None);
+    }
+
+    #[test]
+    fn an_exclusion_wins_over_an_inclusion() {
+        let sessions = [running("1", "javaw.exe")];
+        let both = overrides("games+: javaw; games-: javaw");
+        assert_eq!(
+            resolve_with(&games(), &sessions, |_| false, &both),
+            Some(vec![])
+        );
+        assert_eq!(
+            category_of(&sessions[0], |_| false, &both),
+            Some(Category::Other)
+        );
+    }
+
+    #[test]
+    fn no_overrides_change_nothing() {
+        let sessions = [
+            running("1", "Spotify.exe"),
+            running("2", "Discord.exe"),
+            running("3", "game.exe"),
+            running("4", "brave.exe"),
+        ];
+        let is_game = |key: &str| key == "game";
+        for category in [
+            Category::Music,
+            Category::Calls,
+            Category::Games,
+            Category::Browser,
+            Category::System,
+            Category::Other,
+        ] {
+            let target = Target::Category { category };
+            assert_eq!(
+                resolve_with(&target, &sessions, is_game, &Overrides::default()),
+                resolve(&target, &sessions, is_game)
+            );
+        }
+        for session in &sessions {
+            assert_eq!(
+                category_of(session, is_game, &Overrides::default()),
+                Some(classify(session, is_game))
+            );
+        }
+    }
+
+    #[test]
+    fn polaris_taken_out_of_calls_no_longer_stands_in_for_them() {
+        let sessions = [running("1", "Polaris.exe"), running("2", "Discord.exe")];
+        let calls = Target::Category {
+            category: Category::Calls,
+        };
+        assert_eq!(resolve(&calls, &sessions, |_| false), Some(vec!["1"]));
+        let taken = overrides("calls-: Polaris");
+        assert_eq!(
+            resolve_with(&calls, &sessions, |_| false, &taken),
+            Some(vec!["2"])
+        );
+    }
+
+    #[test]
+    fn an_idle_polaris_session_does_not_shadow_slack_and_discord() {
+        let mut polaris = running("1", "polaris.exe");
+        polaris.idle = true;
+        let sessions = [
+            polaris,
+            running("2", "Slack.exe"),
+            running("3", "Discord.exe"),
+        ];
+        let calls = Target::Category {
+            category: Category::Calls,
+        };
+        assert_eq!(
+            resolve(&calls, &sessions, |_| false),
+            Some(vec!["1", "2", "3"])
+        );
+    }
+
+    #[test]
+    fn audio_managers_are_never_moved_by_a_knob() {
+        let sessions = [
+            running("1", "SteelSeriesSonar.exe"),
+            running("2", "SteelSeriesGGClient.exe"),
+            running("3", "audiodg.exe"),
+            running("4", "voicemeeter8x64.exe"),
+            running("5", "Stream-control.exe"),
+            running("6", "Slack.exe"),
+        ];
+        for target in [
+            Target::Program {
+                program: "audiodg".into(),
+            },
+            Target::Apps {
+                apps: vec![
+                    "SteelSeries Sonar".into(),
+                    "audiodg".into(),
+                    "Stream Control".into(),
+                ],
+            },
+            Target::Category {
+                category: Category::Other,
+            },
+            Target::Category {
+                category: Category::System,
+            },
+        ] {
+            assert_eq!(
+                resolve(&target, &sessions, |_| false),
+                Some(vec![]),
+                "{target:?}"
+            );
+        }
+        let calls = Target::Category {
+            category: Category::Calls,
+        };
+        assert_eq!(resolve(&calls, &sessions, |_| false), Some(vec!["6"]));
+    }
+
+    #[test]
+    fn the_master_knob_moves_every_channel_of_a_virtual_driver() {
+        let endpoints: Vec<(String, String)> = [
+            (
+                "g",
+                "SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "c",
+                "SteelSeries Sonar - Chat (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "m",
+                "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            (
+                "mic",
+                "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)",
+            ),
+            ("h", "Headphones (2- Arctis Nova Elite)"),
+            ("o", "Headphones (Oculus Virtual Audio Device)"),
+        ]
+        .map(|(id, name)| (id.to_owned(), name.to_owned()))
+        .into();
+        assert_eq!(output_group("g", &endpoints), ["g", "c", "m"]);
+        assert_eq!(output_group("c", &endpoints), ["g", "c", "m"]);
+        // A physical default moves alone; so does an unknown one.
+        assert_eq!(output_group("h", &endpoints), ["h"]);
+        assert_eq!(output_group("zz", &endpoints), ["zz"]);
     }
 }

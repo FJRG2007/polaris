@@ -443,21 +443,34 @@ does what the person picked, and `official.ts` answers the page through
 
 ### Pages, programs and Discord
 
-The plugin's settings are flat keys the page draws itself (the manifest holds
-at most 64), so the controller has two pages, as Stream Deck's and Loupedeck's
-pages are one set of controls swapped as a whole:
+The plugin's settings are flat keys the page draws itself, and the controller
+has pages of them, as Stream Deck's and Loupedeck's pages are one set of
+controls swapped as a whole:
 
-- Page 1 is `knobN`, `pressN`, `buttonN` (every install before pages has only
-  these, so it keeps one page and its settings unchanged). Page 2 is
-  `page2KnobN` (`same`, the default, keeps page 1's knob), `page2PressN` and
-  `page2ButtonN` (empty keeps page 1's; `device:none` does nothing). A knob's
-  typed name (`knobNName`) shows on both pages.
-- `device:page` turns to the other page, and so do `device:page.next` and
-  `device:page.previous` (Stream Control's names, with two pages both are the
-  other one). The screen marks the page and names its buttons; the page's
-  drawing of the device follows it (`slots` in `latestScreenJson`).
+- The knobs, presses, buttons and `programs` are marked `paged` in the
+  manifest. Page 1 is the plain key (`knobN`, `pressN`, `buttonN`), so an
+  install from before pages keeps one page and its settings unchanged. Page N
+  is `key@N`, `@pages` holds how many there are (1 to 10, core's
+  `PLUGIN_PAGE_MAX`) and `@name@N` a page's own name (40 characters at most).
+  On a later page a missing knob follows page 1's, and a missing button or
+  press holds nothing. A knob's typed name (`knobNName`) shows on every page.
+- The old fixed second page (`page2KnobN`, `page2PressN`, `page2ButtonN`,
+  `page2Programs`) is read as page 2 (`formerly` in the manifest, carried by
+  core's `readPluginSettingValues`), so a config written before pages keeps
+  working as it was.
+- The plugin's page shows one tab per page and adds, renames, moves,
+  duplicates and deletes them (`page-add`, `page-rename`, `page-move`,
+  `page-duplicate`, `page-delete`, answered by the desktop app, which renumbers
+  the keys of the pages after the one moved or deleted). A desktop from before
+  pages answers that the app needs an update. An exported file carries its
+  pages, and importing it adds the missing ones before applying the values.
+- `device:page.next` and `device:page.previous` turn to the next and the page
+  before, round from the last to the first; `device:page.goto.N` (1 to 10)
+  turns to page N when it exists, and `device:page` is the next one. The screen
+  marks the page and names its buttons; the page's drawing of the device
+  follows it (`slots` in `latestScreenJson`).
 - A knob set to `apps` follows the programs listed for it on that page's line,
-  `programs` or `page2Programs` (`2: Brave Browser, Spotify; 4: VLC`). A name
+  `programs` (`2: Brave Browser, Spotify; 4: VLC`). A name
   matches a program by its executable or the volume mixer's name: the same
   letters, one starting with the other (four letters or more), or the name's
   first word of five letters or more that is not a vendor's (`audio::app_matches`),
@@ -472,6 +485,35 @@ pages are one set of controls swapped as a whole:
   Toggle Mute (then Toggle Deafen), record, press the Stream 100 button. The
   plugin's page says so whenever a Discord button is set. Polaris does not know
   Discord's state, so the button has no on/off label.
+
+### Audio managers with virtual devices
+
+SteelSeries Sonar, VoiceMeeter, Elgato Wave Link and Nahimic add virtual output
+devices and route each app to one of them, so one app can hold sessions on
+several channels and the manager's own processes hold sessions on all of them.
+
+- **Audio infrastructure is not an app.** `SteelSeries*` (Sonar, GG client),
+  `audiodg`, `voicemeeter*`, `nahimic*`, Wave Link and Stream Control are never
+  moved by any knob and are not offered in the program lists
+  (`audio::is_infrastructure`). Moving them would turn a mixer channel itself.
+- **Every session of a program is one program**, on any channel and whether or
+  not it is playing: a Slack huddle's session exists, idle, before the sound
+  starts, and a knob set to Slack (or to Calls) already holds it. When a
+  process cannot be opened (packaged or elevated apps) the name comes from the
+  session identifier's executable path.
+- **A Polaris call takes the Calls knob only while it plays.** Polaris keeps an
+  idle session open all the time; counting it made the Calls knob move Polaris
+  alone and never Slack or Discord.
+- **The Output knob moves what is heard.** Sonar makes its Gaming channel the
+  Windows default ([SteelSeries support](https://support.steelseries.com/hc/en-us/articles/16956226107661-Why-does-Sonar-take-control-of-my-windows-audio-automatically)),
+  so the default device alone is one channel. When the default is a channel of a
+  virtual driver, the knob moves every output channel of that same driver
+  together (the Microphone channel excepted), shows the loudest, and its meter
+  is the loudest channel's (`audio::output_group`). A physical default is moved
+  alone, as before.
+- **Not exercised on a real Sonar install**: the grouping is unit-tested on the
+  endpoint names Windows reported on a Sonar machine; the knob itself has not
+  been turned against Sonar's live mixer.
 
 ### Export, import and Stream Control's settings
 

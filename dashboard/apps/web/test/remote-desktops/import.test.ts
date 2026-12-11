@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: vi.fn(async () => ({ orgId: null })), orgAccess: vi.fn(async () => null) },
         session: {
             requireUser: vi.fn(async () => ({ id: "u1", isAdmin: false })),
             requirePermission: vi.fn(async (permission: string) => {
@@ -64,6 +65,8 @@ vi.mock("@polaris/db", () => ({
                 return { ...row };
             })
         },
+        // Nobody here has a way of their own to a computer: every one is Direct.
+        remoteComputerRoute: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
         // Nobody here has a login of their own saved (saved-logins.test.ts covers those).
         remoteSavedLogin: {
             findMany: vi.fn(async () => []),

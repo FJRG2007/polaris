@@ -10,6 +10,7 @@
 
 import { useMoney } from "./menu-screen";
 import { TOUCH, TOUCH_ROW } from "./touch";
+import { parsePrice } from "../model/catalog-csv";
 import * as gift from "../model/gift-cards";
 import { Gift, Plus, Ticket } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -101,7 +102,7 @@ export function GiftCardsPanel(props: { venueId: string; venueName: string; curr
                         { value: "voucher", label: report ? `${t("gift.vouchers")} (${report.vouchersLive})` : t("gift.vouchers") }
                     ]}
                 />
-                <div className="ms-auto flex shrink-0 gap-2">
+                <div className="ms-auto flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                     {kind === "giftCard" ? (
                         <Button className={TOUCH} onClick={() => setMaking("sell")}><Gift aria-hidden /> {t("gift.sell")}</Button>
                     ) : (
@@ -208,7 +209,8 @@ function CardDialog(props: {
     }, [props.venueId, props.card.id, t]);
 
     const live = card.status === "live" || (card.kind === "giftCard" && card.status === "spent");
-    const typed = Number(amount.replace(",", ".")) > 0 ? Math.round(Number(amount.replace(",", ".")) * 100) : null;
+    const cents = parsePrice(amount);
+    const typed = cents !== null && cents > 0 ? cents : null;
     const done = (title: string) => { toast.show({ title }); props.onChanged(); };
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 

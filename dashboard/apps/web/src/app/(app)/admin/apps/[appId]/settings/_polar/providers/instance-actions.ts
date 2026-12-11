@@ -19,6 +19,8 @@ export const INSTANCE_ACTIONS = {
         toggle: keys.toggleInstanceModelKeyAction,
         toggleMany: keys.toggleInstanceModelKeysAction,
         limit: keys.limitInstanceModelKeyAction,
+        cloudRead: clouds.readCloudKeyAction,
+        cloudSave: clouds.editCloudKeyAction,
         revive: keys.reviveInstanceModelKeyAction
     },
     // Plain objects of action references: a module namespace is not something

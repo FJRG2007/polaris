@@ -209,7 +209,9 @@ describe("the apps in this repository that opt in", () => {
         const read = readAppCatalog(JSON.parse(buildCatalog([pkg], index, HOST_API, "2026-11-28T00:00:00.000Z").toString("utf8")));
         const entry = read?.apps.find((app) => app.id === "hospitality");
         expect(entry).toMatchObject({ minPolaris: "0.4.5", coreTables: true });
-        expect(entry?.permissionDefs.map((definition) => definition.key)).toEqual(["hospitality.use", "hospitality.manage"]);
+        // The two coarse keys first, then every finer one each of them grants.
+        const { BY_USE, BY_MANAGE } = await import("@polaris-app/hospitality/src/lib/own-permission");
+        expect(entry?.permissionDefs.map((definition) => definition.key)).toEqual(["hospitality.use", "hospitality.manage", ...BY_USE, ...BY_MANAGE]);
         // Its tables are in the core schema, so a host without them is told to update...
         expect(appEntryFit(entry!, KNOWN_PERMISSIONS)).toEqual({ ok: false, needs: "polaris", version: "0.4.5" });
         // ...and one whose image carries the app has their migration, so it runs there (BUG-0227).

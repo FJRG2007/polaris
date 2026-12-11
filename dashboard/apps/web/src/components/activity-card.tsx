@@ -28,11 +28,11 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useSessionScope } from "@/components/session-scope";
 import { ListenAlongButton } from "@/components/listen-along-button";
-import { Gamepad2, Pickaxe } from "lucide-react";
+import { AppWindow, Gamepad2, Pickaxe } from "lucide-react";
 import { SpotifyMark } from "@/components/brand-icons";
 import { GameLogo } from "@/components/game-logo";
 import { usePresence, type PresenceOf } from "@/components/presence-store";
-import { isLastfmKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
+import { isLastfmKey, isSearchOnlyKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
 
 /** The icon a source is drawn with where there is no art. */
 const SOURCE_ICONS: Record<
@@ -43,6 +43,11 @@ const SOURCE_ICONS: Record<
     game: Gamepad2,
     minecraft: Pickaxe
 };
+
+/** The glyph for an activity: software from a game library is not a gamepad. */
+function iconOf(activity: Pick<core.ActivityView, "source" | "kind">) {
+    return activity.kind === "app" ? AppWindow : SOURCE_ICONS[activity.source];
+}
 
 /** The game's own mark, when the activity names a game in the catalog. */
 function gameOf(activity: Pick<core.ActivityView, "gameId">): core.GameDefinition | null {
@@ -58,11 +63,11 @@ export function ActivityMark({
     activity,
     className
 }: {
-    activity: Pick<core.ActivityView, "source" | "gameId" | "imageUrl">;
+    activity: Pick<core.ActivityView, "source" | "gameId" | "imageUrl" | "kind">;
     className?: string;
 }) {
     const [broken, setBroken] = useState(false);
-    const Icon = SOURCE_ICONS[activity.source];
+    const Icon = iconOf(activity);
     const game = gameOf(activity);
     // A row draws the game, not a track's album cover or a server's icon.
     const picture = activity.source === "game" && activity.imageUrl && !broken ? activity.imageUrl : null;
@@ -93,14 +98,15 @@ export function presenceActivity(
     return where?.activity?.[0] ?? null;
 }
 
-/** "Playing Minecraft", "Listening to <track>", in the reader's language. */
+/** "Playing Minecraft", "Using Wallpaper Engine", "Listening to <track>", in
+ *  the reader's language. */
 export function activityLine(
-    activity: Pick<core.ActivityView, "source" | "name">,
+    activity: Pick<core.ActivityView, "source" | "name" | "kind">,
     t: NamespaceTranslator<"components">
 ): string {
-    return activity.source === "spotify"
-        ? t("activity.short.listening", { name: activity.name })
-        : t("activity.short.playing", { name: activity.name });
+    if (activity.source === "spotify") return t("activity.short.listening", { name: activity.name });
+    if (activity.kind === "app") return t("activity.short.using", { name: activity.name });
+    return t("activity.short.playing", { name: activity.name });
 }
 
 /** The small heading over a card. */
@@ -110,6 +116,7 @@ function heading(activity: core.ActivityView, t: NamespaceTranslator<"components
         return t("activity.heading.music");
     if (activity.source === "spotify") return t("activity.heading.spotify");
     if (activity.source === "minecraft") return t("activity.heading.minecraft");
+    if (activity.kind === "app") return t("activity.heading.using");
     return t("activity.heading.playing");
 }
 
@@ -186,7 +193,7 @@ export function ActivityCards({
                     activity={one}
                     actions={
                         one.source === "spotify" && personId && personId !== viewer ? (
-                            isLastfmKey(one.key) ? (
+                            isSearchOnlyKey(one.key) ? (
                                 <OpenInSpotify activity={one} />
                             ) : (
                                 <ListenAlongButton hostId={personId} />
@@ -249,12 +256,15 @@ export function ActivityCard({
     actions?: ReactNode;
 }) {
     const t = useTranslations("components");
-    const Icon = SOURCE_ICONS[activity.source];
+    const Icon = iconOf(activity);
     const game = gameOf(activity);
     // A picture that did not load - a server with no icon, a stopped one - is
     // replaced by the game's mark rather than left as a broken image.
-    const [broken, setBroken] = useState(false);
-    const picture = activity.imageUrl && !broken ? activity.imageUrl : null;
+    // Remembered per address, so the next song's cover is tried afresh, and a
+    // skeleton stands in until the one being fetched has arrived.
+    const [broken, setBroken] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
+    const picture = activity.imageUrl && activity.imageUrl !== broken ? activity.imageUrl : null;
     return (
         <section
             aria-label={activityLine(activity, t)}
@@ -265,7 +275,12 @@ export function ActivityCard({
             </p>
             <div className="mt-2 flex items-center gap-3">
                 <span className="relative size-14 shrink-0">
-                    <span className="flex size-full items-center justify-center overflow-hidden rounded-md bg-muted">
+                    <span
+                        className={cn(
+                            "flex size-full items-center justify-center overflow-hidden rounded-md bg-muted",
+                            picture && loaded !== picture && "animate-pulse"
+                        )}
+                    >
                         {picture ? (
                             // A picture from the music service's CDN, the
                             // server's own icon, or the game's store art this
@@ -276,11 +291,17 @@ export function ActivityCard({
                                 alt=""
                                 className={cn(
                                     "size-full object-cover",
+                                    loaded !== picture && "opacity-0",
                                     // A server's 64px icon is pixel art; box art is not.
                                     activity.source === "minecraft" && "[image-rendering:pixelated]"
                                 )}
                                 referrerPolicy="no-referrer"
-                                onError={() => setBroken(true)}
+                                // A cached image can finish before React listens.
+                                ref={(el) => {
+                                    if (el?.complete && el.naturalWidth > 0) setLoaded(picture);
+                                }}
+                                onLoad={() => setLoaded(picture)}
+                                onError={() => setBroken(picture)}
                             />
                         ) : game ? (
                             <GameLogo game={game} className="size-10" />

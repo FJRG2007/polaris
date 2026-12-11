@@ -197,6 +197,8 @@ import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
 import { ownAudioCanBeLeftOut } from "./share-audio";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { useAppUrl } from "@/components/app-url";
 
 /**
  * The room.
@@ -3037,12 +3039,10 @@ function Tile({
                         size={face}
                         person={{ id: personId ?? null, name }}
                         // In a call, so no presence dot - but no badge either:
-                        // the name plate below says it.
+                        // the name plate below says it. No speaking ring
+                        // either: the tile's own ring already says it, the way
+                        // Discord marks only the tile.
                         callBadge={null}
-                        className={cn(
-                            "transition-shadow duration-fast",
-                            speaking && "ring-2 ring-success"
-                        )}
                     />
                 </span>
             )}
@@ -3376,12 +3376,15 @@ function InviteToCallDialog({
     const [link, setLink] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [opening, setOpening] = useState(false);
+    // The guest is outside this network: the link is built on the instance's
+    // public address, never the name this tab reached Polaris on.
+    const appUrl = useAppUrl();
 
-    // Built after mount rather than in the initial state: the address of the
-    // page is not something a server render knows.
+    // Built after mount rather than in the initial state: outside a provider the
+    // base is the page's own address, which a server render does not know.
     useEffect(() => {
-        setLink(guestToken ? `${window.location.origin}/m/${guestToken}` : null);
-    }, [guestToken]);
+        setLink(guestToken ? `${appUrl}/m/${guestToken}` : null);
+    }, [guestToken, appUrl]);
 
     /** Open a link if there is not one yet, then put it on the clipboard. One
      *  press either way: "create a link" and "copy the link" are the same
@@ -3398,14 +3401,14 @@ function InviteToCallDialog({
                 return;
             }
             if (result.token) {
-                address = `${window.location.origin}/m/${result.token}`;
+                address = `${appUrl}/m/${result.token}`;
                 setLink(address);
                 onShared();
             }
         }
         setOpening(false);
         if (!address) return;
-        await navigator.clipboard.writeText(address).catch(() => undefined);
+        if (!(await writeClipboardText(address).then(() => true, () => false))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };

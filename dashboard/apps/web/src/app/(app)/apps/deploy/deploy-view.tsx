@@ -8,6 +8,7 @@
  * says plainly when it needs the full edition rather than failing silently.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import type { PrivateAccess } from "@/lib/deploy/private-domain";
 import { FilesPanel } from "./files-panel";
 import { NewTemplateForm, ServerField, useDeployServers } from "./service-form";
@@ -102,6 +103,7 @@ import {
     Trash2
 } from "lucide-react";
 import * as polls from "./deploy-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 // Grouped the way the picker reads: relational, key-value, documents, search,
 // analytics, object storage, messaging.
@@ -760,9 +762,7 @@ function DatabaseConnectionDialog({
                 </DialogHeader>
                 {error && <p className="text-sm text-danger">{error}</p>}
                 {!connection && !error && (
-                    <div className="flex justify-center py-8 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
-                    </div>
+                    <RowSkeletons count={3} />
                 )}
                 {connection && (
                     <div className="flex flex-col gap-3">
@@ -880,7 +880,7 @@ export function CopyRow({
     const shown = secret ? value.replace(/:\/\/([^:]*):[^@]*@/, "://$1:********@") : value;
 
     function copy() {
-        void navigator.clipboard.writeText(copyValue ?? value).then(() => {
+        void writeClipboardText(copyValue ?? value).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         });

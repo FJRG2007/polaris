@@ -20,6 +20,7 @@
  */
 
 import * as core from "@polaris/core";
+import { useAppUrl } from "@/components/app-url";
 import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
 import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { useQuicklinks } from "@/lib/search/use-quicklinks";
@@ -128,6 +129,7 @@ import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
 import { openLockedChatsAction, searchLockAction } from "@/app/(app)/chat/lock-actions";
 import { maybeLockCode, revealLockedChats } from "@/app/(app)/chat/lock-reveal";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long a fetched resource index is reused before it is asked for again. */
 const INDEX_TTL_MS = 60_000;
@@ -329,6 +331,7 @@ export function CommandPalette({
     const t = useTranslations("components");
     const locale = useLocale();
     const toast = useToast();
+    const appUrl = useAppUrl();
     const display = useDisplayFormat();
     const navLabel = useNavLabel();
     const [open, setOpen] = useState(Boolean(host));
@@ -1404,8 +1407,7 @@ export function CommandPalette({
                 href: null
             });
         }
-        void navigator.clipboard
-            .writeText(text)
+        void writeClipboardText(text)
             .then(() =>
                 toast.show({
                     key: "search-calculation",
@@ -1642,7 +1644,7 @@ export function CommandPalette({
     }
 
     function copyText(text: string): void {
-        void navigator.clipboard.writeText(text).then(
+        void writeClipboardText(text).then(
             () => toast.show({ key: "search-row-action", title: t("search.rowActions.copied") }),
             () => toast.show({ key: "search-row-action", title: t("search.rowActions.copyFailed") })
         );
@@ -1720,7 +1722,7 @@ export function CommandPalette({
             openedRef.current = true;
             window.open(target.href, "_blank", "noopener");
             setOpen(false);
-        } else if (action === "copyLink") copyText(new URL(target.href, window.location.origin).toString());
+        } else if (action === "copyLink") copyText(new URL(target.href, appUrl).toString());
         else copyText(target.label);
     }
 
@@ -1787,8 +1789,9 @@ export function CommandPalette({
             if (!(await host.paste(text))) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
             return;
         }
-        await navigator.clipboard.writeText(text).catch(() => undefined);
-        toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
+        // A refused copy opens the copy-it-by-hand dialog instead of claiming success.
+        const copied = await writeClipboardText(text).then(() => true, () => false);
+        if (copied) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
         setOpen(false);
     }
 

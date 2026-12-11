@@ -1049,7 +1049,7 @@ async function executeStep(
 
 /** A failure the node may try again: the network, a timeout, a busy or broken receiver. */
 export function retryable(code: string): boolean {
-    if (code === "timeout" || code === "unreachable") return true;
+    if (code === "timeout" || code === "unreachable" || code === "packageLimited") return true;
     const status = /^httpStatus:(\d{3})$/.exec(code);
     if (!status) return false;
     const value = Number(status[1]);

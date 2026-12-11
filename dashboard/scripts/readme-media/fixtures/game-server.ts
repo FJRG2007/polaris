@@ -103,7 +103,8 @@ export function survivalAccess(ctx: SceneContext) {
                 player: "grief3r",
                 address: "203.0.113.77",
                 why: ctx.say("Not on the list", "No está en la lista"),
-                at: ago(ctx.now, 95)
+                at: ago(ctx.now, 95),
+                count: 3
             }
         ],
         links: [{ username: "Alex", userId: VIEWER.id, name: VIEWER.name, followSignIns: true }],

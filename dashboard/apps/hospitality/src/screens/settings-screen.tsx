@@ -49,7 +49,7 @@ export function SettingsScreen() {
     return (
         <>
             {/* Keyed by venue: another venue starts from its own values, not from what was typed for this one. */}
-            <VenueSettingsPage key={venue.id} venue={venue} onSaved={load} page={page} />
+            <VenueSettingsPage key={venue.id} venue={venue} assignOrg={menu.assignOrg} onSaved={load} page={page} />
         </>
     );
 }

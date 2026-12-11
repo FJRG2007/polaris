@@ -1187,3 +1187,32 @@ async function templateWords(template: core.AutomationTemplate): Promise<core.Te
     const key = template as core.BuiltInTemplate;
     return { title: t(`templates.${key}.noticeTitle`, params), body: t(`templates.${key}.noticeBody`, params) };
 }
+
+const packageActionsRequestSchema = z
+    .object({
+        query: z.string().trim().max(120).default(""),
+        cursor: z.string().max(20).nullable().default(null),
+        limit: z.number().int().min(1).max(50).default(25),
+        /** Read entries back by `<package>/<action>@<version>`, as a saved step names its own. */
+        ids: z.array(z.string().max(120)).min(1).max(20).optional()
+    })
+    .strict();
+
+/**
+ * The package actions an automation step can run, a page at a time and
+ * searched here, so the editor never loads the whole catalog. Each entry
+ * carries its fields, which the step's form is drawn from.
+ */
+export async function packageActionsAction(
+    input: unknown
+): Promise<OptionsPage<core.PackageActionView> | { error: string }> {
+    try {
+        await actor();
+        const parsed = packageActionsRequestSchema.safeParse(input);
+        if (!parsed.success) return { items: [], next: null };
+        const { searchPackageActions } = await import("@/lib/automations/packages/registry");
+        return searchPackageActions(parsed.data);
+    } catch (caught) {
+        return { error: (await failure(caught)).error };
+    }
+}

@@ -17,6 +17,7 @@ import { firesNow } from "../model/courses";
 import { allergenList, type Allergen } from "../model/allergens";
 import {
     chooseModifiers,
+    setRefsOf,
     withShared,
     type ChoiceContext,
     type ChosenModifier
@@ -25,6 +26,7 @@ import { checkRound, readBuffet, tierGroup, wasteTotal } from "../model/buffet";
 import { priceAt, readDayPrices } from "../model/menu-days";
 import { createHash } from "node:crypto";
 import { chooseSet, readSetMenu, SET_STATUS, type SetDish } from "../model/set-menus";
+import { firedLines } from "../model/void-approval";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma, prisma } from "@polaris/db";
@@ -44,13 +46,16 @@ import { publishHospitalityChange } from "./live";
 import { takeStock } from "./stock";
 import { sharedGroups } from "./modifier-sets";
 import type { Approve } from "./approval";
+import type { PrintLine } from "../model/order-tickets";
 import * as events from "./events";
 import {
     applyReprice,
     areaOfOrder,
     areaOfTable,
+    hoursOf,
     itemsInArea,
     previewReprice,
+    pricesOf,
     repriceOrder,
     type MovePreview
 } from "./pricing";
@@ -58,9 +63,10 @@ import {
     channelOf,
     clockAt,
     readSchedule,
-    soldNow,
+    onSaleNow,
     venueZone,
-    type Channel
+    type Channel,
+    type Schedule
 } from "../model/availability";
 import {
     briefsOf,
@@ -74,12 +80,14 @@ import {
 import { prepModesFor, routerFor } from "./stations";
 import { callWhenReady } from "./pickup";
 import { DIRECT } from "../model/stations";
+import { readNoteTarget, type NoteTarget } from "../model/check-note";
 import type { DeliveryTerms } from "../model/delivery";
 import { surchargeOf } from "../model/promotions";
 import { allocate, unitWithModifiers } from "../model/pricing";
 import type {
     AddLinesInput,
     AllergiesInput,
+    OrderNoteInput,
     BuffetRoundInput,
     BuffetWasteInput,
     FloorInput,
@@ -138,6 +146,8 @@ export interface LineView {
     readonly modifiers: PricedModifier[];
     readonly note: string;
     readonly course: number;
+    /** "Send later": pending until its course is fired by hand. Absent on a cached copy from before it. */
+    readonly held?: boolean;
     /** The guest it is for (1, 2...), 0 when shared. */
     readonly seat: number;
     /** The sent line this one makes again at no charge, or null. */
@@ -172,6 +182,8 @@ export interface OrderView {
     readonly waiterId: string | null;
     readonly staffId: string | null;
     readonly note: string;
+    /** Which stations the check's note goes to; absent on a cached copy (read as everyone). */
+    readonly noteTarget?: NoteTarget;
     readonly openedAt: string;
     readonly discount: Discount | null;
     readonly lines: LineView[];
@@ -240,6 +252,8 @@ export interface ServiceArea {
     readonly minimumSpend: number;
     /** Product id -> the area's own price. */
     readonly prices: Record<string, number>;
+    /** Product id -> the hours it is sold in this area, on top of its own. Absent on a cached copy from before. */
+    readonly hours?: Record<string, Schedule>;
     readonly name?: string;
     /** A delivery-only brand: offered on a takeaway or a delivery. */
     readonly brand?: boolean;
@@ -258,7 +272,8 @@ const modifiersSchema = z.array(
         count: z.number().int().optional(),
         paid: z.number().int().min(0).optional(),
         remove: z.boolean().optional(),
-        station: z.string().optional()
+        station: z.string().optional(),
+        text: z.string().optional()
     })
 );
 
@@ -285,6 +300,7 @@ export function lineView(line: Prisma.HospitalityOrderLineGetPayload<object>): L
         modifiers: readModifiers(line.modifiers),
         note: line.note,
         course: line.course,
+        held: line.held,
         seat: line.seat,
         remakeOf: line.remakeOf,
         station: line.station,
@@ -379,9 +395,10 @@ export async function readService(venueId: string): Promise<ServiceView> {
                     surchargeKind: true,
                     surchargeValue: true,
                     minimumSpend: true,
+                    // Its own prices, and the hours it gave a product of its own ("not on the terrace after 16:00").
                     overrides: {
-                        where: { price: { not: null } },
-                        select: { productId: true, price: true },
+                        where: { OR: [{ price: { not: null } }, { NOT: { schedule: { equals: Prisma.AnyNull } } }] },
+                        select: { productId: true, price: true, schedule: true },
                         take: 5000
                     }
                 },
@@ -485,6 +502,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 waiterId: order.waiterId,
                 staffId: order.staffId,
                 note: order.note,
+                noteTarget: readNoteTarget(order.noteTarget),
                 openedAt: order.openedAt.toISOString(),
                 discount,
                 lines,
@@ -514,7 +532,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
         }),
         areas: areas.map(({ overrides, ...a }) => ({
             ...a,
-            prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number]))
+            prices: pricesOf(overrides),
+            hours: hoursOf(overrides)
         })),
         manualOffers: offers
             .filter((o) => o.manual)
@@ -530,6 +549,31 @@ export async function readService(venueId: string): Promise<ServiceView> {
         tillOpen: shift !== null,
         deliveryTerms: terms ? termsOf(terms) : undefined
     };
+}
+
+/**
+ * The linked device opening a check, refused once it already holds as many
+ * open checks as its admin allowed (`maxOpenTables`). Only a real device row
+ * counts: a guest's QR order or a public booking acts as a device too, with
+ * no row and no limit.
+ * @returns The device id to store on the check, or null for anyone else.
+ */
+async function deviceUnderLimit(tx: Prisma.TransactionClient, venueId: string, actor: Actor): Promise<string | null> {
+    if (!actor.device) return null;
+    // enigma: casts until the generated client carries maxOpenTables/deviceId.
+    const device: { id: string; maxOpenTables: number | null } | null = await (tx.hospitalityDevice as any).findFirst({
+        where: { id: actor.id, venueId, revokedAt: null },
+        select: { id: true, maxOpenTables: true }
+    });
+    if (!device) return null;
+    if (device.maxOpenTables !== null) {
+        const open: number = await (tx.hospitalityOrder as any).count({
+            where: { venueId, deviceId: device.id, status: { in: [...LIVE] } }
+        });
+        if (open >= device.maxOpenTables)
+            throw new HospitalityRefusal("devices.limits.openTablesReached", { max: device.maxOpenTables });
+    }
+    return device.id;
 }
 
 /**
@@ -614,6 +658,7 @@ function createOrder(
         });
         // An archived venue sells nothing more; its history stays where it is.
         if (venue?.archivedAt) throw new HospitalityRefusal("venues.archived");
+        const device = await deviceUnderLimit(tx, input.venueId, actor);
         // A takeaway gets the venue's next number of the day. A replay of an open already stored
         // takes no number; two replays racing may skip one, never share one.
         // A brand is one of this venue's delivery-only areas; a table's check takes its room's area.
@@ -641,6 +686,8 @@ function createOrder(
                     id: input.id,
                     venueId: input.venueId,
                     tableId: input.tableId,
+                    // Which linked device opened it, so its open-tables limit counts it.
+                    ...({ deviceId: device } as object),
                     areaId,
                     label:
                         input.label ||
@@ -751,7 +798,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const [products, area, stored, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true } } }
+            include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
         }),
         areaOfOrder(prisma, order),
         prisma.hospitalityOrderLine.findMany({
@@ -767,7 +814,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     ]);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(
         prisma,
@@ -795,7 +842,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         const tiers = buffet ? tierGroup(buffet, price) : null;
         return [
             ...(tiers ? [tiers] : []),
-            ...withShared(groupsOf(p.modifiers), p.modifierSets, library)
+            ...withShared(groupsOf(p.modifiers), setRefsOf(p), library)
         ];
     };
     // A dish of a set menu as the venue (and the table's area) has it now: a dish sold out refuses that choice.
@@ -818,14 +865,14 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         if (!p || !item) throw new HospitalityRefusal("orders.soldOut");
         // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.
         if (!item.available) throw new HospitalityRefusal("orders.soldOutNamed", { name: p.name });
-        if (!item.listed || !soldNow(readSchedule(p.schedule), clock, channel))
+        if (!item.listed || !onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, channel, item.hours))
             throw new HospitalityRefusal("orders.unavailableNamed", { name: p.name });
         const setMenu = readSetMenu(p.setMenu);
         if (setMenu) return setRows(line, p, item.price, setMenu);
         if ((line.set ?? []).length > 0) throw new HospitalityRefusal("orders.modifiers");
         // The price of each chosen option comes from the product, never from the device,
         // and a line missing a required choice (or with too many) is refused.
-        const choice = chooseModifiers(allGroupsOf(p, item.price), line.modifierIds, context);
+        const choice = chooseModifiers(allGroupsOf(p, item.price), line.modifierIds, context, line.modifierTexts);
         if (!choice.ok)
             throw choice.soldOut
                 ? new HospitalityRefusal("orders.soldOutNamed", { name: choice.soldOut })
@@ -855,6 +902,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                 modifiers: asJson(modifiers),
                 note: line.note,
                 course: line.course,
+                held: line.held ?? false,
                 seat: line.seat,
                 station: route(p.station ?? p.category.station),
                 ...(buffet ? { status: SET_STATUS } : {}),
@@ -884,7 +932,8 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                     id: childId(line.id, m.id),
                     orderId: order.id,
                     productId: null,
-                    name: m.name,
+                    // An "Other" carries its words to the station that makes it.
+                    name: m.text ? `${m.name}: ${m.text}` : m.name,
                     unitPrice: 0,
                     surcharge: 0,
                     taxRateBp: effectiveRate(p, rates),
@@ -892,6 +941,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                     modifiers: [],
                     note: line.note,
                     course: line.course,
+                    held: line.held ?? false,
                     seat: line.seat,
                     station,
                     setOf: line.id,
@@ -931,7 +981,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             });
         // The set menu's own options (a wine pairing), priced like any line's.
         const own = chooseModifiers(
-            withShared(groupsOf(p.modifiers), p.modifierSets, library),
+            withShared(groupsOf(p.modifiers), setRefsOf(p), library),
             line.modifierIds,
             context
         );
@@ -1054,7 +1104,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
     const [products, area, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true } } }
+            include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
         }),
         areaOfTable(prisma, order.tableId),
         prisma.hospitalityVenue.findUnique({
@@ -1064,7 +1114,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
         routerFor(prisma, order.venueId, order.tableId)
     ]);
     const items = await itemsInArea(prisma, order.venueId, area, products);
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     const context: ChoiceContext = { soldOut: new Set(venue?.soldOutOptions ?? []), priceKeys: [] };
     const rates = readRates(venue?.taxRates);
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -1124,7 +1174,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
                         .array(modifierGroupSchema)
                         .catch([])
                         .parse(p.modifiers ?? []),
-                    p.modifierSets,
+                    setRefsOf(p),
                     library
                 ),
                 line.modifierIds,
@@ -1247,7 +1297,7 @@ export async function fireLines(
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({
             where: { orderId, status: { not: "void" } },
-            select: { id: true, course: true, status: true, setOf: true, station: true }
+            select: { id: true, course: true, held: true, status: true, setOf: true, station: true }
         });
         const picked = only ? new Set(only) : null;
         const going = lines.filter((l) =>
@@ -1457,6 +1507,40 @@ export async function setAllergies(input: AllergiesInput, actor: Actor): Promise
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
 }
 
+/**
+ * A note on the whole check ("all the mains at once", "birthday at table 4")
+ * and the station it is for. The next ticket fired to that station prints it,
+ * and its kitchen screen shows it; an empty note clears it.
+ */
+export async function setOrderNote(input: OrderNoteInput, actor: Actor): Promise<void> {
+    const order = await liveOrder(input.orderId, actor);
+    const before = await prisma.hospitalityOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { note: true, noteTarget: true }
+    });
+    const target = input.note ? input.target : "all";
+    if (before.note === input.note && readNoteTarget(before.noteTarget) === target) return;
+    // Once a ticket went out the note is on paper as it was: changing it here would leave the screens and the tickets disagreeing.
+    const sent = await prisma.hospitalityOrderLine.count({ where: { orderId: order.id, sentAt: { not: null } } });
+    if (sent > 0) throw new HospitalityRefusal("orders.noteSent");
+    await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor);
+        await tx.hospitalityOrder.update({
+            where: { id: order.id },
+            data: { note: input.note, noteTarget: target }
+        });
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            subjectId: order.id,
+            kind: "order.note",
+            payload: { from: before.note, to: input.note, target }
+        });
+    });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+}
+
 /** Fires what is still pending and answers how many lines went. */
 export async function sendLines(
     orderId: string,
@@ -1479,9 +1563,9 @@ export async function removeLine(
     seen?: number,
     reason = "",
     approve?: Approve
-): Promise<void> {
+): Promise<VoidedLines | null> {
     const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: lineId } });
-    if (!line || line.status === "void") return;
+    if (!line || line.status === "void") return null;
     // A dish of a set menu comes off with its set menu, never alone: the set price would stay for less.
     // A buffet round's dish carries no money, so it comes off on its own.
     if (line.setOf && !line.remakeOf && line.round === 0)
@@ -1550,6 +1634,35 @@ export async function removeLine(
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     if (fired && dishes.some((d) => d.status === "sent"))
         publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    // What the stations had and lost: their VOID paper is printed by the caller (lib/printing printVoid).
+    if (!fired) return null;
+    return { orderId: order.id, reason: reason.trim(), key: `line:${lineId}`, lines: [line, ...dishes].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
+}
+
+/** Lines a station already had, taken off: what its VOID paper lists. */
+export interface VoidedLines {
+    readonly orderId: string;
+    readonly reason: string;
+    /** Unique per removal, so a retried one prints no second paper. */
+    readonly key: string;
+    readonly lines: PrintLine[];
+}
+
+function voidedLine(l: Prisma.HospitalityOrderLineGetPayload<object>): PrintLine {
+    return {
+        id: l.id,
+        name: l.name,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        taxRateBp: l.taxRateBp,
+        modifiers: readModifiers(l.modifiers),
+        discount: readDiscount(l.discount),
+        note: l.note,
+        course: l.course,
+        station: l.station,
+        status: l.status,
+        seat: l.seat
+    };
 }
 
 const removedLine = z
@@ -2097,27 +2210,26 @@ export async function setCovers(orderId: string, covers: number, actor: Actor): 
  * them. A check with a payment on it is never voided here: that money is
  * refunded first. The table is free again; closing it twice changes nothing.
  */
-export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<void> {
+export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<VoidedLines | null> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
         select: {
             id: true,
             venueId: true,
             status: true,
-            lines: { where: { status: { not: "void" } }, select: { status: true, sentAt: true } },
+            total: true,
+            lines: { where: { status: { not: "void" } } },
             _count: { select: { payments: true } },
             channel: true
         }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
-    if (order.status === "void") return;
+    if (order.status === "void") return null;
     if (!LIVE.includes(order.status)) throw new HospitalityRefusal("orders.closed");
     if (order._count.payments > 0) throw new HospitalityRefusal("orders.voidPaid");
-    // A set menu's own line counts once its dishes are under way; its dishes count as any line.
-    const fired = order.lines.filter((l) =>
-        l.status === SET_STATUS ? l.sentAt !== null : l.status !== "pending"
-    ).length;
+    // A set menu's own line counts once its dishes are under way; its dishes count as any line (model/void-approval).
+    const fired = firedLines(order.lines).length;
     if (fired > 0 && !input.reason) throw new HospitalityRefusal("orders.voidReason");
     const approvedBy = fired > 0 ? await approve(order.venueId) : null;
     const shift = await prisma.hospitalityShift.findFirst({
@@ -2147,6 +2259,8 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
                 reason: input.reason,
                 lines: order.lines.length,
                 fired,
+                // What the check came to when it was closed unpaid: the voids report's amount.
+                total: order.total,
                 approvedBy: approvedBy
                     ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via }
                     : null
@@ -2154,4 +2268,6 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (fired === 0) return null;
+    return { orderId: order.id, reason: input.reason ?? "", key: `order:${order.id}`, lines: order.lines.filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
 }

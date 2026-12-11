@@ -25,6 +25,7 @@ import { readBuffet, tierGroup } from "../model/buffet";
 import { sharedGroups } from "./modifier-sets";
 import {
     guestGroups,
+    setRefsOf,
     withShared,
     type ChoiceContext,
     type ModifierChoiceGroup
@@ -43,7 +44,7 @@ import { areaOfTable, itemsInArea, type AreaPricing } from "./pricing";
 import * as printing from "./printing";
 import { guestPicture } from "./public-menu";
 import { projectMenu, type PublicMenu } from "../model/public-menu";
-import { clockAt, readSchedule, soldNow, venueZone, type Channel } from "../model/availability";
+import { clockAt, onSaleNow, readSchedule, venueZone, type Channel } from "../model/availability";
 import { modifierGroupSchema } from "../model/schemas";
 import {
     checkRound,
@@ -268,7 +269,7 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
     if (kept && now - kept.at < FRESH_MS) return kept.menu;
     const [categories, products] = await Promise.all([
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, imageUrl: true, translations: true },
+            select: { id: true, name: true, color: true, imageUrl: true, translations: true, schedule: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),
@@ -295,7 +296,8 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
                 setMenu: true,
                 dayPrices: true,
                 buffet: true,
-                modifierSets: true
+                modifierSets: true,
+                category: { select: { modifierSets: true } }
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
@@ -381,11 +383,12 @@ async function guestChoices(
         id: string;
         modifiers: unknown;
         modifierSets?: string[] | null;
+        category?: { modifierSets?: string[] | null } | null;
         buffet?: unknown;
     }>
 ) {
     const [library, venue] = await Promise.all([
-        sharedGroups(products.flatMap((p) => p.modifierSets ?? [])),
+        sharedGroups(products.flatMap(setRefsOf)),
         prisma.hospitalityVenue.findUnique({
             where: { id: place.venue.id },
             select: { soldOutOptions: true }
@@ -403,7 +406,7 @@ async function guestChoices(
         const tiers = buffet ? tierGroup(buffet, price) : null;
         return [
             ...(tiers ? [tiers] : []),
-            ...withShared(groupsSchema.parse(p.modifiers ?? []), p.modifierSets ?? [], library)
+            ...withShared(groupsSchema.parse(p.modifiers ?? []), setRefsOf(p), library)
         ];
     };
     return { context, groupsOf };
@@ -424,6 +427,7 @@ async function catalogFor(
             available: true,
             areaId: true,
             schedule: true,
+            category: { select: { schedule: true, modifierSets: true } },
             modifiers: true,
             setMenu: true,
             openPrice: true,
@@ -446,7 +450,7 @@ async function catalogFor(
             const item = items.get(p.id);
             const onSale =
                 Boolean(item?.listed) &&
-                soldNow(readSchedule(p.schedule), clock, place.channel) &&
+                onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, place.channel, item?.hours) &&
                 selfOrderable(p);
             const price = item?.price ?? p.price;
             return [

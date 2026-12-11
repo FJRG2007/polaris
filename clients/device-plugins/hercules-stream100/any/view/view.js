@@ -20,7 +20,7 @@
 
 const KNOBS = ["knob1", "knob2", "knob3", "knob4"];
 const BUTTONS = ["button1", "button2", "button3", "button4"];
-const CATEGORIES = ["calls", "music", "games", "browser", "system", "other", "output", "none"];
+const CATEGORIES = ["calls", "music", "games", "browser", "system", "other", "apps", "output", "none"];
 const ACTIONS = ["none", "call.mic", "call.deafen", "call.camera", "call.share", "call.hangup"];
 const DISPLAYS = ["mixer", "call", "nowPlaying", "off"];
 const DEFAULTS = {
@@ -67,7 +67,28 @@ const WORDS = {
         categories: { calls: "Calls", music: "Music", games: "Games", browser: "Browser", system: "System sounds", other: "Other apps", apps: "Programs I pick", output: "Whole output", none: "Nothing" },
         displays: { mixer: "Volume of each knob", call: "People in the call", nowPlaying: "What is playing", off: "Off" },
         labelSizes: { small: "Small", medium: "Medium", large: "Large" },
-        fits: { cover: "Fill the space", contain: "Show it whole" }
+        fits: { cover: "Fill the space", contain: "Show it whole" },
+        programs: {
+            title: "Programs",
+            hint: "Drag a program onto a category, or select it and choose Put here.",
+            none: "No programs are running.",
+            unavailable: "Running programs show here in the Polaris desktop app.",
+            playing: "Playing sound",
+            silent: "Silent",
+            added: "Added by you",
+            automatic: "Automatic",
+            excluded: "Taken out",
+            remove: "Take {name} out",
+            restore: "Put {name} back",
+            putHere: "Put here",
+            dropOut: "Drop here to take it out",
+            empty: "Nothing here yet.",
+            knob: "Knob {number}",
+            turns: "Turns: {what}",
+            gamesNote: "To show a game in your status, add it in Account > Privacy.",
+            full: "That does not fit. Take a program out first.",
+            failed: "That change was not saved. Try again."
+        }
     },
     es: {
         screen: "Vista previa de la pantalla del Stream 100",
@@ -97,7 +118,28 @@ const WORDS = {
         categories: { calls: "Llamadas", music: "Música", games: "Juegos", browser: "Navegador", system: "Sonidos del sistema", other: "Otras apps", apps: "Programas que elijo", output: "Toda la salida", none: "Nada" },
         displays: { mixer: "Volumen de cada rueda", call: "Personas en la llamada", nowPlaying: "Lo que suena", off: "Apagada" },
         labelSizes: { small: "Pequeño", medium: "Mediano", large: "Grande" },
-        fits: { cover: "Llenar el espacio", contain: "Mostrarla entera" }
+        fits: { cover: "Llenar el espacio", contain: "Mostrarla entera" },
+        programs: {
+            title: "Programas",
+            hint: "Arrastra un programa a una categoría, o selecciónalo y elige Poner aquí.",
+            none: "No hay programas abiertos.",
+            unavailable: "Los programas abiertos salen aquí en la app de escritorio Polaris.",
+            playing: "Con sonido",
+            silent: "Sin audio",
+            added: "Añadido por ti",
+            automatic: "Automático",
+            excluded: "Quitado",
+            remove: "Quitar {name}",
+            restore: "Devolver {name}",
+            putHere: "Poner aquí",
+            dropOut: "Suelta aquí para quitarlo",
+            empty: "Aún no hay nada.",
+            knob: "Rueda {number}",
+            turns: "Controla: {what}",
+            gamesNote: "Para mostrar un juego en tu estado, añádelo en Cuenta > Privacidad.",
+            full: "No cabe. Quita antes un programa.",
+            failed: "El cambio no se guardó. Inténtalo de nuevo."
+        }
     }
 };
 
@@ -168,14 +210,24 @@ function driverSentence(driver) {
 if (typeof module !== "undefined") module.exports = { wordsFor, readValues, tokenEntries, fill, readDriver, driverSentence, DEFAULTS, DRIVER_FAILURES };
 
 if (typeof document !== "undefined") {
-    const state = { words: WORDS.en, values: null, driver: null };
+    const Programs = globalThis.StreamPrograms;
+    // `programs` is the stored rule line, `running` what programs.look last
+    // answered (null when the app gave none), `selected` the chip picked to be
+    // put somewhere without dragging, and `notice` why the last change did not stick.
+    const state = { words: WORDS.en, values: null, driver: null, programs: "", running: undefined, selected: null, notice: null };
     const replies = new Map();
     let nextCall = 1;
     const parentWindow = window.parent;
     const byId = (id) => document.getElementById(id);
     // The frame is as tall as what it draws: measured from the content, never from
     // the document, whose height is at least the frame's and so could never shrink.
-    const resize = () => parentWindow.postMessage({ type: "resize", height: Math.ceil(byId("root").getBoundingClientRect().height) }, "*");
+    let sentHeight = 0;
+    const resize = () => {
+        const height = Math.ceil(byId("root").getBoundingClientRect().height);
+        if (height === sentHeight) return;
+        sentHeight = height;
+        parentWindow.postMessage({ type: "resize", height }, "*");
+    };
 
     function drawScreen(values) {
         const screen = byId("screen");
@@ -205,16 +257,19 @@ if (typeof document !== "undefined") {
     }
 
     /** One call through the page to the app; resolves with its value, or null when it refused or failed. */
-    function call(method) {
+    function call(method, params) {
         const id = nextCall++;
         return new Promise((resolve) => {
             replies.set(id, resolve);
-            parentWindow.postMessage({ type: "call", id, method }, "*");
+            parentWindow.postMessage({ type: "call", id, method, params }, "*");
         });
     }
 
     async function lookDriver() {
-        state.driver = readDriver(await call("driver.look"));
+        const driver = readDriver(await call("driver.look"));
+        // Asked after every settings message: only an answer that differs is drawn again.
+        if (JSON.stringify(driver) === JSON.stringify(state.driver)) return;
+        state.driver = driver;
         draw();
     }
 
@@ -233,11 +288,228 @@ if (typeof document !== "undefined") {
         failure.textContent = reason ? words.failed[reason] : "";
     }
 
+    /** The running programs, asked again while the view is on screen; the app keeps the list for a few seconds. */
+    async function lookPrograms() {
+        const running = Programs.readPrograms(await call("programs.look"));
+        // Asked every 2.5 s: the panel is rebuilt only when the list changed, so a
+        // chip being dragged or picked is not replaced under the pointer (BUG-0375).
+        if (state.running !== undefined && JSON.stringify(running) === JSON.stringify(state.running)) return;
+        state.running = running;
+        // Mid-drag the new list waits for the drop; the drop draws it.
+        if (dragged !== null) return;
+        drawPrograms();
+        resize();
+    }
+
+    /** A change to the rules: drawn at once, written through settings.set, and put back when the app refuses it. */
+    async function change(next) {
+        if (!Programs.fits(next)) {
+            state.notice = "full";
+            drawPrograms();
+            return;
+        }
+        const text = Programs.serializeRules(next);
+        state.selected = null;
+        state.notice = null;
+        if (text === state.programs) {
+            drawPrograms();
+            return;
+        }
+        const before = state.programs;
+        state.programs = text;
+        drawPrograms();
+        const saved = await call("settings.set", { key: "programs", value: text });
+        if (saved === null) {
+            if (state.programs === text) state.programs = before;
+            state.notice = "failed";
+            drawPrograms();
+            return;
+        }
+        void lookPrograms();
+    }
+
+    /** Where a drop on a zone lands: the category, the knob's own list, the category the knob turns, or nowhere. */
+    function zoneTarget(zone) {
+        if (zone.type === "category") return zone;
+        const turns = (state.values ?? DEFAULTS)[KNOBS[zone.index]];
+        if (turns === "apps") return zone;
+        return Programs.RULE_CATEGORIES.includes(turns) ? { type: "category", key: turns } : null;
+    }
+
+    /** A program put on a zone, dragged or chosen; one moved off a knob's own list leaves it. */
+    function putOn(zone, item) {
+        const target = zoneTarget(zone);
+        if (!target || !item) return;
+        let rules = Programs.parseRules(state.programs);
+        if (item.from?.type === "knob" && !(target.type === "knob" && target.index === item.from.index)) rules = Programs.removeFromKnob(rules, item.name, item.from.index);
+        rules = target.type === "knob" ? Programs.dropOnKnob(rules, item, target.index) : Programs.dropOnCategory(rules, item, target.key);
+        void change(rules);
+    }
+
+    /** A program taken out of the zone it was shown in. */
+    function takeOut(item) {
+        if (!item?.from) return;
+        const rules = Programs.parseRules(state.programs);
+        void change(item.from.type === "knob" ? Programs.removeFromKnob(rules, item.name, item.from.index) : Programs.removeFromCategory(rules, item, item.from.key));
+    }
+
+    function sameItem(a, b) {
+        return Boolean(a && b) && a.name === b.name && JSON.stringify(a.from) === JSON.stringify(b.from);
+    }
+
+    let dragged = null;
+
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    /** A program as a chip: its initial, its name (whole in the title), and whether it plays sound. */
+    function chip(item) {
+        const words = state.words.programs;
+        const excluded = item.kind === "excluded";
+        const row = element("li", excluded ? "program program-excluded" : "program");
+        const button = element("button", "program-chip");
+        button.type = "button";
+        const badge = element("span", "program-badge", Programs.initial(item.name));
+        badge.setAttribute("aria-hidden", "true");
+        const dot = element("span", item.playing ? "program-sound program-playing" : "program-sound");
+        dot.setAttribute("aria-hidden", "true");
+        button.append(badge, element("span", "program-name", item.name), dot);
+        if (excluded) {
+            button.title = fill(words.restore, { name: item.name });
+            button.addEventListener("click", () => {
+                void change(Programs.restoreToCategory(Programs.parseRules(state.programs), item.name, item.from.key));
+            });
+        } else {
+            button.title = [item.name, item.playing ? words.playing : words.silent, item.kind ? words[item.kind] : null].filter(Boolean).join(" - ");
+            button.setAttribute("aria-pressed", sameItem(state.selected, item) ? "true" : "false");
+            button.draggable = true;
+            button.addEventListener("click", () => {
+                state.selected = sameItem(state.selected, item) ? null : item;
+                drawPrograms();
+            });
+            button.addEventListener("dragstart", (event) => {
+                dragged = item;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", item.name);
+            });
+            button.addEventListener("dragend", () => {
+                const wasDragging = dragged !== null;
+                dragged = null;
+                // Dropped nowhere: draw what arrived while it was held.
+                if (wasDragging) drawPrograms();
+            });
+        }
+        button.setAttribute("aria-label", button.title);
+        row.append(button);
+        if (item.from && !excluded) {
+            const remove = element("button", "program-remove", "x");
+            remove.type = "button";
+            remove.title = fill(words.remove, { name: item.name });
+            remove.setAttribute("aria-label", remove.title);
+            remove.addEventListener("click", () => takeOut(item));
+            row.append(remove);
+        }
+        return row;
+    }
+
+    /** Lets a box take a dragged program: `accept` says whether this one may land, `land` what happens when it does. */
+    function dropTarget(box, accept, land) {
+        box.addEventListener("dragover", (event) => {
+            if (!dragged || !accept(dragged)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            box.classList.add("zone-over");
+        });
+        box.addEventListener("dragleave", (event) => {
+            if (!box.contains(event.relatedTarget)) box.classList.remove("zone-over");
+        });
+        box.addEventListener("drop", (event) => {
+            box.classList.remove("zone-over");
+            if (!dragged || !accept(dragged)) return;
+            event.preventDefault();
+            const item = dragged;
+            dragged = null;
+            land(item);
+        });
+    }
+
+    function drawZone(zone, title, members, note) {
+        const words = state.words.programs;
+        const box = element("section", "zone");
+        const head = element("div", "zone-head");
+        const name = element("h3", "zone-title", title);
+        name.title = title;
+        head.append(name);
+        const target = zoneTarget(zone);
+        if (target) {
+            const put = element("button", "zone-put", words.putHere);
+            put.type = "button";
+            put.disabled = state.selected === null;
+            put.addEventListener("click", () => putOn(zone, state.selected));
+            head.append(put);
+            dropTarget(box, () => true, (item) => putOn(zone, item));
+        }
+        box.append(head);
+        if (note) box.append(element("p", "caption zone-note", note));
+        const list = element("ul", "program-list");
+        for (const member of members) list.append(chip(member));
+        if (members.length === 0 && target) list.append(element("li", "caption", words.empty));
+        box.append(list);
+        return box;
+    }
+
+    function drawPrograms() {
+        const words = state.words.programs;
+        byId("programs-title").textContent = words.title;
+        byId("programs-hint").textContent = words.hint;
+        const notice = byId("programs-notice");
+        notice.hidden = state.notice === null;
+        notice.textContent = state.notice ? words[state.notice] : "";
+
+        const running = byId("programs-running");
+        running.replaceChildren();
+        running.setAttribute("aria-label", words.dropOut);
+        running.title = words.dropOut;
+        const list = state.running ?? [];
+        for (const program of list) running.append(chip({ name: program.name, playing: program.playing, category: program.category, kind: null, from: null }));
+        const empty = byId("programs-empty");
+        if (state.running === null) empty.textContent = words.unavailable;
+        else if (state.running === undefined) empty.textContent = "";
+        else if (list.length === 0) empty.textContent = words.none;
+        else empty.textContent = "";
+        empty.hidden = empty.textContent === "";
+
+        const rules = Programs.parseRules(state.programs);
+        const values = state.values ?? DEFAULTS;
+        const zones = byId("programs-zones");
+        zones.replaceChildren();
+        for (const category of Programs.RULE_CATEGORIES) {
+            const from = { type: "category", key: category };
+            const members = Programs.zoneMembers(rules, state.running, category).map((member) => ({ ...member, from, category: list.find((program) => Programs.appMatches(member.name, program.name))?.category ?? null }));
+            zones.append(drawZone(from, state.words.categories[category], members, category === "games" ? words.gamesNote : null));
+        }
+        KNOBS.forEach((key, index) => {
+            const zone = { type: "knob", index };
+            const title = fill(words.knob, { number: index + 1 });
+            if (values[key] === "apps") {
+                const members = Programs.knobMembers(rules, state.running, index).map((member) => ({ ...member, kind: null, from: zone, category: null }));
+                zones.append(drawZone(zone, `${title}: ${state.words.categories.apps}`, members, null));
+            } else {
+                zones.append(drawZone(zone, title, [], fill(words.turns, { what: state.words.categories[values[key]] ?? values[key] })));
+            }
+        });
+    }
+
     function draw() {
         const values = state.values ?? DEFAULTS;
         drawDriver();
         byId("root").setAttribute("aria-busy", state.values === null ? "true" : "false");
         drawScreen(values);
+        drawPrograms();
         byId("caption").textContent = values.display === "off" ? state.words.captionOff : fill(state.words.caption, { display: state.words.displays[values.display], brightness: values.brightness });
         resize();
     }
@@ -260,6 +532,7 @@ if (typeof document !== "undefined") {
             draw();
         } else if (message.type === "settings") {
             state.values = readValues(message.values);
+            if (typeof message.values?.programs === "string") state.programs = message.values.programs;
             draw();
             // Settings come after ready and after every change, a driver change that did
             // not go through included, so the driver line is looked at again each time.
@@ -267,7 +540,13 @@ if (typeof document !== "undefined") {
         }
     });
 
+    // The running list is where a program dragged out of a zone is dropped to take it out.
+    dropTarget(byId("programs-running"), (item) => item.from !== null, takeOut);
+    setInterval(() => {
+        if (document.visibilityState === "visible") void lookPrograms();
+    }, 2500);
     new ResizeObserver(resize).observe(byId("root"));
     draw();
+    void lookPrograms();
     parentWindow.postMessage({ type: "ready" }, "*");
 }

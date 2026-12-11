@@ -22,7 +22,7 @@
 //! settle-then-hands-off shape is what Windows' own per-app volume memory
 //! does, applied as a session starts and never again.
 
-use crate::audio::{members, Session, Target};
+use crate::audio::{members_with, Overrides, Session, Target};
 use crate::engine::Command;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -73,6 +73,10 @@ impl Level {
 struct Stored {
     version: u32,
     knobs: Vec<serde_json::Value>,
+    /// The page the controls were on, 0 the first; a file from before pages
+    /// has none and starts on the first.
+    #[serde(default)]
+    page: u8,
 }
 
 /// The four knobs' remembered levels and the sessions already seen.
@@ -84,6 +88,8 @@ pub struct Remembered {
     /// Sessions of a remembered knob that appeared less than [`SETTLE_MS`]
     /// ago, with when they appeared.
     settling: HashMap<String, u64>,
+    /// The page the controls are on, 0 the first.
+    page: u8,
     /// A level changed since the last [`Remembered::take_changed`].
     changed: bool,
 }
@@ -102,6 +108,7 @@ impl Remembered {
         if stored.version != VERSION {
             return remembered;
         }
+        remembered.page = stored.page.min(crate::settings::MAX_DEVICE_PAGES as u8 - 1);
         for (slot, value) in remembered.levels.iter_mut().zip(stored.knobs) {
             *slot = serde_json::from_value::<Level>(value)
                 .ok()
@@ -118,8 +125,22 @@ impl Remembered {
                 .iter()
                 .map(|level| serde_json::to_value(level).unwrap_or(serde_json::Value::Null))
                 .collect(),
+            page: self.page,
         };
         serde_json::to_string(&stored).unwrap_or_default()
+    }
+
+    /// The page the controls were last on, 0 the first.
+    pub fn page(&self) -> u8 {
+        self.page
+    }
+
+    /// The controls turned to `page`, kept so a restart comes back to it.
+    pub fn set_page(&mut self, page: u8) {
+        if self.page != page {
+            self.page = page;
+            self.changed = true;
+        }
     }
 
     pub fn level(&self, knob: usize) -> Option<&Level> {
@@ -167,6 +188,19 @@ impl Remembered {
         is_game: impl Fn(&str) -> bool,
         now_ms: u64,
     ) -> Vec<Command> {
+        self.restore_with(targets, sessions, is_game, &Overrides::default(), now_ms)
+    }
+
+    /// [`Self::restore`] with the categories put right by hand
+    /// ([`crate::audio::category_of`]).
+    pub fn restore_with(
+        &mut self,
+        targets: &[Target; 4],
+        sessions: &[Session],
+        is_game: impl Fn(&str) -> bool,
+        overrides: &Overrides,
+        now_ms: u64,
+    ) -> Vec<Command> {
         let seen = &self.seen;
         let settling = &mut self.settling;
         settling.retain(|id, since| {
@@ -182,7 +216,7 @@ impl Remembered {
                 let Some(level) = level.as_ref().filter(|level| level.target == *target) else {
                     continue;
                 };
-                let Some(ids) = members(target, sessions, &is_game) else {
+                let Some(ids) = members_with(target, sessions, &is_game, overrides) else {
                     continue;
                 };
                 let held: Vec<&Session> = sessions
@@ -238,6 +272,7 @@ mod tests {
             program: program.into(),
             pid: 1,
             system: false,
+            idle: false,
             volume,
             muted,
         }

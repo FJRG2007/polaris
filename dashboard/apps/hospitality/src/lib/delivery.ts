@@ -26,6 +26,7 @@
  */
 
 import { worksAt } from "../model/staff-venues";
+import { firedLines } from "../model/void-approval";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -286,12 +287,18 @@ export interface DeliveryCard {
     readonly paid: boolean;
     readonly ticketNo: string | null;
     readonly late: boolean;
+    /** The kitchen already has something of it: canceling needs a reason, and the venue's void PIN when that is on. Absent on a cached copy. */
+    readonly fired?: boolean;
 }
 
 export interface DeliveryBoard {
     readonly cards: DeliveryCard[];
     /** The venue's active staff, who can be sent out with an order. */
     readonly drivers: Array<{ id: string; name: string }>;
+    /** Whether voiding what the kitchen has asks a manager's PIN here (the venue's setting); absent on a cached copy (asks). */
+    readonly voidApproval?: boolean;
+    /** The venue's own void reasons, one tap each; empty takes the standard ones. */
+    readonly voidReasons?: string[];
 }
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -299,7 +306,7 @@ const iso = (d: Date | null) => d?.toISOString() ?? null;
 /** The venue's deliveries still under way, and those finished in the last two hours. */
 export async function readDeliveryBoard(venueId: string, now = Date.now()): Promise<DeliveryBoard> {
     const since = new Date(now - DONE_FOR_MS);
-    const [rows, drivers] = await Promise.all([
+    const [rows, drivers, venue] = await Promise.all([
         prisma.hospitalityDelivery.findMany({
             where: {
                 venueId,
@@ -309,14 +316,15 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             orderBy: { receivedAt: "asc" },
             take: 200
         }),
-        prisma.hospitalityStaff.findMany({ where: { ...worksAt(venueId), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 })
+        prisma.hospitalityStaff.findMany({ where: { ...worksAt(venueId), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { voidApproval: true, voidReasons: true } })
     ]);
     const orders = rows.length
         ? await prisma.hospitalityOrder.findMany({
               where: { id: { in: rows.map((r) => r.orderId) }, venueId },
               select: {
                   id: true, status: true, discount: true, taxIncluded: true, serviceBp: true, ticketNo: true,
-                  lines: { select: { ...LINE_FIELDS } },
+                  lines: { select: { ...LINE_FIELDS, sentAt: true } },
                   payments: { select: { amount: true, rounding: true } }
               }
           })
@@ -355,10 +363,11 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             change: payment === "cash" ? changeToCarry(collect, row.changeFor) : 0,
             paid,
             ticketNo: order?.ticketNo ?? null,
-            late: deliveryLate(status, wantedAt, now)
+            late: deliveryLate(status, wantedAt, now),
+            fired: firedLines((order?.lines ?? []).filter((l) => l.id !== row.feeLineId)).length > 0
         };
     });
-    return { cards: cards.sort(boardOrder), drivers };
+    return { cards: cards.sort(boardOrder), drivers, voidApproval: venue?.voidApproval ?? true, voidReasons: venue?.voidReasons ?? [] };
 }
 
 async function deliveryOf(orderId: string, actor: Actor) {

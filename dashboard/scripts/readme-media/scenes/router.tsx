@@ -113,6 +113,7 @@ function Router() {
 
 export const router = defineScene({
     id: "router",
+    app: "router",
     path: "/router",
     actions: (ctx) => ({
         listMachinesAction: () => ({

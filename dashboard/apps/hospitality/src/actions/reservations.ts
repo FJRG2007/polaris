@@ -32,7 +32,7 @@ export async function readReservationsAction(raw: unknown): Promise<Outcome<Rese
     const input = reservationsInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome(
-        "hospitality.use",
+        "hospitality.reservations.read",
         async (user) => {
             const venue = await resolveVenue(
                 user.device ? (user.venueId ?? null) : input.data.venueId
@@ -53,7 +53,7 @@ export async function saveReservationAction(raw: unknown): Promise<Outcome<objec
     const input = reservationInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome(
-        "hospitality.use",
+        "hospitality.reservations.write",
         async (user) => (await stand.saveReservation(input.data, user), {}),
         "reservations"
     );
@@ -63,7 +63,7 @@ export async function setReservationStatusAction(raw: unknown): Promise<Outcome<
     const input = reservationStatusInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome(
-        "hospitality.use",
+        "hospitality.reservations.write",
         async (user) => (await stand.setReservationStatus(input.data, user), {}),
         "reservations"
     );
@@ -73,7 +73,7 @@ export async function seatReservationAction(raw: unknown): Promise<Outcome<{ ord
     const input = seatInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome(
-        "hospitality.use",
+        "hospitality.reservations.write",
         async (user) => stand.seatReservation(input.data, user),
         "reservations"
     );

@@ -10,7 +10,9 @@
 
 import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
+import { registerKeyboardCaptureIpc } from "./keyboard-capture-ipc";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
+import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
 import { readHostPath, type HostPageOutcome, type LocalSettingsState } from "@/shared/settings-route";
 import { overlayHeight, titleBarColorsSchema } from "@/shared/title-bar";
@@ -62,6 +64,7 @@ import {
     type ComputerPairOutcome,
     type CustomGameInput,
     type GameActivity,
+    type MusicActivity,
     type Outcome,
     type PickedFolder,
     type HostImport,
@@ -106,6 +109,8 @@ import { bindingFromPress } from "@/shared/launcher-hotkey";
 export interface IpcHost extends PushHost {
     /** The game running now, as the watcher last saw it. */
     readonly runningGame: () => GameActivity | null;
+    /** The song the Spotify app plays now, as the music watcher last read it. */
+    readonly playingTrack: () => MusicActivity | null;
     /** Whether this page is the main window's, which is the one that reports. */
     readonly isReporter: (sender: WebContents) => boolean;
     readonly setCustomGames: (games: readonly CustomGameInput[]) => void;
@@ -265,6 +270,14 @@ const REFUSED: Outcome = { ok: false, error: REFUSAL };
 /** Windows opened for one path, so asking twice brings the first forward. */
 const opened = new Map<string, BrowserWindow>();
 
+/** Pages that reported an upload or an unsaved draft, each with how to forget it. */
+const busyPages = new Map<number, () => void>();
+
+/** Whether any Polaris page reported work a restart would lose. */
+export function anyPageBusy(): boolean {
+    return busyPages.size > 0;
+}
+
 export function registerIpc(host: IpcHost): void {
     /** The dashboard's channels: a Polaris window's main frame, on a screen of
      *  the Polaris and running on its origin - not a sandboxed page served at
@@ -283,7 +296,9 @@ export function registerIpc(host: IpcHost): void {
     const from = (event: IpcMainInvokeEvent, kind: WindowKind): boolean => kindOf(event.sender) === kind;
     registerPluginIpc(fromPolaris, (path) => host.showPolaris(path));
     registerReceiptPrinterIpc(fromPolaris);
+    registerRemoteDesktopIpc(fromPolaris);
     registerDiscordIpc(fromPolaris);
+    registerKeyboardCaptureIpc(fromPolaris);
 
     ipcMain.handle(CHANNELS.notify, async (event, raw: unknown): Promise<boolean> => {
         if (!fromPolaris(event)) return false;
@@ -513,6 +528,11 @@ export function registerIpc(host: IpcHost): void {
     ipcMain.handle(CHANNELS.gameCurrent, (event) => {
         if (!fromPolaris(event)) return { game: null, reporter: false };
         return { game: host.runningGame(), reporter: host.isReporter(event.sender) };
+    });
+
+    ipcMain.handle(CHANNELS.musicCurrent, (event) => {
+        if (!fromPolaris(event)) return { track: null, reporter: false };
+        return { track: host.playingTrack(), reporter: host.isReporter(event.sender) };
     });
 
     ipcMain.handle(CHANNELS.gameCustom, (event, raw: unknown): boolean => {
@@ -812,6 +832,27 @@ export function registerIpc(host: IpcHost): void {
             forget();
             watched.delete(sender.id);
         });
+    });
+
+    // A page saying it has work a restart would lose. Forgotten with the page,
+    // the same way as `offerUpdate`.
+    ipcMain.handle(CHANNELS.reportBusy, (event, raw: unknown): void => {
+        const on = z.boolean().safeParse(raw);
+        if (!fromPolaris(event) || !on.success) return;
+        const sender = event.sender;
+        if (!on.data) return void busyPages.get(sender.id)?.();
+        if (busyPages.has(sender.id)) return;
+        const onNavigate = (details: { isMainFrame?: boolean; isSameDocument?: boolean; }) => {
+            if (details.isMainFrame && !details.isSameDocument) forget();
+        };
+        const forget = () => {
+            busyPages.delete(sender.id);
+            if (!sender.isDestroyed()) sender.off("did-start-navigation", onNavigate);
+            sender.off("destroyed", forget);
+        };
+        busyPages.set(sender.id, forget);
+        sender.on("did-start-navigation", onNavigate);
+        sender.once("destroyed", forget);
     });
 
     ipcMain.handle(CHANNELS.connectState, (event) => (from(event, "connect") ? host.connectState() : null));

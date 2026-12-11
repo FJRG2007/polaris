@@ -19,7 +19,10 @@
  * ids from a build that is gone, and the server answers the next click with
  * `Server Action "..." was not found on the server` - which is not a fault in the
  * page, cannot be retried away, and is cured by fetching the new build. So it is
- * recognized and reloaded from, once, before anybody is shown an error at all.
+ * recognized, confirmed against the build the server answers with, and reloaded
+ * from by itself as soon as nothing typed or open would be lost
+ * (`useStaleRecovery`). A chunk that failed while the same build is still served
+ * is a blip, and is shown as the ordinary failure.
  *
  * Nor does a request that never reached the server - the desktop app opening a
  * second before the network settled. That is retried by itself, with the page's
@@ -32,8 +35,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody } from "@polaris/ui";
 import { RotateCcw, TriangleAlert, WifiOff } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
 import { checkForNewBuild } from "@/lib/new-build";
+import { reloadNow } from "@/lib/reload-safety";
+import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { reportClientError } from "@/lib/client-error";
 import { RouteSkeleton } from "@/components/route-skeleton";
 import { resetNetworkStreak, useNetworkRetry } from "@/lib/network-retry";
@@ -49,24 +53,24 @@ export default function AppError({
     const t = useTranslations("common");
     const [retrying, startRetry] = useTransition();
     const [attempts, setAttempts] = useState(1);
-    const staleBuild = isStaleBuildError(error);
+    const recovery = useStaleRecovery(error);
+    // A new build is live and the reload is waiting for a moment that loses nothing.
+    const staleBuild = recovery === "held";
+    // Settled as an ordinary failure: not stale-looking, or a blip on the same build.
+    const ordinary = recovery === "none" || recovery === "transient";
     const network = useNetworkRetry(error, retry);
 
     useEffect(() => {
         console.error(error);
-        if (!staleBuild) reportClientError(error, "app");
         setAttempts(countFailure(error));
-        // Not every stale build says so in words the patterns below recognize. Ask
+        // Not every stale build says so in words the patterns recognize. Ask
         // outright, so the banner can name the cause even when this screen cannot.
         void checkForNewBuild();
-    }, [error, staleBuild]);
+    }, [error]);
 
-    // Before anything is drawn: an old tab is a reload, not a message. It returns
-    // false when the tab has already reloaded for this, and then the card below
-    // says so rather than reloading again.
     useEffect(() => {
-        if (staleBuild) reloadForNewBuild();
-    }, [staleBuild]);
+        if (ordinary) reportClientError(error, "app");
+    }, [error, ordinary]);
 
     /** Ask the server for this route again, then re-render the subtree against the
      *  answer. Only `reset()` and the same payload comes back. */
@@ -83,10 +87,12 @@ export default function AppError({
         retry();
     }
 
-    // A blip is answered by the retries, not by a card: the page keeps its shape.
-    if (network === "retrying" && !staleBuild) return <RouteSkeleton />;
+    // Still finding out, or already reloading: the page keeps its shape. So does
+    // a blip, which the retries answer rather than a card.
+    if (recovery === "checking" || recovery === "reloading") return <RouteSkeleton />;
+    if (network === "retrying" && ordinary) return <RouteSkeleton />;
 
-    if (network === "offline" && !staleBuild) {
+    if (network === "offline" && ordinary) {
         return (
             <div className="mx-auto flex max-w-lg flex-col gap-4 py-10">
                 <Card>
@@ -147,7 +153,7 @@ export default function AppError({
                     ) : null}
                     <div className="flex justify-end gap-2">
                         {staleBuild ? (
-                            <Button onClick={() => window.location.reload()}>
+                            <Button onClick={reloadNow}>
                                 <RotateCcw className="size-4" /> {t("pages.error.reload")}
                             </Button>
                         ) : (

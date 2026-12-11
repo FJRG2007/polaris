@@ -12,7 +12,6 @@
  * saying which of the deployment's keys its runs fall back to.
  */
 
-import { AGENT_CLIS } from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import type { ComponentProps, ReactNode } from "react";
@@ -21,7 +20,8 @@ import { keyStatus } from "@/lib/agents/key-status";
 import { keyStatuses } from "@/lib/agents/key-status-read";
 import { assistedSignins, syncMachineLogins } from "@/lib/agents/signin-runtime";
 import { ModelKeysView, type AssistedSignin } from "./model-keys-view";
-import { ConnectionHub, type ConnectionOption } from "./connection-hub";
+import { ConnectionHub } from "./connection-hub";
+import { connectOptions } from "@/lib/agents/connect-options";
 import { CloudAccounts, type CloudAccountActions } from "./cloud-accounts";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
 import { ProviderLogins, type ProviderLoginActions } from "./provider-logins";
@@ -30,7 +30,7 @@ import { keyStrategies } from "@/lib/agents/key-strategy";
 import { DEFAULT_KEY_STRATEGY, type KeyStrategy } from "@/lib/polar/router/distribution";
 import { searchKeyProvidersAction } from "@/app/(app)/model-key-provider-actions";
 import { modelProviderName, providerRowsFor } from "@/lib/agents/model-key-providers";
-import { agentSignins, isSigninRow, signinProviderRows, type AgentSignin } from "@/lib/agents/agent-signins";
+import { isSigninRow, signinProviderRows, type AgentSignin } from "@/lib/agents/agent-signins";
 import {
     connectedProviders,
     instanceKeysAreShared,
@@ -208,34 +208,3 @@ function machineProviderRows(assisted: readonly AgentSignin[]): ViewProps["provi
         }));
 }
 
-/**
- * The agent accounts and agent sign-ins Add connection lists, each with the
- * vendor of the agent it signs in, so a Claude subscription is offered beside
- * the Anthropic key rather than on a card of its own.
- */
-function connectOptions(assisted: readonly AgentSignin[]): ConnectionOption[] {
-    const vendorOf = (id: string | undefined) => AGENT_CLIS.find((cli) => cli.id === id)?.vendor ?? "";
-    const home = new Set(assisted.filter((signin) => signin.home).map((signin) => signin.slug));
-    const accounts = agentSignins()
-        .filter((signin) => !home.has(signin.slug))
-        .map<ConnectionOption>((signin) => ({
-            method: "account",
-            slug: signin.slug,
-            name: signin.label,
-            vendor: vendorOf(signin.serves[0]?.id),
-            aliases: signin.serves.map((tool) => tool.label),
-            ...(signin.serves[0] ? { logo: signin.serves[0].id } : {})
-        }));
-    const homes = assisted
-        .filter((signin) => signin.home)
-        .map<ConnectionOption>((signin) => ({
-            method: "home",
-            slug: signin.slug,
-            name: signin.serves[0]?.label ?? signin.label,
-            vendor: vendorOf(signin.serves[0]?.id),
-            aliases: [signin.label],
-            ...(signin.serves[0] ? { logo: signin.serves[0].id } : {}),
-            ...(signin.single ? { single: true } : {})
-        }));
-    return [...accounts, ...homes];
-}

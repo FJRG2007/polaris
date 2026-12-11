@@ -11,7 +11,7 @@ import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
 import { areaItem, type AreaItem } from "../model/area-menu";
-import { channelOf, clockAt, venueZone } from "../model/availability";
+import { channelOf, clockAt, readSchedule, venueZone, type Schedule } from "../model/availability";
 import { keepDeliveryFee } from "./delivery";
 import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
 import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
@@ -20,7 +20,7 @@ import { voucherOnCheck } from "./voucher-pricing";
 import { sharedGroups } from "./modifier-sets";
 import { modifierGroupSchema } from "../model/schemas";
 import { priceAt, readDayPrices } from "../model/menu-days";
-import { repriceChosen, withShared } from "../model/modifiers";
+import { repriceChosen, setRefsOf, withShared } from "../model/modifiers";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -66,6 +66,21 @@ export async function areaOfOrder(
         : null;
 }
 
+/** An area's own prices from its override rows: a row with no price (hours only) inherits. */
+export function pricesOf(rows: ReadonlyArray<{ readonly productId: string; readonly price: number | null }>): Record<string, number> {
+    return Object.fromEntries(rows.flatMap((o) => (o.price === null ? [] : [[o.productId, o.price]])));
+}
+
+/** An area's own selling hours from its override rows, read total: an unreadable one is left out (always). */
+export function hoursOf(rows: ReadonlyArray<{ readonly productId: string; readonly schedule: unknown }>): Record<string, Schedule> {
+    return Object.fromEntries(
+        rows.flatMap((o) => {
+            const hours = readSchedule(o.schedule);
+            return hours ? [[o.productId, hours]] : [];
+        })
+    );
+}
+
 export interface ProductRow {
     readonly id: string;
     readonly price: number;
@@ -90,17 +105,19 @@ export async function itemsInArea(
         area
             ? db.hospitalityAreaOverride.findMany({
                   where: { areaId: area.id, productId: { in: ids } },
-                  select: { productId: true, price: true, available: true, listed: true }
+                  select: { productId: true, price: true, available: true, listed: true, schedule: true }
               })
             : Promise.resolve([])
     ]);
     const venueBy = new Map(venue.map((o) => [o.productId, o]));
     const ownBy = new Map(own.map((o) => [o.productId, o]));
     return new Map(
-        products.map((p) => [
-            p.id,
-            areaItem(p, area, venueBy.get(p.id) ?? null, ownBy.get(p.id) ?? null)
-        ])
+        products.map((p) => {
+            const item = areaItem(p, area, venueBy.get(p.id) ?? null, ownBy.get(p.id) ?? null);
+            // The area's own hours for it ("not on the terrace after 16:00"), read total: unreadable is always.
+            const hours = readSchedule(ownBy.get(p.id)?.schedule);
+            return [p.id, hours ? { ...item, hours } : item];
+        })
     );
 }
 
@@ -323,6 +340,7 @@ export async function previewReprice(
             openPrice: true,
             modifiers: true,
             modifierSets: true,
+            category: { select: { modifierSets: true } },
             dayPrices: true
         }
     });
@@ -343,11 +361,11 @@ export async function previewReprice(
         products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) }))
     );
     // Options with a price of their own in the new area (or the venue) are repriced with the dish.
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     const groupsOf = new Map(
         products.map((p) => [
             p.id,
-            withShared(readGroups(p.modifiers), p.modifierSets ?? [], library)
+            withShared(readGroups(p.modifiers), setRefsOf(p), library)
         ])
     );
     const keys = [...(to ? [to.id] : []), venueId];

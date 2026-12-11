@@ -118,7 +118,8 @@
         "blockOwnDevice": "Estás usando este dispositivo, así que no se puede bloquear desde aquí.",
         "unknownDevice": "Ese dispositivo ya no aparece. Recarga la página.",
         "lastRequiredPasskey": "Es tu última llave de acceso y este Polaris exige iniciar sesión con una. Añade otra antes de quitarla.",
-        "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo."
+        "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo.",
+        "advancedProtectionKeys": "La protección avanzada conserva al menos {count} passkeys. Añade otra antes de quitar esta."
     },
     "phone": {
         "confirmationMessage": "{code} es tu código de confirmación de Polaris. Caduca en {minutes} minutos."
@@ -274,7 +275,8 @@
                 "signOut": "Se cierra todo lo que tenga sesión en él y se bloquea cuando se identifica.",
                 "trusted": "Se olvidan todos los navegadores recordados, así que el próximo inicio de sesión vuelve a pedir el segundo paso.",
                 "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
-                "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar."
+                "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar.",
+                "reach": "Se cierran ahí las otras cuentas con sesión en él, y se avisa a los administradores de tus organizaciones."
             },
             "passkeys": "Quitar también las llaves de acceso creadas en él",
             "confirm": "Proteger mi cuenta",
@@ -288,12 +290,25 @@
                 "trusted": "{count, plural, =0 {Ningún navegador recordado que olvidar} one {1 navegador recordado olvidado} other {# navegadores recordados olvidados}}",
                 "passkeys": "{count, plural, =0 {No se quitó ninguna llave de acceso} one {1 llave de acceso quitada} other {# llaves de acceso quitadas}}",
                 "passkeysKept": "{count, plural, one {1 llave de acceso conservada, porque esta cuenta debe tener una} other {# llaves de acceso conservadas, porque esta cuenta debe tener una}}",
-                "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}"
+                "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}",
+                "otherAccounts": "{count, plural, =0 {No había otras cuentas en él} one {1 cuenta más cerrada allí} other {# cuentas más cerradas allí}}",
+                "unrecognized": "Puede que algunas otras cuentas en él no se hayan cerrado. Sus dueños pueden cerrarlas desde su propia página de sesiones.",
+                "orgsNotified": "{count, plural, =0 {Ningún administrador al que avisar} one {Avisados los administradores de 1 organización} other {Avisados los administradores de # organizaciones}}"
             },
             "next": "Después, cambia tu contraseña y, si estaban guardadas en ese dispositivo, las contraseñas de tu caja fuerte.",
             "changePassword": "Cambiar contraseña",
             "close": "Cerrar",
-            "rotateKeys": "Rotar mis claves"
+            "rotateKeys": "Rotar mis claves",
+            "review": {
+                "title": "Revisar",
+                "tokens": "Tokens de organización que creaste. Polaris no sabe desde qué dispositivo, así que no se revocó ninguno.",
+                "secrets": "Secretos de organización que puedes leer. Rota los que ese dispositivo pudo ver.",
+                "secretCount": "{count, plural, one {1 secreto} other {# secretos}}",
+                "shareLinks": "{count, plural, one {1 enlace compartido abierto} other {# enlaces compartidos abiertos}}. No se quitó ninguno.",
+                "openLinks": "Ver enlaces",
+                "rotate": "Rotar",
+                "revoke": "Revisar"
+            }
         }
     },
     "stepUp": {
@@ -669,7 +684,22 @@
         "turnOn": "Activar",
         "turnOffFailed": "No se ha podido desactivar. Revisa tu contraseña.",
         "turnOffTitle": "Desactivar el autenticador",
-        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar."
+        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar.",
+        "guide": {
+            "title": "¿Aún sin autenticador? Instala uno",
+            "desktopHint": "Instala una en tu móvil y escanea el código.",
+            "get": "Bajar",
+            "openApp": "Abrir en tu app de autenticación",
+            "openAppNote": "Si ya tienes una instalada.",
+            "aegisNote": "Solo Android",
+            "twofasDesktopNote": "Extensión del navegador, se enlaza con la app del móvil",
+            "protonDesktopNote": "Descargas",
+            "vaultName": "Polaris Vault",
+            "vaultCopy": "Copiar enlace",
+            "vaultCopied": "Copiado",
+            "vaultHint": "Pégalo en un nuevo acceso de Vault.",
+            "vaultBlocked": "No disponible: esa bóveda es de la cuenta que proteges."
+        }
     },
     "telegram": {
         "title": "Telegram para códigos",
@@ -768,5 +798,66 @@
         "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
         "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
         "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
+    },
+    "advanced": {
+        "title": "Protección avanzada",
+        "enrolledTitle": "Protección avanzada activa",
+        "description": "Para cuentas que merece la pena atacar. Solo una passkey o una llave de seguridad abre un inicio de sesión nuevo.",
+        "enroll": "Activar",
+        "leave": "Desactivar",
+        "needsKeys": "Añade antes al menos {count} passkeys, para que perder una nunca te deje fuera.",
+        "addPasskey": "Añadir passkey",
+        "leaveNeedsPasskey": "Para desactivarla, vuelve a iniciar sesión con una passkey o una llave de seguridad.",
+        "effects": {
+            "passkey": "Los inicios de sesión nuevos necesitan una passkey o una llave de seguridad. No basta una contraseña, un enlace por email ni una cuenta conectada.",
+            "links": "No se te envían enlaces de inicio de sesión por email.",
+            "spare": "Siempre conservas al menos {count} passkeys.",
+            "open": "Los dispositivos con la sesión ya iniciada la mantienen."
+        },
+        "confirm": {
+            "enrollTitle": "¿Activar la protección avanzada?",
+            "enrollDescription": "Desde tu próximo inicio de sesión, solo entra una passkey o una llave de seguridad. Donde estás ahora sigues dentro.",
+            "leaveTitle": "¿Desactivar la protección avanzada?",
+            "leaveDescription": "La contraseña y tu segundo paso volverán a abrir inicios de sesión nuevos."
+        }
+    },
+    "polarLockdown": {
+        "title": "Modo de bloqueo para Polar",
+        "description": "Polar y sus agentes no pueden acceder a la web ni a servicios externos, ni enviar nada por ti, así que unas instrucciones ocultas en una página o un archivo no tienen adónde enviar tus datos.",
+        "confirm": {
+            "onTitle": "¿Activar el modo de bloqueo?",
+            "onDescription": "La búsqueda web, la lectura de páginas, los conectores, el envío de correos o mensajes y todo lo que sale de Polaris dejan de funcionar para Polar hasta que lo desactives.",
+            "on": "Activar",
+            "offTitle": "¿Desactivar el modo de bloqueo?",
+            "offDescription": "Polar vuelve a poder usar la web y tus conectores.",
+            "off": "Desactivar"
+        }
+    },
+    "recommendations": {
+        "title": "Recomendaciones de seguridad",
+        "staleSessions": {
+            "title": "{count, plural, one {# dispositivo lleva un mes sin usarse} other {# dispositivos llevan un mes sin usarse}}",
+            "hint": "Cierra la sesión en los que no reconozcas."
+        },
+        "secondFactor": {
+            "title": "Añade un segundo paso",
+            "hint": "Una contraseña sola está a una filtración de tu cuenta."
+        },
+        "passkey": {
+            "title": "Añade una passkey",
+            "hint": "No se puede robar con phishing y entras con tu cara, tu huella o tu PIN."
+        },
+        "backupCodes": {
+            "title": "Genera códigos nuevos",
+            "hint": "Los has usado todos. Te dejan entrar si pierdes el móvil."
+        },
+        "successor": {
+            "title": "Nombra un sucesor",
+            "hint": "Alguien que pueda cerrar tus organizaciones si tú no puedes."
+        },
+        "advanced": {
+            "title": "Activa la protección avanzada",
+            "hint": "Ya tienes las passkeys que necesita."
+        }
     }
 }

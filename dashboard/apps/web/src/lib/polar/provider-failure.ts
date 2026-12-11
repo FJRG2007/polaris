@@ -19,7 +19,8 @@ import type { UIMessage } from "ai";
  *  (`credit.ts`). `rate`: this key's own limit. `busy`: the provider or the
  *  model is saturated for everybody, so another model answers where this one
  *  cannot. `down`: the provider failed. `model`: it does not serve this model
- *  to this key. */
+ *  to this key. `content`: it refused what the conversation says (its
+ *  content policy), not the key or the account. */
 export const FAILURE_KINDS = [
     "key",
     "credit",
@@ -28,6 +29,7 @@ export const FAILURE_KINDS = [
     "busy",
     "down",
     "model",
+    "content",
     "other"
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -45,9 +47,21 @@ export function passedOverOf(value: unknown): Array<{ provider: string; kind: Fa
     return parsed.success ? parsed.data : [];
 }
 
+/** Why Amazon Bedrock refused a streamed call: `permission` (the IAM identity
+ *  of the key lacks `bedrock:InvokeModelWithResponseStream`) or `no-streaming`
+ *  (the model does not stream). */
+export const BEDROCK_STREAM_REFUSALS = ["permission", "no-streaming"] as const;
+export type BedrockStreamRefusal = (typeof BEDROCK_STREAM_REFUSALS)[number];
+
+/** The specific cause behind a failure's kind, when the words for the kind
+ *  alone would send the reader the wrong way. */
+export const FAILURE_DETAILS = ["bedrock-stream-permission", "bedrock-no-streaming", "bedrock-model-access", "bedrock-model-id"] as const;
+export type FailureDetail = (typeof FAILURE_DETAILS)[number];
+
 export interface ProviderFailure {
     kind: FailureKind;
     status: number | null;
+    detail?: FailureDetail;
 }
 
 /**
@@ -173,7 +187,7 @@ const BUSY = /upstream|model[_ ]rate[_ ]limit|overloaded|over capacity|at capaci
  *  model "not found, try pulling it first", OpenAI's "does not exist or you do
  *  not have access to it", Groq's decommissioned models. */
 const MODEL =
-    /model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported|(does not|doesn't) support (chat completions|this endpoint))/i;
+    /inference profile|on-demand throughput|model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported|(does not|doesn't) support (chat completions|this endpoint))/i;
 /** The key is not set up for this call, in the words of a 400 that names no
  *  reason of its own: Anthropic's `invalid_request_error` "This API key is not
  *  scoped to a workspace, so this request must include the
@@ -189,8 +203,9 @@ const NO_KEY_SENT = /authentication required/i;
  *  to Pro users". The key is fine; the plan is not. */
 const PLAN_ONLY = /only available to pro\b/i;
 /** Refused for what the request said, not for who sent it: OpenRouter's
- *  moderation flag and guardrail block are 403s that are not about the key. */
-const CONTENT = /flagged|moderation|guardrail|request blocked/i;
+ *  moderation flag and guardrail block, or a provider's "cannot be served
+ *  under the content policy", are 401/403s that are not about the key. */
+const CONTENT = /flagged|moderation|guardrail|request blocked|content[ _-]?(policy|filter|management)|safety (policy|system)|usage polic/i;
 
 /** Most characters of a body read for its reasons. */
 const BODY_MOST = 16_384;
@@ -263,7 +278,7 @@ function kindOfReasons(reasons: readonly string[]): FailureKind | null {
 /** The kind a status says, for a body that names no reason. */
 function kindOfStatus(status: number, text: string): FailureKind {
     if (status === 402) return "credit";
-    if (status === 401 || status === 403) return CONTENT.test(text) ? "other" : "key";
+    if (status === 401 || status === 403) return CONTENT.test(text) ? "content" : "key";
     if (status === 404) return "model";
     // Groq's 498 is its flex tier at capacity; Anthropic's and Together's 529
     // and the 503 every provider documents are an overloaded service.
@@ -275,6 +290,7 @@ function kindOfStatus(status: number, text: string): FailureKind {
 
 export interface CallErrorShape {
     statusCode?: unknown;
+    responseHeaders?: unknown;
     responseBody?: unknown;
     message?: unknown;
     lastError?: unknown;
@@ -287,6 +303,101 @@ export function callError(error: unknown, depth = 0): CallErrorShape | null {
     const shape = error as CallErrorShape;
     if (typeof shape.statusCode === "number") return shape;
     return callError(shape.lastError, depth + 1) ?? callError(shape.cause, depth + 1);
+}
+
+/** The action ConverseStream is authorized by (AWS ConverseStream reference:
+ *  "requires permission for the `bedrock:InvokeModelWithResponseStream`
+ *  action"); IAM names it in an AccessDeniedException's message. */
+const STREAM_ACTION = /bedrock:InvokeModelWithResponseStream/i;
+/** AWS documents ValidationException for ConverseStream but not its wording
+ *  for a model that cannot stream ("check `responseStreamingSupported`"), so
+ *  the exception name decides and the message only has to speak of streaming
+ *  as unsupported. */
+const NO_STREAMING = /stream\w*[^.]{0,60}\bnot\b|(\bnot\b|n't|\bno\b)[^.]{0,60}stream/i;
+
+/** The exception an AWS error is, from `x-amzn-ErrorType` (its value can carry
+ *  a `:url` suffix) or the body's own type, lower-cased. */
+function amazonErrorType(found: CallErrorShape, reasons: readonly string[]): string | null {
+    const headers = found.responseHeaders;
+    if (typeof headers === "object" && headers !== null) {
+        for (const [name, value] of Object.entries(headers as Record<string, unknown>)) {
+            if (name.toLowerCase() === "x-amzn-errortype" && typeof value === "string") {
+                return (value.split(":")[0] ?? "").trim().toLowerCase();
+            }
+        }
+    }
+    return reasons.find((reason) => reason.endsWith("exception")) ?? null;
+}
+
+/**
+ * Why Amazon Bedrock refused a streamed call, or null for any other error.
+ * Pure. Matches the documented exceptions (AccessDeniedException, 403, with the
+ * action named in the message; ValidationException, 400) and never an error
+ * string of AWS's own invention.
+ */
+export function bedrockStreamRefusal(error: unknown): BedrockStreamRefusal | null {
+    const found = callError(error);
+    if (!found) return null;
+    const status = found.statusCode as number;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    const type = amazonErrorType(found, reasons);
+    if (STREAM_ACTION.test(text) && (type === "accessdeniedexception" || status === 403)) return "permission";
+    if (status === 400 && type === "validationexception" && NO_STREAMING.test(text)) return "no-streaming";
+    return null;
+}
+
+/** Bedrock's own words for a model this AWS account has no access to:
+ *  "<model> is not available for this account" (seen from the service) and
+ *  the Marketplace agreement still being created (AWS troubleshooting guide,
+ *  MPAgreementBeingCreated: "Your account is not authorized to access this
+ *  model"). Only read as Bedrock's when the error is an AWS one. */
+const MODEL_ACCESS = /is not available for this account|not authorized to access this model|use case details have not been submitted/i;
+/** The documented exceptions that mean the same: Anthropic's use case form
+ *  not filled (FTUFormNotFilled, 404) and the model's Marketplace agreement
+ *  being created (MPAgreementBeingCreated, 403). */
+const MODEL_ACCESS_TYPES = ["ftuformnotfilled", "mpagreementbeingcreated"];
+
+/**
+ * Whether Amazon Bedrock refused because this AWS account is not entitled to
+ * the model, which no key change fixes. Pure.
+ */
+export function bedrockModelAccessRefused(error: unknown): boolean {
+    const found = callError(error);
+    if (!found) return false;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    const type = amazonErrorType(found, reasons);
+    if (type && MODEL_ACCESS_TYPES.includes(type)) return true;
+    return MODEL_ACCESS.test(text) && (/bedrock/i.test(text) || hasAmazonHeader(found));
+}
+
+/** Bedrock's ValidationException for a model id the Region or account does not
+ *  answer to ("The provided model identifier is invalid."). */
+const MODEL_ID_INVALID = /provided model identifier is invalid/i;
+
+/**
+ * Whether Amazon Bedrock refused the model id itself: the model is not offered
+ * under that id in the key's Region for this account (for instance a profile
+ * id of another geography, or a model only a profile serves). Neither the key
+ * nor the account's access is at fault. Pure.
+ */
+export function bedrockModelIdInvalid(error: unknown): boolean {
+    const found = callError(error);
+    if (!found || found.statusCode !== 400) return false;
+    const { reasons, text: said } = reasonsOf(found.responseBody);
+    const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
+    if (!MODEL_ID_INVALID.test(text)) return false;
+    return amazonErrorType(found, reasons) === "validationexception";
+}
+
+function hasAmazonHeader(found: CallErrorShape): boolean {
+    const headers = found.responseHeaders;
+    return (
+        typeof headers === "object" &&
+        headers !== null &&
+        Object.keys(headers).some((name) => name.toLowerCase() === "x-amzn-errortype")
+    );
 }
 
 /** What `credit.ts` marks a refusal with when the model needs credit the
@@ -310,6 +421,18 @@ export function isPaidModelError(error: unknown, depth = 0): boolean {
  */
 export function classifyProviderFailure(error: unknown): ProviderFailure {
     if (isPaidModelError(error)) return { kind: "paid", status: 402 };
+    const refusal = bedrockStreamRefusal(error);
+    if (refusal) {
+        const status = (callError(error)?.statusCode as number | undefined) ?? null;
+        return refusal === "permission"
+            ? { kind: "key", status, detail: "bedrock-stream-permission" }
+            : { kind: "model", status, detail: "bedrock-no-streaming" };
+    }
+    if (bedrockModelAccessRefused(error)) {
+        const status = (callError(error)?.statusCode as number | undefined) ?? null;
+        return { kind: "model", status, detail: "bedrock-model-access" };
+    }
+    if (bedrockModelIdInvalid(error)) return { kind: "model", status: 400, detail: "bedrock-model-id" };
     const found = callError(error);
     if (!found) {
         const read = reasonsOf(error);
@@ -334,6 +457,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     }
     // A generic server-error type on a 4xx (Ollama's 404 `api_error`) says
     // less than the status does.
+    // A refusal for the conversation's content is not the key's fault, whatever reason code it wears.
+    if ((status === 401 || status === 403 || named === "key") && CONTENT.test(text)) return { kind: "content", status };
     if (named && !(named === "down" && status < 500)) return { kind: named, status };
     if (status === 429 && BUSY.test(text)) return { kind: "busy", status };
     if (status < 500 && status !== 404 && MODEL.test(text)) return { kind: "model", status };
@@ -358,6 +483,8 @@ export const polarFailureSchema = z.object({
      *  refused, which is not always the one picked. Absent on a failure
      *  stored before it was recorded. */
     model: z.string().max(160).optional(),
+    /** The specific cause, when the kind's sentence alone would mislead. */
+    detail: z.enum(FAILURE_DETAILS).optional(),
     /** The provider's own sentence about the refusal (`providerSaid`), only
      *  on the reader's own key: on the deployment's key it is about an
      *  account the reader does not hold. */
@@ -384,9 +511,20 @@ export const polarFailureSchema = z.object({
 export type PolarFailure = z.infer<typeof polarFailureSchema>;
 
 /** Why a turn on the person's own Claude subscription did not answer: the
- *  runner's machine words (`chat.event` errors), and `offline` for no
- *  computer to run it on. Each is a `polar.claudeSubscription` sentence. */
-export const SUBSCRIPTION_FAILURES = ["signed-out", "rate-limited", "not-installed", "failed", "offline"] as const;
+ *  runner's machine words (`chat.event` errors), `offline` for nowhere to run
+ *  it (no computer online and no subscription linked), and for a turn run on
+ *  the server, `relink` (the linked subscription was refused) and
+ *  `server-unavailable` (Claude Code could not be prepared there). Each is a
+ *  `polar.claudeSubscription` sentence. */
+export const SUBSCRIPTION_FAILURES = [
+    "signed-out",
+    "rate-limited",
+    "not-installed",
+    "failed",
+    "offline",
+    "relink",
+    "server-unavailable"
+] as const;
 export type SubscriptionFailure = (typeof SUBSCRIPTION_FAILURES)[number];
 
 export const subscriptionFailureSchema = z.object({
@@ -539,13 +677,34 @@ export function messageFailure(message: UIMessage | undefined): StoredFailure | 
     return null;
 }
 
+/** Whether a stored failure is a provider refusing what the conversation said,
+ *  including one stored before `content` existed, read from the provider's own words. */
+export function refusedForContent(failure: StoredFailure | null): boolean {
+    if (!failure || failure.code !== "provider") return false;
+    return failure.kind === "content" || CONTENT.test(failure.said ?? "");
+}
+
 /**
  * The conversation as a model may read it: failures are for the person, not the
  * model, and an answer that held nothing but one is left out entirely - a
- * provider refuses an empty assistant message.
+ * provider refuses an empty assistant message. A message the provider refused
+ * for its content is left out too, with its answer, so the conversation goes on
+ * without it instead of every later message being refused for it - except the
+ * newest one, which is what is being asked now.
  */
 export function withoutFailures<T extends UIMessage>(messages: readonly T[]): T[] {
-    return messages.flatMap((message) => {
+    let lastUser = -1;
+    messages.forEach((message, index) => {
+        if (message.role === "user") lastUser = index;
+    });
+    const dropped = new Set<number>();
+    messages.forEach((message, index) => {
+        if (message.role !== "assistant" || !refusedForContent(messageFailure(message))) return;
+        dropped.add(index);
+        for (let at = index - 1; at >= 0 && messages[at]!.role === "user" && at !== lastUser; at--) dropped.add(at);
+    });
+    return messages.flatMap((message, index) => {
+        if (dropped.has(index)) return [];
         if (!message.parts.some(isFailurePart)) return [message];
         const parts = message.parts.filter((part) => !isFailurePart(part));
         const empty = parts.every((part) => part.type === "step-start");

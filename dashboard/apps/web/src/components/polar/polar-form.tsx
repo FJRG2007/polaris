@@ -79,7 +79,7 @@ export function PolarFormView({
                         <label htmlFor={id} id={`${id}-label`} className="break-words text-sm font-medium">
                             {field.label}
                             {field.required ? (
-                                <span className="text-destructive" aria-label={t("form.required")}>
+                                <span className="text-danger" aria-label={t("form.required")}>
                                     {" *"}
                                 </span>
                             ) : null}
@@ -94,7 +94,7 @@ export function PolarFormView({
                         />
                         {field.hint ? <p className="break-words text-xs text-muted-foreground">{field.hint}</p> : null}
                         {invalid ? (
-                            <p className="text-xs text-destructive">
+                            <p className="text-xs text-danger">
                                 {empty && field.required ? t("form.required") : t("form.invalid")}
                             </p>
                         ) : null}

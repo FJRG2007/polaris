@@ -50,7 +50,19 @@ import { shownGlyph, SOUND_GLYPH, type ShownReaction } from "./call-signals";
 import * as mi from "@/lib/chat/myinstants";
 import { SpaceFace } from "./space-face";
 import { nameFromSlug, useSoundLibrary } from "./sound-library";
-import { Clock, Globe, Loader2, Music2, RotateCw, Search, Sparkles, Square, Star, Volume2 } from "lucide-react";
+import {
+    Clock,
+    Globe,
+    Loader2,
+    Music2,
+    RotateCw,
+    Search,
+    Sparkles,
+    Square,
+    Star,
+    Volume2,
+    VolumeX
+} from "lucide-react";
 import {
     useCallback,
     useEffect,
@@ -61,7 +73,14 @@ import {
     useSyncExternalStore
 } from "react";
 import { useMyInstantsStatus } from "./myinstants-panel";
-import { rememberName, rememberPlayed, useSoundboardPrefs, useSoundboardVolume } from "./soundboard-prefs";
+import { ScrollMore } from "./scroll-more";
+import {
+    rememberName,
+    rememberPlayed,
+    setSoundboardEnabled,
+    useSoundboardPrefs,
+    useSoundboardVolume
+} from "./soundboard-prefs";
 import { favoriteSoundAction, playSoundAction, stopSoundAction } from "./soundboard-actions";
 
 /** One sound as the grid draws it, whatever it came from. */
@@ -574,7 +593,7 @@ export function SoundboardPanel({
         const own = playOwnClip(tile.ref, {
             volume: rules.playbackVolume(
                 { volume: tile.volume, userId: "" },
-                { volume, muted: new Set() }
+                { volume, muted: new Set(), enabled: prefs.enabled }
             ),
             channel: selfId ?? "self",
             url: tile.url ?? null
@@ -737,12 +756,7 @@ export function SoundboardPanel({
                                 </div>
                             )}
                             {!link && library.hasMore && !library.failure && (
-                                <MoreSounds
-                                    root={scroller}
-                                    loading={library.loading}
-                                    label={t("soundboard.libraryMore")}
-                                    onMore={library.more}
-                                />
+                                <ScrollMore root={scroller} loading={library.loading} onMore={library.more} />
                             )}
                         </section>
                     )}
@@ -779,7 +793,19 @@ export function SoundboardPanel({
                     <Square className="fill-current" />
                     {t("soundboard.stop")}
                 </Button>
-                <Volume2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                {/* Every sound here on or off, without losing the volume:
+                    the soundboard switched off for this listener only. */}
+                <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-pressed={prefs.enabled}
+                    aria-label={t("soundboard.playSounds")}
+                    title={prefs.enabled ? t("soundboard.turnOff") : t("soundboard.turnOn")}
+                    onClick={() => setSoundboardEnabled(!prefs.enabled)}
+                    className="shrink-0 text-muted-foreground"
+                >
+                    {prefs.enabled ? <Volume2 /> : <VolumeX />}
+                </Button>
                 <Slider
                     min={0}
                     max={100}
@@ -789,7 +815,8 @@ export function SoundboardPanel({
                     format={(level) => `${level}%`}
                     aria-label={t("soundboard.volume")}
                     title={t("soundboard.volume")}
-                    className="flex-1"
+                    disabled={!prefs.enabled}
+                    className="min-w-0 flex-1"
                 />
                 {board?.manageSpaceId && (
                     <Link
@@ -871,46 +898,6 @@ function SoundTile({
             >
                 <Star className={cn("size-3.5", starred && "fill-current")} />
             </button>
-        </div>
-    );
-}
-
-/** The next page of the library, asked for as it scrolls into view - and a
- *  button for the same, for a keyboard or a window that never scrolls. */
-function MoreSounds({
-    root,
-    loading,
-    label,
-    onMore
-}: {
-    root: React.RefObject<HTMLDivElement | null>;
-    loading: boolean;
-    label: string;
-    onMore: () => void;
-}) {
-    const sentinel = useRef<HTMLDivElement>(null);
-    const latest = useRef(onMore);
-    useEffect(() => {
-        latest.current = onMore;
-    });
-    useEffect(() => {
-        const node = sentinel.current;
-        if (!node || typeof IntersectionObserver === "undefined") return;
-        const watcher = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) latest.current();
-            },
-            { root: root.current, rootMargin: "120px" }
-        );
-        watcher.observe(node);
-        return () => watcher.disconnect();
-    }, [root]);
-    return (
-        <div ref={sentinel} className="px-1 pt-2">
-            <Button size="xs" variant="ghost" className="w-full" disabled={loading} onClick={onMore}>
-                {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-                {label}
-            </Button>
         </div>
     );
 }

@@ -25,12 +25,24 @@ import type { ServerFrame } from "./connection";
 import * as ollamaPins from "@toolchain/ollama";
 import type * as protocol from "../../../../../dashboard/packages/core/src/runner-protocol";
 import type * as models from "../../../../../dashboard/packages/core/src/local-models/index";
+import * as engine from "../../../../../dashboard/packages/core/src/local-models/params";
 
 type Job = protocol.LocalJob;
 type InstallFrame = ServerFrame & { type: "local.install"; };
 
 /** The address the managed runtime listens on; never anything but loopback. */
 export const OLLAMA_ADDRESS = "127.0.0.1:11434";
+
+/**
+ * The engine settings the runtime Polaris installed here starts with: the
+ * ones Polaris's own model servers run (`ollamaEnvironment`, the same
+ * defaults), so a model loads the same way on a computer and on a server. A
+ * variable the settings leave empty (flash attention on "auto") is not set at
+ * all, which is Ollama's own choice. Pure.
+ */
+export function managedOllamaEnvironment(settings: engine.EngineSettings = engine.DEFAULT_ENGINE_SETTINGS): Record<string, string> {
+    return Object.fromEntries(Object.entries(engine.ollamaEnvironment(settings)).filter(([, value]) => value !== ""));
+}
 const OLLAMA_URL = `http://${OLLAMA_ADDRESS}`;
 const GIB = 1024 ** 3;
 const START_WAIT_MS = 20_000;
@@ -83,6 +95,19 @@ export function readPullLine(line: string): { digest?: string; total?: number; c
         ...(num(entry.total) !== undefined ? { total: num(entry.total) } : {}),
         ...(num(entry.completed) !== undefined ? { completed: num(entry.completed) } : {})
     };
+}
+
+/**
+ * Whether the weights that arrived are the file the Hub published: one layer
+ * of the pull carries the SHA-256 and size the Hub lists for the GGUF. Ollama
+ * checks every layer against its own manifest; this checks the manifest
+ * against the Hub. No hash to compare (a file outside LFS) passes on Ollama's
+ * check alone. Pure.
+ */
+export function weightsMatch(layers: ReadonlyMap<string, { total: number; }>, expected: { sha256: string | null; sizeBytes: number; }): boolean {
+    if (!expected.sha256) return true;
+    const layer = layers.get(`sha256:${expected.sha256}`);
+    return layer !== undefined && (layer.total === 0 || layer.total === expected.sizeBytes);
 }
 
 /** The failure word for an Ollama pull error. Pure. */
@@ -146,6 +171,7 @@ export class LocalInstaller {
             if (!this.#serve) {
                 const env: Record<string, string> = {};
                 for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+                Object.assign(env, managedOllamaEnvironment());
                 env.OLLAMA_HOST = OLLAMA_ADDRESS;
                 env.OLLAMA_MODELS = this.deps.modelsDir;
                 const child = this.deps.serve(binary, env);
@@ -192,6 +218,7 @@ export class LocalInstaller {
         if (action.kind === "runtime") return void (await this.#installRuntime());
         if (action.kind === "uninstall") return this.#uninstall(action.models);
         if (action.kind === "pull") return this.#pull(action.tag, action.sizeBytes);
+        if (action.kind === "pull-hf") return this.#pull(action.ref, action.sizeBytes, { sha256: action.sha256, sizeBytes: action.fileBytes });
         if (action.kind === "stop") {
             this.#aborts.get(action.tag)?.abort();
             this.#aborts.delete(action.tag);
@@ -252,7 +279,7 @@ export class LocalInstaller {
         }
     }
 
-    async #pull(tag: string, sizeBytes: number): Promise<void> {
+    async #pull(tag: string, sizeBytes: number, hub: { sha256: string | null; sizeBytes: number; } | null = null): Promise<void> {
         if (this.#aborts.has(tag)) return;
         const free = await this.deps.freeDisk(this.deps.modelsDir);
         if (!diskEnough(free, sizeBytes)) return this.#set({ kind: "pull", tag, step: "failed", code: "disk" });
@@ -284,7 +311,14 @@ export class LocalInstaller {
                     if (!part) continue;
                     if (part.error) return this.#set({ kind: "pull", tag, step: "failed", code: pullFailure(part.error) });
                     if (part.success) {
-                        this.#set({ kind: "pull", tag, step: "done" });
+                        // A Hub model is kept only when its weights are the file the Hub lists.
+                        if (hub && !weightsMatch(layers, hub)) {
+                            await this.deps
+                                .fetch(`${OLLAMA_URL}/api/delete`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: tag, name: tag }), redirect: "error" })
+                                .catch(() => null);
+                            return this.#set({ kind: "pull", tag, step: "failed", code: "checksum" });
+                        }
+                        this.#set({ kind: "pull", tag, step: "done", ...(hub?.sha256 ? { checked: true } : {}) });
                         return;
                     }
                     if (part.digest && part.total !== undefined) layers.set(part.digest, { total: part.total, completed: part.completed ?? 0 });

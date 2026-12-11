@@ -820,7 +820,11 @@
         },
         "timeLeft": "Quedan {time}",
         "voiceViewOnce": "Enviar para oír una vez",
-        "voiceViewOnceOn": "Se oirá una vez"
+        "voiceViewOnceOn": "Se oirá una vez",
+        "replace": "Reemplazar",
+        "replaceNamed": "Reemplazar {name}",
+        "notSentYet": "Aún sin enviar",
+        "dropToAttach": "Suelta aquí"
     },
     "sidebar": {
         "listLoadFailed": "No se pudieron cargar tus conversaciones. Reintentando.",
@@ -1980,6 +1984,10 @@
         "rejoin": "Reconectar",
         "followsFrom": "Causado por el primer aviso",
         "serverLost": "Esta llamada perdió el servidor de llamadas. No se oirá nada más hasta que vuelva.",
+        "micUnpublishable": "Este dispositivo no ha podido poner su micrófono en la llamada, así que nadie te oye. Salir de la llamada y volver a entrar suele arreglarlo.",
+        "videoMadeSmaller": "Este dispositivo no puede codificar el vídeo al tamaño que enviaba, así que se ha reducido. Cerrar otras aplicaciones o elegir menos calidad de vídeo lo devuelve.",
+        "serverUnreachable": "La llamada no ha podido llegar al servidor de llamadas. Puede que esté arrancando o que un administrador tenga que revisarlo.",
+        "deviceNotOpened": "Polaris no ha podido abrir ese dispositivo. Elige otro o cierra la aplicación que lo usa.",
         "short": {
             "serverLost": "Desconectado de la llamada",
             "reconnecting": "Reconectando la llamada",
@@ -2097,7 +2105,8 @@
         "medium": "Media",
         "high": "Alta",
         "highest": "Máxima",
-        "fullSize": "Fuente, hasta 60 fps"
+        "fullSize": "Fuente, hasta 60 fps",
+        "fullSize30": "Fuente, hasta 30 fps"
     },
     "devices": {
         "cameraN": "Cámara {n}",
@@ -2241,6 +2250,12 @@
         "favorite": "Añadir {name} a favoritos",
         "unfavorite": "Quitar {name} de favoritos",
         "volume": "Volumen de sonidos",
+        "playSounds": "Reproducir sonidos",
+        "turnOff": "Apagar sonidos",
+        "turnOn": "Encender sonidos",
+        "theirSounds": "Sus sonidos",
+        "howLoudTheirSounds": "Volumen de los sonidos de {name}",
+        "offForYou": "Tienes los sonidos desactivados",
         "manage": "Gestionar sonidos",
         "cooling": "Esperando al siguiente sonido",
         "cue": "Reprodujo un sonido: {name}",
@@ -2258,7 +2273,6 @@
             "horn": "Bocinazo"
         },
         "library": "Más sonidos",
-        "libraryMore": "Ver más",
         "libraryEmpty": "No hay sonidos.",
         "libraryFailed": "No se cargaron. Reintenta.",
         "libraryOffline": "Este servidor no tiene internet.",
@@ -2338,7 +2352,6 @@
         "myInstantsLink": "Sonido de este enlace",
         "myInstantsPreview": "Escuchar {name}",
         "myInstantsPick": "Usar",
-        "myInstantsMore": "Más resultados",
         "myInstantsRetry": "Reintentar",
         "fromMyInstants": "De MyInstants: {title}"
     },
@@ -2737,7 +2750,7 @@
         "noAddress": "La dirección aún no está lista.",
         "howToJoin": "Cómo entrar",
         "open": "Abrir en Polaris",
-        "notification": "{name} te añadió a {server}",
+        "accessLabel": "Ya puedes jugar en {server}",
         "invite": {
             "joinAs": "Entra como {player}",
             "inviteFor": "Invitación para {player}",

@@ -142,7 +142,7 @@ function UsingDesktop({ version }: { version: string }) {
                         </Button>
                     ) : null}
                     {restartFailed ? (
-                        <p className="min-w-0 text-sm text-destructive" role="alert">
+                        <p className="min-w-0 text-sm text-danger" role="alert">
                             {t("installApp.check.restartFailed")}
                         </p>
                     ) : found ? (

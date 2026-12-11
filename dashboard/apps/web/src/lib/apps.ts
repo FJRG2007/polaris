@@ -126,7 +126,6 @@ import {
     EthernetPort,
     FileBadge,
     Award,
-    Laptop,
     Disc3,
     Grid2x2,
     Layers,
@@ -1056,7 +1055,10 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "tailscale",
                     "relay",
                     "cgnat",
-                    "backup access"
+                    "backup access",
+                    "polaris cloud",
+                    "onpolaris",
+                    "free domain"
                 ]
             },
             {
@@ -1065,7 +1067,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 group: DOMAINS_GROUP,
                 icon: EthernetPort,
-                keywords: ["port forwarding", "router", "game ports", "call ports", "nat"]
+                keywords: ["port forwarding", "router", "call ports", "nat"]
             },
             {
                 label: "Certificates", // i18n-ignore
@@ -2316,15 +2318,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ],
             group: DEVELOPERS_GROUP
         },
-        // The computers Polar Code sessions can run on, through their runner.
-        {
-            label: "Your computers", // i18n-ignore
-            href: "/account/computers",
-            icon: Laptop,
-            keywords: ["computer", "pc", "runner", "pair", "this computer", "claude code", "codex"],
-            group: DEVELOPERS_GROUP,
-            needs: "agents.manage"
-        },
         // Every Polaris Terminal the account signed in or was shared, opened
         // through the relay.
         {
@@ -2351,7 +2344,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "General", // i18n-ignore
             href: "/account/app/general",
             icon: Power,
-            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray"],
+            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray", "update automatically", "updates", "auto update"],
             group: THIS_APP_GROUP,
             desktopOnly: true,
             phoneApp: true

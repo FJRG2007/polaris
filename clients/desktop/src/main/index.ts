@@ -24,9 +24,9 @@ import { join } from "node:path";
 import { pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";
 import { HOST_UPDATE_ACCESS_PATH, hostsRoute, readSettingsProbe, readUpdateAccess, settingsRoute, type HostPageOutcome, type LocalSettingsState, type SettingsPlace, type SettingsProbe } from "@/shared/settings-route";
 import { openTvInstall } from "./tv-install";
-import { registerIpc } from "./ipc";
+import { anyPageBusy, registerIpc } from "./ipc";
 import { runner } from "./runner";
-import { holdsCall, releaseCallHotkeys } from "./call-hotkeys";
+import { anyCallHeld, holdsCall, releaseCallHotkeys } from "./call-hotkeys";
 import * as launcher from "./launcher";
 import { closeVoiceWidget, refreshVoiceWidget, setVoiceWidgetGame } from "./voice-widget";
 import { DEEP_LINK_SCHEME, deepLinkIn, readDeepLink } from "@/shared/deep-link";
@@ -35,14 +35,21 @@ import { registerMailHandler } from "./mail-handler";
 import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
 import { GameWatcher, gameKindRules, type GameKindRules } from "./game-detect";
+import { MusicWatcher } from "./media-detect";
 import { installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
+import { forgetIpAccess, ipAccessEntries, keepIpAccess } from "./ip-access-store";
+import { domainReplySchema, domainToOffer, IP_ACCESS_PATH, ipAccessHeaderFor, ipAccessPinScope, parseAccessLink, redeemReplySchema, type AccessLink } from "@/shared/access-link";
 import { dropApiKey } from "./key-flow";
 import { pushRunning } from "./push-local";
-import { watchForUpdates, type FirstCheck, type Update } from "./updates";
+import { keepHiddenOnRestart, RESTART_HIDDEN_ARG, trace, watchForUpdates, type FirstCheck, type Update } from "./updates";
+import { decideAtLaunch } from "./launch-update";
+import { openLaunchSplash } from "./launch-splash";
+import { safeToApply } from "./idle-apply";
+import { remoteDesktopsOpen } from "./remote-desktop-gateway";
 import { openBeforeChecking } from "./open-first";
-import { UpdateReadyState } from "./update-ready";
+import { RESTART_BEFORE_OPENING_MS, UpdateReadyState } from "./update-ready";
 import { CHANNELS, type AddressCheck, type HostStatus, type Outcome } from "@/shared/bridge";
 import { allowPermission } from "./permissions";
 import { installBluetoothChooser, installDeviceChoosers } from "./receipt-printers-electron";
@@ -50,7 +57,7 @@ import * as hostTransfer from "./host-transfer";
 import { handledSquirrelEvent } from "./squirrel";
 import { learnServedIcon, restoreAppIcon } from "./app-icon";
 import { closeOnceShown } from "./window-front";
-import { installScreenShare } from "./screen-share";
+import { installScreenShare, sharedSource } from "./screen-share";
 import { installTray } from "./tray";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
 import { serverAddressSchema } from "@/shared/server-address";
@@ -63,7 +70,7 @@ import { savedServers, serverAddress, setSavedServers, setServerAddress } from "
 import { backIndex, isDashboardPage, serverPath } from "./navigation";
 import { openInPage } from "./page-router";
 import { kindOf, openLocalSheet, openLocalWindow, openPolarisWindow, warmLocalSheet, type LocalSheet } from "./windows";
-import { app, autoUpdater, BrowserWindow, dialog, net, powerMonitor, screen, session, type WebContents } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, net, powerMonitor, screen, session, type WebContents } from "electron";
 import { describeNetError, describeOfflinePage, errorText, finishedLoad, isCertificateError, netErrorCode, RECONNECTS_WORDS } from "./reachability";
 import { createReconnector, RECONNECT_PROBE_MS } from "./reconnect";
 import { sameInstanceAs } from "./same-instance";
@@ -85,6 +92,10 @@ import {
 } from "./window-failover";
 import { openExternal } from "./open-external";
 import { perfEvent, startPerfWatch } from "./perf-watch";
+import { release } from "node:os";
+import { recoveryWords } from "./page-recovery";
+import { watchPageHealth } from "./page-health";
+import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
 import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
@@ -123,6 +134,14 @@ const games = new GameWatcher((game) => {
     setVoiceWidgetGame(game && { key: game.key, name: game.name });
     if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.gameActivity, game);
 }, undefined, () => installedGames());
+/**
+ * The song the Spotify app on this computer is playing, told to the main window
+ * the same way as the game: the page reports it, so a linked account and this
+ * reading meet on the server, where the linked one wins.
+ */
+const music = new MusicWatcher((track) => {
+    if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.musicActivity, track);
+});
 // Game mode: the launcher's key reaches the game while it is in front.
 // The launcher's "Treat as Game" / "Treat as Application" choices, worked
 // out again only when a choice or the program listing changes.
@@ -250,6 +269,22 @@ function showOpening(): void {
 }
 
 /** Where each start's timings go (`startup-log.ts`). */
+/**
+ * "Copy diagnostics" - the tray, Help, the dialog of a page that stopped
+ * answering: the logs that carry nothing personal (`diagnostics.ts`), on the
+ * clipboard, to paste to whoever is helping.
+ */
+async function copyDiagnostics(): Promise<void> {
+    const words = recoveryWords(app.getLocale());
+    try {
+        const about = { version: app.getVersion(), electron: process.versions.electron ?? "-", os: `${process.platform}-${release()}-${process.arch}`, uptimeSeconds: process.uptime() };
+        await clipboard.writeText(await diagnosticsReport(join(app.getPath("userData"), "logs"), about));
+        await dialog.showMessageBox({ type: "info", message: words.copied, detail: words.copiedDetail });
+    } catch {
+        await dialog.showMessageBox({ type: "warning", message: words.copyFailed, detail: words.copyFailedDetail }).catch(() => undefined);
+    }
+}
+
 function startupLogPath(): string {
     return join(app.getPath("userData"), "logs", "startup.log");
 }
@@ -470,6 +505,7 @@ function openMain(url: string): void {
     installBluetoothChooser(window.webContents, server);
     main = window;
     rememberPlace(window);
+    watchPageHealth(window, copyDiagnostics);
     // A start that shows no window says once that it happened, or it reads as
     // Polaris not having opened with the computer at all.
     if (hidden) {
@@ -788,7 +824,11 @@ function closeConnect(): void {
  * on its cause is what says why, and losing it left only "Could not reach".
  */
 function windowFetch(input: string, init?: RequestInit): Promise<Response> {
-    return net.fetch(input, init).catch((caught: unknown) => {
+    // The access credential of an address reached by an access link, set here as
+    // well as by the session's header hook, so no probe depends on which one runs.
+    const access = ipAccessHeaderFor(input, ipAccessEntries());
+    const sent = access ? { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers).entries()), ...access } } : init;
+    return net.fetch(input, sent).catch((caught: unknown) => {
         if (caught instanceof Error && caught.name === "AbortError") throw caught;
         throw new Error(errorText(caught));
     });
@@ -885,7 +925,10 @@ async function probe(origin: string): Promise<string | null> {
 }
 
 /** The servers window asking about the address in its field while it is typed. */
-async function connectCheck(raw: unknown): Promise<AddressCheck> {
+async function connectCheck(typed: unknown): Promise<AddressCheck> {
+    const link = await fromAccessLink(typed);
+    if (link.error) return { ok: false, message: link.error };
+    const raw = link.raw;
     const parsed = serverAddressSchema.safeParse(typeof raw === "string" ? raw : "");
     if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "That is not an address." };
     checking?.abort();
@@ -916,7 +959,10 @@ function goBack(): void {
     if (index !== null) history.goToIndex(index);
 }
 
-async function connectSubmit(raw: unknown, typedName = ""): Promise<Outcome> {
+async function connectSubmit(typed: unknown, typedName = ""): Promise<Outcome> {
+    const link = await fromAccessLink(typed);
+    if (link.error) return { ok: false, error: link.error };
+    const raw = link.raw;
     const parsed = serverAddressSchema.safeParse(typeof raw === "string" ? raw : "");
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "That is not an address." };
     const name = normalizeServerName(typedName);
@@ -936,7 +982,10 @@ async function connectSubmit(raw: unknown, typedName = ""): Promise<Outcome> {
  * the hosts window, then kept on the list. The windows stay where they are, on
  * the page that asked; Switch opens it.
  */
-async function addServer(raw: unknown, typedName = ""): Promise<Outcome> {
+async function addServer(typed: unknown, typedName = ""): Promise<Outcome> {
+    const link = await fromAccessLink(typed);
+    if (link.error) return { ok: false, error: link.error };
+    const raw = link.raw;
     const parsed = serverAddressSchema.safeParse(typeof raw === "string" ? raw : "");
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "That is not an address." };
     const name = normalizeServerName(typedName);
@@ -958,6 +1007,98 @@ async function hostStatus(origin: string): Promise<HostStatus> {
     return verdict?.kind === "polaris" ? "online" : "offline";
 }
 
+/** Access link tokens already exchanged this run, so a check while typing and the
+ *  submit that follows exchange the link once. */
+const redeemedLinks = new Set<string>();
+
+/**
+ * Text that may be an access link (`shared/access-link`): exchanged for the
+ * credential, then read as its address. Anything else is handed back as typed.
+ */
+async function fromAccessLink(typed: unknown): Promise<{ readonly raw: unknown; readonly error?: string; }> {
+    const link = typeof typed === "string" ? parseAccessLink(typed) : null;
+    if (!link) return { raw: typed };
+    if (redeemedLinks.has(link.token) && ipAccessEntries()[link.origin]) return { raw: link.origin };
+    const error = await redeemAccessLink(link);
+    if (error) return { raw: typed, error };
+    redeemedLinks.add(link.token);
+    return { raw: link.origin };
+}
+
+/** Exchange the link's token for the credential and keep it. The words to show when that failed, else null. */
+async function redeemAccessLink(link: AccessLink): Promise<string | null> {
+    const before = ipAccessEntries()[link.origin];
+    const ca = link.ca ?? before?.ca ?? null;
+    const restore = () => (before ? keepIpAccess(link.origin, before) : forgetIpAccess(link.origin));
+    // The token rides in the header for this one call: it is what lets the edge pass it.
+    keepIpAccess(link.origin, { credential: link.token, ca });
+    serverCheck.forget(link.origin);
+    try {
+        const response = await windowFetch(`${link.origin}${IP_ACCESS_PATH}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify({ token: link.token }),
+            signal: AbortSignal.timeout(10_000)
+        });
+        const body: unknown = await response.json().catch(() => null);
+        const reply = redeemReplySchema.safeParse(body);
+        if (response.ok && reply.success) {
+            keepIpAccess(link.origin, { credential: reply.data.credential, ca });
+            serverCheck.forget(link.origin);
+            return null;
+        }
+        restore();
+        const said = (body as { error?: unknown; } | null)?.error;
+        return typeof said === "string" && said ? said.slice(0, 200) : "That access link did not open this Polaris. Ask an administrator for a new one.";
+    } catch (caught) {
+        restore();
+        const code = netErrorCode(errorText(caught));
+        return isCertificateError(code)
+            ? `${new URL(link.origin).host} answered with a certificate this link does not vouch for. Ask an administrator for a new access link.`
+            : `Could not reach ${new URL(link.origin).host}. Check the address and try again.`;
+    }
+}
+
+/** Domains already offered this run, so opening the same server again does not repeat it. */
+const offeredDomains = new Set<string>();
+
+/**
+ * A server reached by its bare public IP that has a domain now: offered as a
+ * notice, and moved to in one click (`moveToDomain`).
+ */
+async function offerDomain(origin: string): Promise<void> {
+    if (!ipAccessEntries()[origin]) return;
+    const reply = await windowFetch(`${origin}${IP_ACCESS_PATH}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    const parsed = domainReplySchema.safeParse(reply?.ok ? await reply.json().catch(() => null) : null);
+    const target = parsed.success ? domainToOffer(origin, parsed.data.domain) : null;
+    if (!target || offeredDomains.has(target)) return;
+    offeredDomains.add(target);
+    const move = () => void moveToDomain(origin, target);
+    showNotice({
+        title: `This Polaris now has a domain: ${new URL(target).host}`,
+        body: "Click to switch to it. It has a trusted certificate; you sign in again there.",
+        tag: "polaris-domain",
+        actions: [{ id: "switch", text: "Switch" }],
+        onAction: move,
+        onClick: move
+    });
+}
+
+/** Replace a server's saved address with its domain, keeping its name, and open it there when it is the one in use. */
+async function moveToDomain(from: string, to: string): Promise<void> {
+    const verdict = await probeServer(to, undefined, windowFetch).catch(() => null);
+    if (verdict?.kind !== "polaris") {
+        showNotice({ title: `${new URL(to).host} is not answering as this Polaris yet`, body: "The address stays as it is. Try again later.", tag: "polaris-domain" });
+        offeredDomains.delete(to);
+        return;
+    }
+    const name = savedServers().find((server) => server.origin === from)?.name ?? null;
+    const inUse = from === current;
+    if (inUse) setServerAddress(to);
+    setSavedServers(replaceServer(savedServers(), from, to, name));
+    if (inUse) openServer(to);
+    else refreshMenu();
+}
 /** Put the windows on a server already kept as the one in use. */
 function openServer(origin: string): void {
     if (origin !== current) leaveServer();
@@ -969,6 +1110,7 @@ function openServer(origin: string): void {
     loadError = null;
     refreshMenu();
     showPolarisFromList();
+    void offerDomain(origin);
 }
 
 /** A row edited: its name, and its address if that changed. A new address must be
@@ -976,7 +1118,9 @@ function openServer(origin: string): void {
 async function editServer(origin: string, typed: string, typedName: string): Promise<Outcome> {
     const saved = savedServers();
     if (!saved.some((server) => server.origin === origin)) return { ok: false, error: "That host is not on the list any more." };
-    const parsed = serverAddressSchema.safeParse(typed);
+    const link = await fromAccessLink(typed);
+    if (link.error) return { ok: false, error: link.error };
+    const parsed = serverAddressSchema.safeParse(link.raw);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "That is not an address." };
     const next = parsed.data;
     if (next === origin) return nameServer(origin, typedName);
@@ -1097,7 +1241,7 @@ function start(): void {
     // read once, before anything can restart again; handed to the pages once.
     loadRelaunch();
     startedByLogin = startedAtLogin(process.argv);
-    startHidden = startedByLogin && settings.toggle("startMinimized");
+    startHidden = startedByLogin && (settings.toggle("startMinimized") || process.argv.includes(RESTART_HIDDEN_ARG));
 
     registerPluginViewScheme();
     app.on("browser-window-created", (_event, window) => hideMenuBar(window));
@@ -1136,7 +1280,9 @@ function start(): void {
             installOnTv: () => (current && !loadError ? showPolaris("/account/downloads?tv=install") : openTvInstall()),
             openInBrowser: () => {
                 if (current) openExternal(current);
-            }
+            },
+            copyDiagnostics: () => void copyDiagnostics(),
+            copyDiagnosticsLabel: recoveryWords(app.getLocale()).copy
         };
         menuActions = menu;
         refreshMenu();
@@ -1164,14 +1310,17 @@ function start(): void {
         // verification keeps Chromium's verdict. The default session carries both
         // the failover's proof (`net.fetch`) and the main window, so the proof and
         // the page it unlocks see the same rule.
+        // An address reached by an access link (`shared/access-link`) gets the same
+        // check against the CA the link named, on that address only.
         session.defaultSession.setCertificateVerifyProc((request, callback) => {
-            if (request.errorCode !== AUTHORITY_INVALID || !current) {
+            if (request.errorCode !== AUTHORITY_INVALID) {
                 callback(USE_CHROMIUM);
                 return;
             }
             let verdict = USE_CHROMIUM;
             try {
-                verdict = verifyDecision(request, pinScope(current, instanceRecordFor(current)));
+                if (current) verdict = verifyDecision(request, pinScope(current, instanceRecordFor(current)));
+                if (verdict === USE_CHROMIUM) verdict = verifyDecision(request, ipAccessPinScope(request.hostname, ipAccessEntries()));
             } catch {
                 // Anything unexpected keeps Chromium's own verdict.
             }
@@ -1186,7 +1335,8 @@ function start(): void {
 
         // Which computer this is, to the active server only, so its sessions
         // list can group this app with the other Polaris apps on the machine.
-        installDeviceHeaders(session.defaultSession, server);
+        // And an access credential to an address reached by an access link.
+        installDeviceHeaders(session.defaultSession, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
         // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
         installDeviceChoosers(session.defaultSession, server);
         // Lets the browser extension on this computer prove it runs here, so the
@@ -1204,6 +1354,7 @@ function start(): void {
             server,
             showPolaris,
             runningGame: () => games.running(),
+            playingTrack: () => music.playing(),
             isReporter: (sender) => Boolean(main && !main.isDestroyed() && main.webContents === sender),
             setCustomGames: (list) => games.setCustomGames(list),
             connectState: () => ({ address: current, error: loadError, servers: servers(), settings: localSettings }),
@@ -1228,6 +1379,7 @@ function start(): void {
                     launcherClipboardKeep: settings.launcherClipboardKeep(),
                     launcherClipboardPersists: launcher.clipboardPersists(),
                     launcherEngine: settings.launcherEngine(),
+                    updateAutomatically: settings.toggle("updateAutomatically"),
                     version: app.getVersion()
                 };
             },
@@ -1286,6 +1438,7 @@ function start(): void {
 
         installScreenShare(server);
         games.start();
+        music.start();
 
         /**
          * Where an update is fetched: Downloads on the host, which shows this
@@ -1347,6 +1500,7 @@ function start(): void {
          * was with nothing on screen.
          */
         const restartFromApp = (update: Update) => () => {
+            keepHiddenOnRestart(false);
             const outcome = updates.install();
             if (outcome.ok) return;
             showNotice({
@@ -1356,28 +1510,101 @@ function start(): void {
                 onClick: restartFromApp(update)
             });
         };
+        /** While a start waits on its update, what was found is announced once the window is up. */
+        let launching = false;
+        let pendingAnnounce: Update | null = null;
+        const onFound = (found: Update) => {
+            updates.found(found);
+            // What the menu and the notice press: never a throw out of a click.
+            const update: Update = found.restart ? { ...found, restart: restartFromApp(found) } : found;
+            menuUpdate = {
+                version: update.version,
+                open: () => openDownloads(update),
+                ...(update.restart ? { restart: update.restart } : {})
+            };
+            refreshMenu();
+            if (launching) pendingAnnounce = update;
+            else announce(update);
+        };
         app.on("activate", () => {
+            if (launching) return;
             // A window kept in the tray is still a window: the Dock brings it back.
             if (main && !main.isDestroyed() && !main.isVisible()) showPolaris();
             else if (BrowserWindow.getAllWindows().length === 0) showOpening();
         });
-        // The app opens at once; the release check answers in the background.
-        updateWatch = openBeforeChecking({
-            open: showOpening,
-            check: () =>
-                watchForUpdates((found) => {
-                    updates.found(found);
-                    // What the menu and the notice press: never a throw out of a click.
-                    const update: Update = found.restart ? { ...found, restart: restartFromApp(found) } : found;
-                    menuUpdate = {
-                        version: update.version,
-                        open: () => openDownloads(update),
-                        ...(update.restart ? { restart: update.restart } : {})
-                    };
-                    refreshMenu();
-                    announce(update);
-                }, notInstalled)
-        });
+        if (!settings.toggle("updateAutomatically")) {
+            // The app opens at once; the release check answers in the background.
+            updateWatch = openBeforeChecking({ open: showOpening, check: () => watchForUpdates(onFound, notInstalled) });
+        } else {
+            // A newer version installs before anything opens; at login, without a splash.
+            launching = true;
+            const silent = startHidden;
+            const splash = silent ? null : openLaunchSplash();
+            let opened = false;
+            const openCurrent = () => {
+                if (opened) return;
+                opened = true;
+                launching = false;
+                keepHiddenOnRestart(false);
+                showOpening();
+                splash?.close();
+                const pending = pendingAnnounce;
+                pendingAnnounce = null;
+                if (pending) announce(pending);
+            };
+            const watch = watchForUpdates(onFound, notInstalled);
+            updateWatch = watch;
+            decideAtLaunch({
+                installing: watch.installing,
+                installed: watch.installed,
+                onPhase: (phase) => {
+                    splash?.show(phase);
+                    trace("launch-phase", { phase: phase.kind, silent });
+                }
+            })
+                .then((decision) => {
+                    trace("launch-decision", { decision, silent });
+                    if (decision !== "restart") return openCurrent();
+                    keepHiddenOnRestart(silent);
+                    if (!updates.install().ok) {
+                        trace("launch-restart-failed");
+                        return openCurrent();
+                    }
+                    // A restart that never ended this process (a canceled quit) still opens the app.
+                    setTimeout(openCurrent, RESTART_BEFORE_OPENING_MS);
+                })
+                .catch((error: unknown) => {
+                    console.error("[update]", error);
+                    trace("launch-error");
+                    openCurrent();
+                });
+        }
+        /**
+         * A downloaded update applies by itself once no window has been on
+         * screen for a while and nothing would be cut: a call, a shared
+         * screen, a remote desktop, a push, or a page with a draft or upload.
+         */
+        let lastActiveAt = Date.now();
+        setInterval(() => {
+            const looked = BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && (window.isFocused() || (window.isVisible() && !window.isMinimized())));
+            if (looked || launching) lastActiveAt = Date.now();
+            if (!settings.toggle("updateAutomatically")) return;
+            const apply = safeToApply({
+                now: Date.now(),
+                lastActiveAt,
+                ready: updates.current() !== null,
+                call: anyCallHeld(),
+                sharing: sharedSource() !== null,
+                remoteDesktop: remoteDesktopsOpen() > 0,
+                pushing: pushRunning(),
+                pageBusy: anyPageBusy()
+            });
+            if (!apply) return;
+            trace("idle-apply");
+            // Nobody was looking: it comes back the way it was, in the tray.
+            keepHiddenOnRestart(true);
+            if (!updates.install().ok) keepHiddenOnRestart(false);
+        }, 60_000).unref();
     });
 
     app.on("second-instance", (_event, argv) => {

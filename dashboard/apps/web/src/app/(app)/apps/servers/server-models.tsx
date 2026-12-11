@@ -11,7 +11,7 @@ import { Skeleton } from "@polaris/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServerModelsView } from "@/lib/polar/server-models/service";
-import { LocalModelsInstall } from "@/app/(app)/account/computers/local-models-install";
+import { LocalModelsInstall } from "@/components/polar/computers/local-models-install";
 import { serverModelCatalogueAction, serverModelInstallAction, serverModelsAction } from "./server-models-actions";
 
 const BUSY_MS = 3_000;

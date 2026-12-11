@@ -55,7 +55,7 @@
             "offlineBody": "Volverá a intentarlo en cuanto vuelva la conexión.",
             "updatedTitle": "Polaris se ha actualizado mientras esta página estaba abierta",
             "brokeTitle": "Esta página ha fallado",
-            "updatedBody": "{surface, select, app {Esta ventana sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se perderá lo que hayas escrito en la página.} other {Esta pestaña sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se perderá lo que hayas escrito en la página.}}",
+            "updatedBody": "{surface, select, app {Esta ventana sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se conserva lo que hayas escrito en la página.} other {Esta pestaña sigue con la versión antigua y el servidor ya no le responde. Al recargar se carga la nueva; se conserva lo que hayas escrito en la página.}}",
             "againBody": "Ha vuelto a fallar igual, así que intentarlo otra vez no lo arreglará. Recarga para cargar una versión nueva, o envía lo de abajo a quien lo esté revisando.",
             "brokeBody": "{surface, select, app {El resto de Polaris sigue funcionando. Vuelve a intentarlo; y si ha llegado una actualización bajo esta ventana, Polaris lo indica en la esquina de la pantalla.} other {El resto de Polaris sigue funcionando. Vuelve a intentarlo; y si ha llegado una actualización bajo esta pestaña, Polaris lo indica en la esquina de la pantalla.}}",
             "reference": "Referencia: {digest}",
@@ -324,5 +324,17 @@
         "securing": "Protegiendo este equipo",
         "protecting": "Protegiendo tu cuenta con cifrado",
         "working": "Ya casi está..."
+    },
+    "copyFallback": {
+        "title": "Cópialo a mano",
+        "description": "Se bloqueó la copia. El texto está seleccionado: mantenlo pulsado y elige Copiar, o usa el atajo de copiar del teclado.",
+        "valueLabel": "Texto a copiar",
+        "copy": "Copiar",
+        "close": "Cerrar",
+        "stillBlocked": "Sigue bloqueado. Mantén pulsado el texto y elige Copiar."
+    },
+    "listFilter": {
+        "search": "Buscar en la lista",
+        "noMatch": "Nada coincide con \"{query}\"."
     }
 }

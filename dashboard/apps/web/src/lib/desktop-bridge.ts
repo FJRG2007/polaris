@@ -139,20 +139,27 @@ export interface DesktopVoiceState {
 /** This computer's runner, as the desktop reports it (`clients/desktop/src/shared/bridge.ts`). */
 export interface DesktopComputerState {
     readonly paired: boolean;
-    readonly state: "connecting" | "online" | "offline" | "unpaired" | "outdated" | "replaced" | "stopped";
+    readonly state:
+        "connecting" | "online" | "offline" | "unpaired" | "outdated" | "replaced" | "stopped";
     readonly preparing: {
         readonly tool: string;
         readonly step: "download" | "verify" | "install" | "ready" | "failed";
         readonly received?: number;
         readonly total?: number;
         readonly code?: "offline" | "checksum" | "disk" | "unsupported" | "blocked" | "install";
-    } | null;    /** This computer's id on the Polaris open here, once paired. Absent on an older app. */
+    } | null; /** This computer's id on the Polaris open here, once paired. Absent on an older app. */
     readonly runnerId?: string;
 }
 
 export interface DesktopComputer {
     state(): Promise<DesktopComputerState | null>;
-    pair(code: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "code" | "offline" | "storage" | "limited" | "refused" }>;
+    pair(code: string): Promise<
+        | { readonly ok: true }
+        | {
+              readonly ok: false;
+              readonly reason: "code" | "offline" | "storage" | "limited" | "refused";
+          }
+    >;
     forget(): Promise<boolean>;
     prepare(): Promise<boolean>;
     onState(listener: (state: DesktopComputerState) => void): () => void;
@@ -260,6 +267,13 @@ export interface PolarisDesktop {
     /** Hear a game start, stop, or still run (every minute). Only the app's main
      *  window hears it. */
     onGameActivity?(listener: (game: DesktopGame | null) => void): () => void;
+    /** The song the Spotify app on this computer is playing, and whether this
+     *  window is the one that reports it. Absent from an app older than it,
+     *  which then reports nothing. */
+    musicActivity?(): Promise<{ readonly track: DesktopTrack | null; readonly reporter: boolean }>;
+    /** Hear a song start, stop, or still play (every minute). Only the app's
+     *  main window hears it. */
+    onMusicActivity?(listener: (track: DesktopTrack | null) => void): () => void;
     /** Hand the app the programs this account added as games. */
     setCustomGames?(
         games: readonly { readonly executable: string; readonly name: string }[]
@@ -311,7 +325,11 @@ export interface PolarisDesktop {
         /** Whether the list was reached; an app from before 0.1.125 answers nothing. */
         refresh(): Promise<"updated" | "unchanged" | "failed" | null | undefined | void>;
         /** `requires`: the keys of what the consent listed to set up (the manifest's `requires`); an app older than it ignores it. */
-        install(id: string, accepted: readonly string[], requires?: readonly string[]): Promise<unknown>;
+        install(
+            id: string,
+            accepted: readonly string[],
+            requires?: readonly string[]
+        ): Promise<unknown>;
         uninstall(id: string): Promise<boolean>;
         setEnabled(id: string, enabled: boolean): Promise<boolean>;
         settings(id: string): Promise<unknown>;
@@ -336,6 +354,8 @@ export interface PolarisDesktop {
         onOpen(listener: (id: string) => void): () => void;
         /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */
         live?(id: string): Promise<unknown>;
+        /** Each named program's icon (a PNG data URL) by its name, for the ones running now. Absent from an app older than them. */
+        programIcons?(names: readonly string[]): Promise<unknown>;
         /** Called with a plugin's id and its live values each time they change. Absent from an app older than them. */
         onLive?(listener: (id: string, live: unknown) => void): () => void;
         /** Whether this page watches a plugin's live values now: its channels are metered only meanwhile. Absent from an app older than them. */
@@ -531,7 +551,10 @@ export function readDesktopOutcome(raw: unknown): DesktopOutcome {
     return parsed.success ? parsed.data : { ok: false, error: "" };
 }
 
-const desktopAddressCheckSchema = z.object({ ok: z.boolean(), message: z.string().max(2000).nullable() });
+const desktopAddressCheckSchema = z.object({
+    ok: z.boolean(),
+    message: z.string().max(2000).nullable()
+});
 
 /** What the app found about a typed address; null message means a newer address replaced it. */
 export type DesktopAddressCheck = z.infer<typeof desktopAddressCheckSchema>;
@@ -618,7 +641,10 @@ export function readDesktopUpdateCheck(raw: unknown): DesktopUpdateCheck {
 
 /** The desktop app's editing help (its `EditingBridge`). */
 export interface DesktopEditing {
-    spelling(word: string): { readonly misspelled: boolean; readonly suggestions: readonly string[] };
+    spelling(word: string): {
+        readonly misspelled: boolean;
+        readonly suggestions: readonly string[];
+    };
     addToDictionary(word: string): Promise<boolean>;
     readClipboard(): Promise<string | null>;
     writeClipboard(text: string): Promise<boolean>;
@@ -672,6 +698,16 @@ export interface DesktopGame {
     readonly startedAt: string;
     /** The store's id for the game (`steam:252950`), sent by desktop apps that know it. */
     readonly store?: string;
+}
+
+/** A song the desktop app read from the Spotify app on this computer. */
+export interface DesktopTrack {
+    readonly title: string;
+    readonly artist: string;
+    readonly album?: string;
+    readonly positionMs?: number;
+    readonly durationMs?: number;
+    readonly app: "spotify";
 }
 
 const METHODS = ["notify", "closeNotice", "pickFolder", "pushLocal", "openWindow"] as const;

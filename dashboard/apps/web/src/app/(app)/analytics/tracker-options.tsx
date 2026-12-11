@@ -60,7 +60,7 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
                 <p className="text-sm text-muted-foreground">{t("trackerOptions.intro")}</p>
                 {!options ? (
                     failure ? (
-                        <p className="text-sm text-destructive">{failure}</p>
+                        <p className="text-sm text-danger">{failure}</p>
                     ) : (
                         <Skeleton className="h-32 w-full" />
                     )
@@ -82,7 +82,7 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
                                 </label>
                             ))}
                         </div>
-                        {failure && <p className="text-sm text-destructive">{failure}</p>}
+                        {failure && <p className="text-sm text-danger">{failure}</p>}
                     </>
                 )}
             </CardBody>

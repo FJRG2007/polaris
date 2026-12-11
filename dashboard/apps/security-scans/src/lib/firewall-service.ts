@@ -107,6 +107,7 @@ export async function readFirewall(targetId: string): Promise<FirewallView> {
         sshPort: await sshPortOf(target),
         keep
     });
+    if (plan.blocked !== "router") await wantProviderRules(target, plan);
     await record(targetId, {
         firewall: stateOf(report),
         firewallAt: new Date(),
@@ -121,6 +122,155 @@ export async function readFirewall(targetId: string): Promise<FirewallView> {
         choice: setting?.firewallChoice ?? null,
         replaced: report.replaced
     };
+}
+
+/** Every source, both families: the host firewall decides who gets in. */
+const ANYWHERE = { ipv4: "0.0.0.0/0", ipv6: "::/0" } as const;
+/** At most this many ports are knocked on per read, so a long list stays quick. */
+const PROBE_LIMIT = 16;
+const PROBE_MS = 2_500;
+/** Providers whose firewall Polaris keeps in step on a server it created there. */
+const SYNCED_PROVIDERS = new Set(["aws", "azure", "gcp"]);
+
+/**
+ * Hand the ports the host firewall lets in to the provider firewall of a
+ * server Polaris created, which the cloud servers app applies within a minute.
+ * Only a change is written, so reading the firewall again costs nothing; a
+ * failure here never fails the read.
+ */
+async function wantProviderRules(target: ScanTarget, plan: model.FirewallPlan): Promise<void> {
+    if (isLocal(target)) return;
+    const words = plan.open.map(({ word }) => word);
+    try {
+        await prisma.cloudServer.updateMany({
+            where: {
+                hostId: target.hostId!,
+                destroyedAt: null,
+                NOT: { firewallWanted: { equals: words } }
+            },
+            data: { firewallWanted: words, firewallAttemptAt: null }
+        });
+    } catch (error) {
+        console.error("polaris: provider firewall hand-off:", error);
+    }
+}
+
+export interface ProviderRule {
+    readonly protocol: "tcp" | "udp";
+    readonly port: number;
+    readonly ipv4: string;
+    readonly ipv6: string;
+    /** TCP only: true once the port answered from outside. Null when it was not knocked on. */
+    readonly reachable: boolean | null;
+}
+
+export type ProviderFirewallView =
+    | {
+          readonly kind: "managed";
+          readonly provider: string;
+          /** False where the provider has no firewall Polaris manages: the host firewall alone governs. */
+          readonly synced: boolean;
+          readonly pending: boolean;
+          readonly syncedAt: string | null;
+          readonly error: string | null;
+          readonly rules: readonly ProviderRule[];
+      }
+    | { readonly kind: "manual"; readonly address: string | null; readonly rules: readonly ProviderRule[] }
+    | { readonly kind: "none" };
+
+/** `tcp:22` plus the host firewall's list, one rule per port, sorted and unique. */
+export function providerRules(open: readonly string[]): Array<{ protocol: "tcp" | "udp"; port: number }> {
+    const seen = new Set<string>(["tcp:22"]);
+    for (const word of open) {
+        const match = /^(tcp|udp):(\d{1,5})$/.exec(word.trim().toLowerCase());
+        if (match && Number(match[2]) >= 1 && Number(match[2]) <= 65535) seen.add(`${match[1]}:${Number(match[2])}`);
+    }
+    return [...seen]
+        .map((word) => {
+            const [protocol, port] = word.split(":");
+            return { protocol: protocol as "tcp" | "udp", port: Number(port) };
+        })
+        .sort((a, b) => a.protocol.localeCompare(b.protocol) || a.port - b.port);
+}
+
+/**
+ * The provider firewall in front of a server: kept in step by Polaris where
+ * Polaris created it, otherwise the exact rules to add there, with a knock on
+ * each TCP port to say when they start letting traffic in.
+ */
+export async function providerFirewall(targetId: string): Promise<ProviderFirewallView> {
+    const target = await targetOf(targetId);
+    if (isLocal(target)) return { kind: "none" };
+    const setting = await prisma.securitySetting.findUnique({
+        where: { targetId },
+        select: { firewall: true }
+    });
+    const server = await prisma.cloudServer.findFirst({
+        where: { hostId: target.hostId!, destroyedAt: null },
+        select: {
+            firewallWanted: true,
+            firewallPorts: true,
+            firewallSyncedAt: true,
+            firewallError: true,
+            account: { select: { provider: true } }
+        }
+    });
+    if (server) {
+        const synced = SYNCED_PROVIDERS.has(server.account.provider);
+        const wanted = [...server.firewallWanted].sort();
+        const applied = [...server.firewallPorts].sort();
+        return {
+            kind: "managed",
+            provider: server.account.provider,
+            synced,
+            pending: synced && wanted.join() !== applied.join(),
+            syncedAt: server.firewallSyncedAt?.toISOString() ?? null,
+            error: server.firewallError,
+            rules: providerRules(server.firewallWanted).map((rule) => ({
+                ...rule,
+                ipv4: ANYWHERE.ipv4,
+                ipv6: ANYWHERE.ipv6,
+                reachable: null
+            }))
+        };
+    }
+    if (setting?.firewall === "router") return { kind: "none" };
+    // The list the host firewall would leave open, as last read.
+    const view = await readFirewall(targetId).catch(() => null);
+    const words = view ? view.plan.open.map(({ word }) => word) : [];
+    const connection = await host.hostService.getHostConnection(target.hostId!, target.ownerId).catch(() => null);
+    const address = connection?.address ?? null;
+    const rules = providerRules(words);
+    const knocked = new Map<number, boolean>();
+    if (address) {
+        const tcp = rules.filter((rule) => rule.protocol === "tcp").slice(0, PROBE_LIMIT);
+        const answers = await Promise.all(
+            tcp.map((rule) => host.netPortProbe.probeTcpPort(address, rule.port, PROBE_MS).catch(() => false))
+        );
+        tcp.forEach((rule, index) => knocked.set(rule.port, answers[index]!));
+    }
+    return {
+        kind: "manual",
+        address,
+        rules: rules.map((rule) => ({
+            ...rule,
+            ipv4: ANYWHERE.ipv4,
+            ipv6: ANYWHERE.ipv6,
+            reachable: rule.protocol === "tcp" ? (knocked.get(rule.port) ?? null) : null
+        }))
+    };
+}
+
+/** Try the provider firewall again now, rather than at the next scheduled attempt. */
+export async function retryProviderFirewall(targetId: string): Promise<ProviderFirewallView> {
+    const target = await targetOf(targetId);
+    if (!isLocal(target)) {
+        await prisma.cloudServer.updateMany({
+            where: { hostId: target.hostId!, destroyedAt: null },
+            data: { firewallAttemptAt: null }
+        });
+    }
+    return providerFirewall(targetId);
 }
 
 /** Wait for the server to say the change held. Null when it never answered in time. */

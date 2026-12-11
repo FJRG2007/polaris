@@ -21,7 +21,7 @@ import { priceAt, readDayPrices } from "./menu-days";
 import { allergenList, type Allergen } from "./allergens";
 import { z } from "zod";
 import { areaItem, type AreaItem } from "./area-menu";
-import { clockAt, readSchedule, soldNow, venueZone, type Channel } from "./availability";
+import { clockAt, onSaleNow, readSchedule, venueZone, type Channel } from "./availability";
 import type { ModifierChoiceGroup } from "./modifiers";
 import { modifierGroupSchema } from "./schemas";
 import { selfOrderable } from "./self-order";
@@ -67,7 +67,7 @@ export interface PublicMenu {
 
 export interface MenuSource {
     readonly venue: { readonly name: string; readonly currency: string; readonly country: string; readonly timeZone: string };
-    readonly categories: ReadonlyArray<{ readonly id: string; readonly name: string; readonly color: string; readonly imageUrl: string | null; readonly translations?: unknown }>;
+    readonly categories: ReadonlyArray<{ readonly id: string; readonly name: string; readonly color: string; readonly imageUrl: string | null; readonly translations?: unknown; readonly schedule?: unknown }>;
     readonly products: ReadonlyArray<{
         readonly id: string;
         readonly categoryId: string;
@@ -111,6 +111,7 @@ type PublicGroups = NonNullable<PublicMenuProduct["groups"]>;
 export function projectMenu(source: MenuSource, at: Date | number): PublicMenu {
     const clock = clockAt(at, venueZone(source.venue));
     const overrides = new Map(source.overrides.map((o) => [o.productId, o]));
+    const categoryHours = new Map(source.categories.map((c) => [c.id, readSchedule(c.schedule)]));
     const products: PublicMenuProduct[] = [];
     for (const p of source.products) {
         const own = overrides.get(p.id);
@@ -118,7 +119,7 @@ export function projectMenu(source: MenuSource, at: Date | number): PublicMenu {
             ? source.item(p)
             : areaItem({ id: p.id, price: priceAt(p.price, readDayPrices(p.dayPrices), clock), available: p.available, areaId: p.areaId }, null, own ? { price: own.price, available: own.available } : null, null);
         if (!item?.listed) continue;
-        if (!soldNow(readSchedule(p.schedule), clock, source.channel ?? "dineIn")) continue;
+        if (!onSaleNow(readSchedule(p.schedule), categoryHours.get(p.categoryId), clock, source.channel ?? "dineIn", item.hours)) continue;
         products.push({
             id: p.id,
             categoryId: p.categoryId,

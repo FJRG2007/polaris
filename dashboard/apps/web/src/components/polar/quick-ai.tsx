@@ -28,6 +28,7 @@ import { automaticChoice, isAutomatic, type ModelChoice } from "@/lib/polar/shar
 import { ClipboardPaste, Copy, MessageSquare, RotateCcw, Square } from "lucide-react";
 import { quickAskErrorOf, quickTurns, type QuickAskError, type QuickAskRequest } from "@/lib/polar/quick-ask";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Where Polar's panel keeps the model last picked (`polar-panel.tsx`). */
 const CHOICE_KEY = "polar.choice";
@@ -132,7 +133,7 @@ export function useQuickAi(host: QuickAiHost) {
 
     const copy = useCallback(() => {
         if (!lastAnswer) return;
-        void navigator.clipboard.writeText(lastAnswer).then(
+        void writeClipboardText(lastAnswer).then(
             () => host.notify(t("search.quickAi.copied")),
             () => host.notify(t("search.quickAi.copyFailed"))
         );

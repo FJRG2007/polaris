@@ -439,3 +439,51 @@ export async function sessionsRequest(sessions, internalKey, request, hooks = {}
     if (ok === null) return { status: 400, body: { error: "unknown action" } };
     return { status: ok ? 200 : 404, body: { ok } };
 }
+
+/**
+ * An HTTP request's body as text, refused past `limit` bytes.
+ * @param {import("node:http").IncomingMessage} req
+ * @param {number} [limit]
+ * @returns {Promise<string>}
+ */
+export function readBody(req, limit = 16 * 1024) {
+    return new Promise((resolve, reject) => {
+        let size = 0;
+        const parts = [];
+        req.on("data", (chunk) => {
+            size += chunk.length;
+            if (size > limit) {
+                reject(new Error("body too large"));
+                req.destroy();
+                return;
+            }
+            parts.push(chunk);
+        });
+        req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
+        req.on("error", reject);
+    });
+}
+
+/**
+ * Which of `userIds` the dashboard has ended (banned, or every session
+ * revoked), asked of its standing route. Any failure answers none: the
+ * dashboard is restarting or busy, and the caller asks again on its next tick.
+ * @param {{ base: string, internalKey: string, userIds: string[], fetchImpl?: typeof fetch }} options
+ * @returns {Promise<string[]>}
+ */
+export async function endedAccounts({ base, internalKey, userIds, fetchImpl = fetch }) {
+    if (userIds.length === 0) return [];
+    try {
+        const res = await fetchImpl(`${base}/api/deploy/terminal/standing`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify({ userIds }),
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) return [];
+        const body = await res.json();
+        return Array.isArray(body?.ended) ? body.ended.filter((id) => typeof id === "string") : [];
+    } catch {
+        return [];
+    }
+}

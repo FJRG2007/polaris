@@ -48,13 +48,29 @@ describe("the panel's keys", () => {
         expect(launcherKeyAction(key("Tab", { shiftKey: true }), { mac: false, row: appRow, quickAi: true })).toBeNull();
     });
 
-    it("puts the answer in the field on Ctrl+Enter, Cmd+Enter on a Mac; plain Enter is the open (copy)", () => {
-        expect(launcherKeyAction(key("Enter", { ctrlKey: true }), { mac: false, row: answerRow, quickAi: false })).toBe("use-answer");
-        expect(launcherKeyAction(key("Enter", { metaKey: true }), { mac: true, row: answerRow, quickAi: false })).toBe("use-answer");
+    it("pastes the answer on Ctrl+Enter, Cmd+Enter on a Mac; plain Enter is the open (copy)", () => {
+        expect(launcherKeyAction(key("Enter", { ctrlKey: true }), { mac: false, row: answerRow, quickAi: false })).toBe("paste-answer");
+        expect(launcherKeyAction(key("Enter", { metaKey: true }), { mac: true, row: answerRow, quickAi: false })).toBe("paste-answer");
         expect(launcherKeyAction(key("Enter", { metaKey: true }), { mac: false, row: answerRow, quickAi: false })).toBeNull();
         expect(launcherKeyAction(key("Enter"), { mac: false, row: answerRow, quickAi: false })).toBeNull();
         expect(launcherKeyAction(key("Enter", { ctrlKey: true }), { mac: false, row: appRow, quickAi: false })).toBeNull();
-        // An answer waiting on a rate has nothing to put in the field.
+        // An answer waiting on a rate has nothing to paste.
         expect(launcherKeyAction(key("Enter", { ctrlKey: true }), { mac: false, row: { ...answerRow, use: undefined }, quickAi: false })).toBeNull();
+    });
+
+    it("puts the answer in the search on Ctrl+Shift+Enter", () => {
+        expect(launcherKeyAction(key("Enter", { ctrlKey: true, shiftKey: true }), { mac: false, row: answerRow, quickAi: false })).toBe("use-answer");
+        expect(launcherKeyAction(key("Enter", { metaKey: true, shiftKey: true }), { mac: true, row: answerRow, quickAi: false })).toBe("use-answer");
+    });
+
+    it("copies the answer unformatted on Ctrl+Alt+C and the question with it on Ctrl+Alt+Shift+C", () => {
+        expect(launcherKeyAction(key("c", { ctrlKey: true, altKey: true }), { mac: false, row: answerRow, quickAi: false })).toBe("copy-plain");
+        expect(launcherKeyAction(key("C", { ctrlKey: true, altKey: true, shiftKey: true }), { mac: false, row: answerRow, quickAi: false })).toBe("copy-both");
+        expect(launcherKeyAction(key("c", { ctrlKey: true, altKey: true }), { mac: false, row: appRow, quickAi: false })).toBeNull();
+    });
+
+    it("shows the history on Ctrl+Y from any row", () => {
+        expect(launcherKeyAction(key("y", { ctrlKey: true }), { mac: false, row: appRow, quickAi: false })).toBe("history");
+        expect(launcherKeyAction(key("y", { metaKey: true }), { mac: true, row: answerRow, quickAi: false })).toBe("history");
     });
 });

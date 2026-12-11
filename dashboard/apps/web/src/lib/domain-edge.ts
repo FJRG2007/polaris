@@ -15,6 +15,7 @@
 
 import { getSetting } from "./setting-store";
 import { polarisZoneHost } from "./domain-zones";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { resolvePolarisWaf } from "./waf-service";
 import { NO_ROUTES_FILE } from "@polaris/core";
 import type { WafCustomRule } from "@polaris/core";
@@ -232,20 +233,22 @@ export interface DashboardWaf {
  * Every public hostname the dashboard answers on: the configured app domain, the
  * sharing domain (share links and drop points are served by the dashboard itself, so
  * a route it lacks is a link that 404s), any extra domains an operator added, and the
- * Polaris zone from the guided setup.
+ * Polaris zone from the guided setup, and the Polaris Cloud name while the instance
+ * is linked to it.
  *
  * The zone is included on its own account rather than waiting for the setup to move
  * the app domain onto it: that move only happens once the zone has been seen answering
  * here, which it cannot do until the edge serves it.
  */
 export async function dashboardHosts(): Promise<string[]> {
-    const [app, sharing, extra, zone] = await Promise.all([
+    const [app, sharing, extra, zone, cloud] = await Promise.all([
         getSetting("domain.app"),
         getSetting("domain.sharing"),
         getSetting("domain.extra"),
-        polarisZoneHost()
+        polarisZoneHost(),
+        activeCloudHostname()
     ]);
-    const hosts = [app, sharing, ...parseExtra(extra), zone]
+    const hosts = [app, sharing, ...parseExtra(extra), zone, cloud]
         .map(publicHostname)
         .filter((host): host is string => host !== null);
     return [...new Set(hosts)];
@@ -282,11 +285,16 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // caught into a permissive default: writing the route without it would
         // republish the dashboard with its restrictions quietly removed, so the file
         // is left as it is and the error is reported instead.
-        const [hosts, waf, keepPublicIp] = await Promise.all([
+        const access = await import("./public-ip-access");
+        const [hosts, waf, kept, policy] = await Promise.all([
             dashboardHosts(),
             resolvePolarisWaf(),
-            import("./public-ip-access").then((access) => access.publicIpKept())
+            access.publicIpKept(),
+            access.publicIpPolicy()
         ]);
+        // An open or rules policy keeps the address open beside a domain too: the
+        // administrator chose who it answers to, so the domain does not close it.
+        const keepPublicIp = kept || policy.mode !== "link";
         // One scope, so at most one allowlist - Polaris's own rule has no parent to
         // narrow it further.
         const rule = {
@@ -299,6 +307,15 @@ export async function syncDashboardRoute(): Promise<boolean> {
             xssProtection: waf.xssProtection
         };
         await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule, { keepPublicIp }));
+        // The public address's own routes (the apps' header, an open or rules
+        // policy), republished on the same occasions so a domain that closes the
+        // address closes them too. Best-effort: it is not this route's failure.
+        await access.syncPublicIpRoute(hosts.length > 0).catch((error: unknown) =>
+            console.error(
+                "polaris: publishing the public address route failed:",
+                error instanceof Error ? error.message : error
+            )
+        );
         // The call server's path rides on these same hostnames and carries the same
         // allowlist, so it is rewritten here rather than at each of the half-dozen
         // places a domain or a firewall rule changes - one of which would eventually

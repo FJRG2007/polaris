@@ -29,6 +29,8 @@ import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { startAuthenticatorOpaqueAction, turnOffAuthenticatorOpaqueAction } from "./two-factor-actions";
 import { BackupCodesPanel } from "./backup-codes-panel";
+import { groupSecret, secretFromUri } from "@/lib/authenticator/totp-uri";
+import { AuthenticatorGuide } from "@/components/authenticator-guide";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { noteAuthenticatorArmedAction } from "@/app/oauth/enroll/actions";
 import {
@@ -43,32 +45,22 @@ import {
     settingType,
     useResetOnOpen
 } from "@polaris/ui";
-
-/** The `secret` query parameter of an otpauth:// URI, for manual entry. */
-function secretFromUri(uri: string): string {
-    try {
-        return new URL(uri).searchParams.get("secret") ?? "";
-    } catch {
-        return "";
-    }
-}
-
-/** Format a base32 secret in groups of four so it can be typed without losing place. */
-function groupSecret(secret: string): string {
-    return secret.replace(/(.{4})/g, "$1 ").trim();
-}
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function EnableTwoFactorDialog({
     open,
     onOpenChange,
     onDone,
-    account
+    account,
+    vaultHere
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onDone: () => void;
     /** Who the backup codes minted here belong to, for the file they are saved to. */
     account: string;
+    /** This account already has a vault on this instance, so it cannot hold its own second factor. */
+    vaultHere: boolean;
 }) {
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
@@ -234,7 +226,7 @@ export function EnableTwoFactorDialog({
                                     variant="ghost"
                                     size="icon"
                                     aria-label={t("authenticator.copyKey")}
-                                    onClick={() => void navigator.clipboard.writeText(secret)}
+                                    onClick={() => void writeClipboardText(secret)}
                                 >
                                     <Copy className="size-4" />
                                 </Button>
@@ -246,6 +238,26 @@ export function EnableTwoFactorDialog({
                                 {t("authenticator.openInApp")}
                             </a>
                         </div>
+
+                        <AuthenticatorGuide
+                            totpUri={totpUri}
+                            vaultHere={vaultHere}
+                            labels={{
+                                title: t("authenticator.guide.title"),
+                                desktopHint: t("authenticator.guide.desktopHint"),
+                                get: t("authenticator.guide.get"),
+                                openApp: t("authenticator.guide.openApp"),
+                                openAppNote: t("authenticator.guide.openAppNote"),
+                                aegisNote: t("authenticator.guide.aegisNote"),
+                                twofasDesktopNote: t("authenticator.guide.twofasDesktopNote"),
+                                protonDesktopNote: t("authenticator.guide.protonDesktopNote"),
+                                vaultName: t("authenticator.guide.vaultName"),
+                                vaultCopy: t("authenticator.guide.vaultCopy"),
+                                vaultCopied: t("authenticator.guide.vaultCopied"),
+                                vaultHint: t("authenticator.guide.vaultHint"),
+                                vaultBlocked: t("authenticator.guide.vaultBlocked")
+                            }}
+                        />
 
                         <BackupCodesPanel codes={backupCodes} account={account} />
 

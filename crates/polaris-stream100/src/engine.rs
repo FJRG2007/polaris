@@ -7,14 +7,14 @@
 //! (the plugin process) applies the commands and the engine stays pure and
 //! tested without a device.
 
-use crate::audio::{resolve, Session, Target};
+use crate::audio::{category_of, program_key, resolve_with, Category, Session, Target};
 use crate::device_actions::DeviceAction;
 use crate::encoder::{apply, Encoder};
 use crate::plugin::{action_name, knob_value, screen_name, Locale};
 use crate::remember::Remembered;
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
-use crate::settings::Settings;
+use crate::settings::{Settings, MAX_DEVICE_PAGES};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -61,6 +61,25 @@ const MAX_ACTION_NAMES: usize = 256;
 /// Longest action name kept, in characters.
 const MAX_ACTION_NAME: usize = 40;
 
+/// A program with audio open, as the settings view shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Program {
+    pub name: String,
+    pub playing: bool,
+    pub category: Option<Category>,
+}
+
+/// A program's name without its folder or `.exe`, as a person reads it.
+fn display_name(program: &str) -> String {
+    let file = program.rsplit(['\\', '/']).next().unwrap_or(program).trim();
+    match file.len().checked_sub(4) {
+        Some(cut) if file.is_char_boundary(cut) && file[cut..].eq_ignore_ascii_case(".exe") => {
+            file[..cut].to_owned()
+        }
+        _ => file.to_owned(),
+    }
+}
+
 #[derive(Debug)]
 pub struct Engine {
     settings: Settings,
@@ -71,16 +90,20 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    locked: bool,
     /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
     action_names: HashMap<String, String>,
     /// The look decoded once (pictures scaled, palette built), not per page.
     theme: std::sync::Arc<crate::theme::Theme>,
-    /// The page shown: 0 the first, 1 the second (`device:page`).
+    /// The page shown, 0 the first (`device:page` and the other page actions).
     page: usize,
     /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
     holding: [Option<usize>; 8],
     /// Controls holding Discord's push to talk, let go on release.
     talking: [bool; 8],
+    /// When each button with a hold action went down (ms, the host's clock),
+    /// and whether its hold already ran; `None` while it is up.
+    pressed_at: [Option<(u64, bool)>; 4],
     /// What each knob's channel played at the last meter read, for the look's meter.
     meter: [Option<u8>; 4],
     /// Each channel's held peak and when it was reached (ms, the host's clock).
@@ -88,6 +111,9 @@ pub struct Engine {
     /// The level each knob was last set to, for apps that start later.
     remembered: Remembered,
 }
+
+/// How long a button is held before its hold action runs instead of its press.
+pub const HOLD_MS: u64 = 500;
 
 /// How long a meter's peak line stays before it falls to the level.
 pub const PEAK_HOLD_MS: u64 = 1_000;
@@ -104,9 +130,11 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            locked: false,
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
+            pressed_at: [None; 4],
             talking: [false; 8],
             meter: [None; 4],
             peaks: [(0, 0); 4],
@@ -114,20 +142,19 @@ impl Engine {
         }
     }
 
-    /// The page shown now, 0 or 1.
+    /// The page shown now, 0 the first.
     pub fn page(&self) -> usize {
         self.page
     }
 
-    /// What `knob` follows on the page shown: on the second, its own target
+    /// What `knob` follows on the page shown: on a later page, its own target
     /// when it has one, else the first page's.
     fn knob_target(&self, knob: usize) -> &Target {
         let first = &self.settings.knobs[knob % 4];
-        if self.page == 1 {
-            self.settings.knobs2[knob % 4].as_ref().unwrap_or(first)
-        } else {
-            first
-        }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.knobs[knob % 4].as_ref())
+            .unwrap_or(first)
     }
 
     /// `knob`'s name on the page shown: the name typed for it, else what it
@@ -141,30 +168,101 @@ impl Engine {
         }
     }
 
-    /// Turns to the other page; what was turned under the old page's knobs is dropped.
-    fn turn_page(&mut self) {
-        self.page = 1 - self.page.min(1);
+    /// Turns to `page` (0 the first), kept for the next start; what was
+    /// turned under the old page's knobs is dropped.
+    fn go_to_page(&mut self, page: usize) {
+        if page == self.page || page >= self.pages() as usize {
+            return;
+        }
+        self.page = page;
         self.encoders.iter_mut().for_each(Encoder::discard);
+        self.remembered.set_page(page as u8);
     }
 
-    /// What `button` (0-3) runs on the page shown.
+    /// Turns to the next page, from the last back to the first.
+    fn next_page(&mut self) {
+        self.go_to_page((self.page + 1) % self.pages() as usize);
+    }
+
+    /// Turns to the page before, from the first round to the last.
+    fn previous_page(&mut self) {
+        let count = self.pages() as usize;
+        self.go_to_page((self.page + count - 1) % count);
+    }
+
+    /// What `button` (0-3) runs on the page shown; on a later page, empty
+    /// when that page gives it nothing.
     fn button_action(&self, button: usize) -> &str {
-        let second = self.settings.buttons2[button % 4].trim();
-        if self.page == 1 && !second.is_empty() {
-            second
-        } else {
-            self.settings.buttons[button % 4].trim()
+        if self.page == 0 {
+            return self.settings.buttons[button % 4].trim();
+        }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.buttons[button % 4].as_deref())
+            .map_or("", str::trim)
+    }
+
+    /// What holding `button` (0-3) runs on the page shown; empty when it only presses.
+    fn hold_action(&self, button: usize) -> &str {
+        if self.page == 0 {
+            return self.settings.button_hold[button % 4].trim();
+        }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.button_hold[button % 4].as_deref())
+            .map_or("", str::trim)
+    }
+
+    /// Whether a button is down whose hold has not run yet: [`Engine::tick`] has work.
+    pub fn holds_pending(&self) -> bool {
+        self.pressed_at
+            .iter()
+            .any(|pressed| matches!(pressed, Some((_, false))))
+    }
+
+    /// Time passing with no report: a held button's hold runs once it is due.
+    pub fn tick(&mut self, now_ms: u64, sessions: &[Session], output: Output) -> Vec<Command> {
+        let mut commands = Vec::new();
+        if self.settings.enabled {
+            self.holds_due(now_ms, sessions, output, &mut commands);
+        }
+        self.remember(sessions, &commands);
+        commands
+    }
+
+    /// Runs the hold action of every button held past [`HOLD_MS`] that has
+    /// not run it yet: while it is still down, as Stream Deck's long press.
+    fn holds_due(
+        &mut self,
+        now_ms: u64,
+        sessions: &[Session],
+        output: Output,
+        commands: &mut Vec<Command>,
+    ) {
+        for button in 0..4 {
+            let Some((at, false)) = self.pressed_at[button] else {
+                continue;
+            };
+            if now_ms.saturating_sub(at) < HOLD_MS {
+                continue;
+            }
+            self.pressed_at[button] = Some((at, true));
+            let id = self.hold_action(button).to_owned();
+            if !id.is_empty() {
+                self.run(&id, button, sessions, output, commands);
+            }
         }
     }
 
     /// What pressing `knob` runs on the page shown; empty mutes what it follows.
     fn press_action(&self, knob: usize) -> &str {
-        let second = self.settings.knob_press2[knob % 4].trim();
-        if self.page == 1 && !second.is_empty() {
-            second
-        } else {
-            self.settings.knob_press[knob % 4].trim()
+        if self.page == 0 {
+            return self.settings.knob_press[knob % 4].trim();
         }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.knob_press[knob % 4].as_deref())
+            .map_or("", str::trim)
     }
 
     pub fn settings(&self) -> &Settings {
@@ -180,8 +278,9 @@ impl Engine {
         self.remembered.retarget(&settings.knobs);
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
-        if self.pages() < 2 {
+        if self.page >= self.pages() as usize {
             self.page = 0;
+            self.remembered.set_page(0);
         }
     }
 
@@ -191,7 +290,13 @@ impl Engine {
         remembered.retarget(&self.settings.knobs);
         // Read back is not a change to store again.
         let _ = remembered.take_changed();
+        let page = remembered.page() as usize;
         self.remembered = remembered;
+        // The page it was on, unless that page has been deleted since.
+        if page != self.page && page < self.pages() as usize {
+            self.page = page;
+            self.encoders.iter_mut().for_each(Encoder::discard);
+        }
     }
 
     /// The file to store when a knob was set to another level since the last
@@ -206,10 +311,11 @@ impl Engine {
     /// `now_ms` is a monotonic clock.
     pub fn restore(&mut self, sessions: &[Session], now_ms: u64) -> Vec<Command> {
         let games = &self.games;
-        let commands = self.remembered.restore(
+        let commands = self.remembered.restore_with(
             &self.settings.knobs,
             sessions,
             |key| games.contains(key),
+            &self.settings.overrides,
             now_ms,
         );
         if self.settings.enabled {
@@ -264,6 +370,16 @@ impl Engine {
             return false;
         }
         self.idle = idle;
+        true
+    }
+
+    /// Whether the computer is locked, for the look's lock page. Answers
+    /// whether it changed.
+    pub fn set_locked(&mut self, locked: bool) -> bool {
+        if self.locked == locked {
+            return false;
+        }
+        self.locked = locked;
         true
     }
 
@@ -380,10 +496,9 @@ impl Engine {
                     }
                 }
             }
-            // Two pages: the next and the previous are both the other one.
-            DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => {
-                self.turn_page()
-            }
+            DeviceAction::Page | DeviceAction::PageNext => self.next_page(),
+            DeviceAction::PagePrevious => self.previous_page(),
+            DeviceAction::PageGoto(page) => self.go_to_page(usize::from(page) - 1),
             DeviceAction::Nothing => {}
             DeviceAction::Media(key) => commands.push(Command::Media { key }),
             // The plugin's JavaScript runs them through Discord's local RPC,
@@ -525,10 +640,15 @@ impl Engine {
                     button,
                     pressed: true,
                 } => {
-                    let id = self.button_action(usize::from(button)).to_owned();
-                    if !id.is_empty() {
-                        let control = usize::from(button) % 4;
-                        self.run(&id, control, sessions, output, &mut commands);
+                    let control = usize::from(button) % 4;
+                    if self.hold_action(control).is_empty() {
+                        let id = self.button_action(control).to_owned();
+                        if !id.is_empty() {
+                            self.run(&id, control, sessions, output, &mut commands);
+                        }
+                    } else {
+                        // Pressed or held: which one is known when it is let go, or once held long enough.
+                        self.pressed_at[control] = Some((now_ms, false));
                     }
                 }
                 Event::KnobPress {
@@ -541,10 +661,26 @@ impl Engine {
                 Event::Button {
                     button,
                     pressed: false,
-                } => self.release(usize::from(button) % 4, sessions, output, &mut commands),
+                } => {
+                    let control = usize::from(button) % 4;
+                    if let Some((at, held)) = self.pressed_at[control].take() {
+                        let id = if held {
+                            String::new()
+                        } else if now_ms.saturating_sub(at) >= HOLD_MS {
+                            self.hold_action(control).to_owned()
+                        } else {
+                            self.button_action(control).to_owned()
+                        };
+                        if !id.is_empty() {
+                            self.run(&id, control, sessions, output, &mut commands);
+                        }
+                    }
+                    self.release(control, sessions, output, &mut commands)
+                }
                 _ => {}
             }
         }
+        self.holds_due(now_ms, sessions, output, &mut commands);
         self.remember(sessions, &commands);
         commands
     }
@@ -606,10 +742,39 @@ impl Engine {
         })
     }
 
+    /// Every program with audio open right now, once each, with the category
+    /// it counts in after the overrides (`None` when taken out of every one)
+    /// and whether any of its sessions is making sound (`peaks`). The settings
+    /// view lists these so a program can be dragged where it belongs.
+    pub fn programs(&self, sessions: &[Session], peaks: &[(String, f32)]) -> Vec<Program> {
+        let sounding = |key: &str| {
+            sessions.iter().any(|s| {
+                program_key(&s.program) == key
+                    && peaks.iter().any(|(id, peak)| *id == s.id && *peak > 0.001)
+            })
+        };
+        let mut seen = HashSet::new();
+        sessions
+            .iter()
+            .filter(|s| {
+                !s.program.trim().is_empty() && !crate::audio::is_infrastructure(&s.program)
+            })
+            .filter(|s| seen.insert(program_key(&s.program)))
+            .map(|s| Program {
+                name: display_name(&s.program),
+                playing: sounding(&program_key(&s.program)),
+                category: category_of(s, |key| self.games.contains(key), &self.settings.overrides),
+            })
+            .collect()
+    }
+
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
-        resolve(self.knob_target(knob), sessions, |key| {
-            self.games.contains(key)
-        })
+        resolve_with(
+            self.knob_target(knob),
+            sessions,
+            |key| self.games.contains(key),
+            &self.settings.overrides,
+        )
     }
 
     fn turn(
@@ -696,6 +861,7 @@ impl Engine {
             call: self.call.clone(),
             playing: self.playing.clone(),
             idle: self.idle.clone(),
+            locked: self.locked,
             theme: self.theme.clone(),
             page: crate::screen::PageMark {
                 index: self.page as u8,
@@ -708,33 +874,9 @@ impl Engine {
         }
     }
 
-    /// How many pages the controls have: two once the second has anything on
-    /// it or a control turns the page, else one.
+    /// How many pages the controls have, 1 to [`MAX_DEVICE_PAGES`].
     pub fn pages(&self) -> u8 {
-        let settings = &self.settings;
-        let second = settings
-            .buttons2
-            .iter()
-            .chain(&settings.knob_press2)
-            .any(|action| !action.trim().is_empty())
-            || settings.knobs2.iter().any(Option::is_some);
-        let turns = settings
-            .buttons
-            .iter()
-            .chain(&settings.knob_press)
-            .chain(&settings.buttons2)
-            .chain(&settings.knob_press2)
-            .any(|action| {
-                matches!(
-                    DeviceAction::parse(action),
-                    Some(DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious)
-                )
-            });
-        if second || turns {
-            2
-        } else {
-            1
-        }
+        self.settings.page_count.clamp(1, MAX_DEVICE_PAGES as u8)
     }
 
     /// A knob press mutes what it follows, or unmutes it when all of it is muted.
@@ -796,12 +938,7 @@ fn knob_label(target: &Target, locale: Locale) -> String {
             .first()
             .map(|app| app.trim_end_matches(".exe").to_owned())
             .unwrap_or_default(),
-        Target::Program { program } => program
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(program)
-            .trim_end_matches(".exe")
-            .to_owned(),
+        Target::Program { program } => display_name(program),
         other => {
             let (en, es) = screen_name(knob_value(other));
             locale.pick(en, es).to_owned()
@@ -831,6 +968,7 @@ mod tests {
             program: program.into(),
             pid: 1,
             system: false,
+            idle: false,
             volume,
             muted,
         }
@@ -1006,13 +1144,17 @@ mod tests {
                 "device:page",
             ]
             .map(String::from),
-            buttons2: [
-                "device:preset1",
-                "device:media.next",
-                "device:stream.record",
-                "",
-            ]
-            .map(String::from),
+            page_count: 2,
+            later_pages: vec![crate::settings::PageControls {
+                buttons: [
+                    "device:preset1",
+                    "device:media.next",
+                    "device:stream.record",
+                    "device:page",
+                ]
+                .map(|id| Some(id.to_owned())),
+                ..Default::default()
+            }],
             preset_volume: 30,
             ..Settings::default()
         };
@@ -1074,7 +1216,10 @@ mod tests {
         assert_eq!((mark.index, mark.count), (1, 2));
         let names = engine.screen(&sessions, output, &[]).buttons;
         assert_eq!(names[0], "Preset 1");
-        assert_eq!(names[3], "Page", "a button empty on page 2 keeps page 1's");
+        assert_eq!(
+            names[3], "Page",
+            "a button carried from page 1 keeps its name"
+        );
         assert_eq!(
             press(&mut engine, BUTTON_BITS[0], &sessions, output),
             vec![Command::SetVolume {
@@ -1249,6 +1394,77 @@ mod tests {
     }
 
     #[test]
+    fn the_programs_list_names_each_once_with_its_category() {
+        let mut engine = engine();
+        engine.set_games(["curseforge".to_owned()]);
+        engine.set_settings(Settings {
+            overrides: crate::audio::overrides("games-: CurseForge; games+: javaw"),
+            ..Default::default()
+        });
+        let sessions = [
+            session("1", "C:\\Apps\\Spotify.exe", 50, false),
+            session("2", "spotify.exe", 50, false),
+            session("3", "CurseForge.exe", 50, false),
+            session("4", "javaw.exe", 50, false),
+            session("5", "", 50, false),
+        ];
+        assert_eq!(
+            engine.programs(&sessions, &[("2".to_owned(), 0.4), ("3".to_owned(), 0.0)]),
+            vec![
+                Program {
+                    name: "Spotify".into(),
+                    playing: true,
+                    category: Some(Category::Music)
+                },
+                Program {
+                    name: "CurseForge".into(),
+                    playing: false,
+                    category: Some(Category::Other)
+                },
+                Program {
+                    name: "javaw".into(),
+                    playing: false,
+                    category: Some(Category::Games)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_category_knob_follows_the_programs_put_right_by_hand() {
+        let mut engine = engine();
+        engine.set_games(["eldenring".to_owned(), "curseforge".to_owned()]);
+        engine.set_settings(Settings {
+            overrides: crate::audio::overrides("games+: javaw; games-: CurseForge"),
+            ..Default::default()
+        });
+        let sessions = [
+            session("j", "javaw.exe", 80, false),
+            session("c", "CurseForge.exe", 80, false),
+            session("e", "eldenring.exe", 80, false),
+        ];
+        let commands = engine.feed(
+            &report(0, [0, 0, DETENT_COUNTS as i16, 0]),
+            1_000,
+            &sessions,
+            Output::default(),
+        );
+        assert_eq!(
+            commands,
+            vec![
+                Command::SetVolume {
+                    id: "j".into(),
+                    volume: 82
+                },
+                Command::SetVolume {
+                    id: "e".into(),
+                    volume: 82
+                }
+            ]
+        );
+    }
+
+    #[test]
     fn the_desktop_game_keys_match_however_they_are_written() {
         let mut engine = engine();
         // As the desktop's game detection writes them: `.exe` kept, any case.
@@ -1386,9 +1602,9 @@ mod tests {
             "knob2Name": "Multimedia",
             "button1": "device:discord.mute", "button2": "device:discord.deafen",
             "button3": "device:media.playPause", "button4": "device:page.next",
-            "page2Knob2": "apps", "page2Programs": "2: Unreal Engine, Brave Browser",
-            "page2Button1": "device:page.previous", "page2Button2": "device:media.previous",
-            "page2Button3": "device:media.next", "page2Button4": "device:none"
+            "@pages": 2, "knob2@2": "apps", "programs@2": "2: Unreal Engine, Brave Browser",
+            "button1@2": "device:page.previous", "button2@2": "device:media.previous",
+            "button3@2": "device:media.next", "button4@2": "device:none"
         });
         crate::plugin::settings_from_plugin(plugin.as_object().unwrap())
     }
@@ -1481,7 +1697,7 @@ mod tests {
         assert!(press(&mut engine, BUTTON_BITS[0]).is_empty());
         assert_eq!(engine.page(), 0);
         // Settings with one page left bring the device back to it.
-        engine.turn_page();
+        engine.next_page();
         engine.set_settings(Settings::default());
         assert_eq!(engine.page(), 0);
     }
@@ -1489,7 +1705,9 @@ mod tests {
     #[test]
     fn a_turn_on_page_two_is_not_remembered_for_page_one_knob() {
         let mut engine = Engine::new(two_pages(), KnobMap::default());
-        engine.turn_page();
+        engine.next_page();
+        // The page shown is kept on its own; drain it so only the turn is left.
+        assert!(engine.take_remembered().is_some());
         let sessions = [session("unreal", "UnrealEditor.exe", 50, false)];
         let commands = [Command::SetVolume {
             id: "unreal".into(),
@@ -1497,5 +1715,132 @@ mod tests {
         }];
         engine.remember(&sessions, &commands);
         assert_eq!(engine.take_remembered(), None);
+    }
+
+    #[test]
+    fn keys_move_between_pages_wrap_and_jump_and_an_unknown_page_stays() {
+        let plugin = serde_json::json!({
+            "@pages": 3,
+            "button1": "device:page.next", "button2": "device:page.previous",
+            "button3": "device:page.goto.3", "button4": "device:page.goto.9",
+            "button1@2": "device:page.next", "button2@2": "device:page.goto.1",
+            "button1@3": "device:page.next", "button2@3": "device:page.previous"
+        });
+        let settings = crate::plugin::settings_from_plugin(plugin.as_object().unwrap());
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let output = Output::default();
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &[], output);
+        let mut now = 10;
+        let mut press = |engine: &mut Engine, bit: u8| {
+            engine.feed(&report(bit, [0; 4]), now, &[], output);
+            engine.feed(&base, now + 5, &[], output);
+            now += 10;
+        };
+        assert_eq!(engine.pages(), 3);
+        press(&mut engine, BUTTON_BITS[1]);
+        assert_eq!(
+            engine.page(),
+            2,
+            "previous from the first wraps to the last"
+        );
+        press(&mut engine, BUTTON_BITS[0]);
+        assert_eq!(engine.page(), 0, "next from the last wraps to the first");
+        press(&mut engine, BUTTON_BITS[3]);
+        assert_eq!(engine.page(), 0, "a page past the count is ignored");
+        press(&mut engine, BUTTON_BITS[2]);
+        assert_eq!(engine.page(), 2);
+        assert!(engine.take_remembered().is_some(), "the page shown is kept");
+        press(&mut engine, BUTTON_BITS[1]);
+        assert_eq!(engine.page(), 1);
+        press(&mut engine, BUTTON_BITS[1]);
+        assert_eq!(engine.page(), 0, "go to page 1 from page 2");
+        press(&mut engine, BUTTON_BITS[2]);
+        assert_eq!(engine.page(), 2);
+        // Settings with fewer pages bring the device back to the first.
+        let two = serde_json::json!({ "@pages": 2 });
+        engine.set_settings(crate::plugin::settings_from_plugin(
+            two.as_object().unwrap(),
+        ));
+        assert_eq!(engine.page(), 0);
+    }
+
+    #[test]
+    fn a_button_with_a_hold_action_presses_when_tapped_and_holds_when_held() {
+        let settings = Settings {
+            knobs: [
+                Target::Program {
+                    program: "a.exe".into(),
+                },
+                Target::Output,
+                Target::Output,
+                Target::Output,
+            ],
+            buttons: ["device:muteAll", "", "", ""].map(String::from),
+            button_hold: ["device:media.next", "", "", ""].map(String::from),
+            ..Settings::default()
+        };
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let sessions = vec![session("1", "a.exe", 50, false)];
+        let output = Output {
+            volume: 40,
+            muted: false,
+        };
+        let base = report(0, [0; 4]);
+        let down = report(BUTTON_BITS[0], [0; 4]);
+        engine.feed(&base, 0, &sessions, output);
+
+        // Tapped: nothing on the way down, the press on the way up.
+        assert!(engine.feed(&down, 100, &sessions, output).is_empty());
+        assert!(engine.holds_pending());
+        let tapped = engine.feed(&base, 200, &sessions, output);
+        assert!(
+            tapped.contains(&Command::SetOutputMuted { muted: true }),
+            "{tapped:?}"
+        );
+        assert!(!engine.holds_pending());
+
+        // Held: the hold runs once it is due, while still down, and the release adds nothing.
+        assert!(engine.feed(&down, 1_000, &sessions, output).is_empty());
+        assert!(engine
+            .tick(1_000 + HOLD_MS - 1, &sessions, output)
+            .is_empty());
+        let held = engine.tick(1_000 + HOLD_MS, &sessions, output);
+        assert!(!held.is_empty(), "the hold ran while held");
+        assert!(
+            !held.contains(&Command::SetOutputMuted { muted: true }),
+            "{held:?}"
+        );
+        assert!(
+            engine
+                .tick(1_000 + HOLD_MS + 100, &sessions, output)
+                .is_empty(),
+            "once only"
+        );
+        assert!(engine.feed(&base, 2_000, &sessions, output).is_empty());
+
+        // Held with no tick in between (no timer): decided on release.
+        assert!(engine.feed(&down, 3_000, &sessions, output).is_empty());
+        let late = engine.feed(&base, 3_000 + HOLD_MS + 10, &sessions, output);
+        assert_eq!(late, held);
+    }
+
+    #[test]
+    fn a_button_without_a_hold_action_still_acts_on_the_way_down() {
+        let mut engine = Engine::new(
+            Settings {
+                buttons: ["device:muteAll", "", "", ""].map(String::from),
+                ..Settings::default()
+            },
+            KnobMap::default(),
+        );
+        let output = Output {
+            volume: 40,
+            muted: false,
+        };
+        engine.feed(&report(0, [0; 4]), 0, &[], output);
+        let pressed = engine.feed(&report(BUTTON_BITS[0], [0; 4]), 10, &[], output);
+        assert!(pressed.contains(&Command::SetOutputMuted { muted: true }));
+        assert!(!engine.holds_pending());
     }
 }

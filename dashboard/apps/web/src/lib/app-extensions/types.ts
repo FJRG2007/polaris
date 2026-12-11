@@ -964,6 +964,12 @@ export interface AppShareResolver {
     readonly validId?: (subjectId: string) => boolean;
     /** Where the person it was shared with finds it, or null for no link. */
     readonly href?: (subjectId: string) => string | null;
+    /**
+     * The organization that owns it, or null for a personal one: the share
+     * dialog then offers that organization's people, teams and roles only.
+     * Absent means no organization owns this subject's things.
+     */
+    readonly ownerOrg?: (subjectId: string) => Promise<string | null>;
 }
 
 export interface AppExtension {

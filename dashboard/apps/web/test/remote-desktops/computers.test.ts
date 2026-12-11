@@ -18,7 +18,9 @@ const state = vi.hoisted(() => ({
     computers: new Map<string, Record<string, unknown>>(),
     sessions: [] as Record<string, unknown>[],
     tickets: [] as Record<string, unknown>[],
-    audits: [] as Record<string, unknown>[]
+    audits: [] as Record<string, unknown>[],
+    shelf: null as string | null,
+    members: new Map<string, string[]>()
 }));
 
 vi.mock("@polaris/app-host", () => ({
@@ -50,6 +52,12 @@ vi.mock("@polaris/app-host", () => ({
                 return { token: "ticket", path: `/api/deploy/ws/desktop/${claims.proto}`, expiresAt: 0 };
             })
         },
+        workspaceScope: {
+            currentShelf: vi.fn(async () => ({ orgId: state.shelf })),
+            orgAccess: vi.fn(async (_user: unknown, orgId: string) =>
+                state.members.has(orgId) ? { permissions: state.members.get(orgId) } : null
+            )
+        },
         i18nRequest: { getLocale: vi.fn(async () => "en-US"), getClient: vi.fn(async () => null) }
     }
 }));
@@ -59,8 +67,16 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             remoteComputer: {
-                findMany: vi.fn(async ({ where }: { where?: { id?: { in: string[] } } } = {}) =>
-                    [...state.computers.values()].filter((row) => !where?.id || where.id.in.includes(row.id as string)).map(pick)
+                findMany: vi.fn(
+                    async ({ where }: { where?: { id?: { in: string[] }; orgId?: string | null; AND?: Record<string, unknown>[] } } = {}) =>
+                        [...state.computers.values()]
+                            .filter((row) => !where?.id || where.id.in.includes(row.id as string))
+                            .filter((row) => {
+                                // The shelf is the one filter these tests read: every other clause passes.
+                                const orgs = [where ?? {}, ...(where?.AND ?? [])].filter((clause) => "orgId" in clause);
+                                return orgs.every((clause) => (row.orgId ?? null) === clause.orgId);
+                            })
+                            .map(pick)
                 ),
                 findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
                     const row = state.computers.get(where.id);
@@ -77,6 +93,8 @@ vi.mock("@polaris/db", () => {
                     return pick(row);
                 })
             },
+            // Nobody here has a way of their own to a computer: every one is Direct.
+            remoteComputerRoute: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
             // Nobody here has a login of their own saved (saved-logins.test.ts covers those).
             remoteSavedLogin: {
                 findMany: vi.fn(async () => []),
@@ -139,6 +157,8 @@ beforeEach(() => {
     state.sessions = [];
     state.tickets = [];
     state.audits = [];
+    state.shelf = null;
+    state.members = new Map();
     seed();
 });
 
@@ -222,6 +242,88 @@ describe("saving a computer", () => {
         expect(Buffer.from(state.computers.get(PC_A)!.encryptedSecret as Buffer).toString()).toBe("sealed:n3w pass");
         await computers.saveComputer(USER, model.computerSchema.parse({ ...base, forgetPassword: true }));
         expect(state.computers.get(PC_A)!.encryptedSecret).toBeNull();
+    });
+});
+
+describe("workspaces", () => {
+    const ORG = "0190b9f6-0000-7000-8000-0000000000f1";
+
+    it("lists the open shelf's computers only, with the ones added before shelves in personal", async () => {
+        state.manager = true;
+        state.computers.set(PC_B, { ...state.computers.get(PC_B)!, orgId: ORG });
+        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([PC_A]);
+        state.shelf = ORG;
+        state.members.set(ORG, ["remote-desktops.manage"]);
+        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([PC_B]);
+    });
+
+    it("manages an organization's computers only with its role", async () => {
+        state.manager = true;
+        state.shelf = ORG;
+        state.members.set(ORG, []);
+        expect((await computers.listComputers(USER)).manager).toBe(false);
+        state.members.set(ORG, ["remote-desktops.manage"]);
+        expect((await computers.listComputers(USER)).manager).toBe(true);
+    });
+
+    it("stamps a new computer with the shelf it was added on", async () => {
+        state.manager = true;
+        state.computers.delete(PC_B);
+        state.shelf = ORG;
+        state.members.set(ORG, ["remote-desktops.manage"]);
+        const input = model.normalizeComputer({
+            id: null,
+            name: "Studio",
+            protocol: "vnc",
+            host: "10.0.0.9",
+            port: "",
+            domain: "",
+            username: "",
+            password: "",
+            forgetPassword: false,
+            serverId: null,
+            description: ""
+        });
+        await computers.saveComputer(USER, model.computerSchema.parse(input));
+        expect(state.computers.get(PC_B)!.orgId).toBe(ORG);
+    });
+
+    it("stamps an import with the shelf too", async () => {
+        state.manager = true;
+        state.computers.delete(PC_B);
+        state.shelf = ORG;
+        state.members.set(ORG, ["remote-desktops.manage"]);
+        const input = model.normalizeComputer({
+            id: null,
+            name: "Imported",
+            protocol: "rdp",
+            host: "10.0.0.10",
+            port: "",
+            domain: "",
+            username: "",
+            password: "",
+            forgetPassword: false,
+            serverId: null,
+            description: ""
+        });
+        const result = await computers.importComputers(USER, [model.computerSchema.parse(input)]);
+        expect(result.created).toHaveLength(1);
+        expect(state.computers.get(PC_B)!.orgId).toBe(ORG);
+    });
+
+    it("refuses an organization's computer to somebody no longer in it, share or not", async () => {
+        state.computers.set(PC_A, { ...state.computers.get(PC_A)!, orgId: ORG });
+        state.granted.add(PC_A);
+        expect(await computers.mayConnect(USER, PC_A)).toBe(false);
+        await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({ key: "errors.notFound" });
+        expect(state.tickets).toHaveLength(0);
+        state.members.set(ORG, []);
+        expect(await computers.mayConnect(USER, PC_A)).toBe(true);
+    });
+
+    it("refuses a shelf the caller no longer belongs to", async () => {
+        state.shelf = ORG;
+        await expect(computers.listComputers(USER)).rejects.toMatchObject({ key: "errors.notMember" });
     });
 });
 

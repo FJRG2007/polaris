@@ -147,6 +147,8 @@ describe("the work Polaris runs on a schedule", () => {
             "connection-health",
             // Two samplers would each announce the same outage.
             "connectivity-samples",
+            // Two runners would each spend the line on a test.
+            "connectivity-speed",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",
@@ -253,6 +255,9 @@ describe("the work Polaris runs on a schedule", () => {
             // old enough, and the one that lost would fail on messages the other
             // had already destroyed.
             "mail-trash",
+            // Two passes would fetch the same three public catalogs and write
+            // the same rows over each other.
+            "model-marketplace",
             "object-replication",
             // Two passes would list the same machine and race to remove the same
             // superseded release containers.
@@ -264,6 +269,9 @@ describe("the work Polaris runs on a schedule", () => {
             // other's writes of what the provider said.
             "polar-key-budgets",
             "polar-key-probe",
+            // Two dashboards during an update would each send the heartbeat and
+            // could each order the same Polaris Cloud certificate.
+            "polaris-cloud",
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",

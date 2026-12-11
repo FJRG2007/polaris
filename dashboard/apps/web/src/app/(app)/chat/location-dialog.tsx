@@ -318,7 +318,7 @@ export function LocationDialog({
                         </>
                     )}
                     {error ? (
-                        <p role="alert" className="px-1 text-sm text-destructive">
+                        <p role="alert" className="px-1 text-sm text-danger">
                             {error}
                         </p>
                     ) : null}

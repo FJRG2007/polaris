@@ -391,8 +391,8 @@ function asReportVenue(venue: VenueRow, readerZone?: string | null): ReportVenue
 }
 
 /** The venue asked for (or the first one) with the zone its days are counted in and when they end. */
-export async function reportVenue(venueId: string | null, readerZone?: string | null): Promise<ReportVenue | null> {
-    const venue = await prisma.hospitalityVenue.findFirst({ where: venueId ? { id: venueId } : {}, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
+export async function reportVenue(venueId: string | null, readerZone?: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<ReportVenue | null> {
+    const venue = await prisma.hospitalityVenue.findFirst({ where: { ...(venueId ? { id: venueId } : {}), ...shelf }, orderBy: VENUE_ORDER, select: VENUE_FIELDS });
     return venue ? asReportVenue(venue, readerZone) : null;
 }
 
@@ -406,8 +406,9 @@ export interface VenueChoice {
 /** How many venues the picker is sent. */
 export const VENUE_CHOICES = 200;
 
-export async function venueChoices(): Promise<VenueChoice[]> {
-    return prisma.hospitalityVenue.findMany({ orderBy: VENUE_ORDER, select: { id: true, name: true, currency: true }, take: VENUE_CHOICES });
+/** `shelf` narrows the venues to the open workspace's (see `shelf.ts`); empty for an API key. */
+export async function venueChoices(shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<VenueChoice[]> {
+    return prisma.hospitalityVenue.findMany({ where: shelf, orderBy: VENUE_ORDER, select: { id: true, name: true, currency: true }, take: VENUE_CHOICES });
 }
 
 /** One venue's report for a range, as of `now`. */
@@ -433,8 +434,8 @@ export async function salesReport(venue: ReportVenue, input: Pick<ReportInput, "
 }
 
 /** The report a manager asked for: their venue (or the first), refused when there is none to read. */
-export async function readReport(input: ReportInput, now: Date = new Date()): Promise<SalesReport | null> {
-    const venue = await reportVenue(input.venueId, input.zone);
+export async function readReport(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<SalesReport | null> {
+    const venue = await reportVenue(input.venueId, input.zone, shelf);
     if (!venue) {
         if (input.venueId) throw new HospitalityRefusal("orders.gone");
         return null;
@@ -449,10 +450,10 @@ const AT_ONCE = 4;
  * Every venue's report for the same period, each on its own days, put
  * together per currency. Null with no venue at all.
  */
-export async function readAllVenues(input: ReportInput, now: Date = new Date()): Promise<AllVenuesReport | null> {
+export async function readAllVenues(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<AllVenuesReport | null> {
     const [rows, count] = await Promise.all([
-        prisma.hospitalityVenue.findMany({ orderBy: VENUE_ORDER, select: VENUE_FIELDS, take: ALL_VENUES_CAP }),
-        prisma.hospitalityVenue.count()
+        prisma.hospitalityVenue.findMany({ where: shelf, orderBy: VENUE_ORDER, select: VENUE_FIELDS, take: ALL_VENUES_CAP }),
+        prisma.hospitalityVenue.count({ where: shelf })
     ]);
     if (rows.length === 0) return null;
     const venues = rows.map((row) => asReportVenue(row, input.zone));
@@ -468,8 +469,8 @@ export async function readAllVenues(input: ReportInput, now: Date = new Date()):
  * picked "All venues" and there is more than one - every venue's, and the
  * venues to pick from either way.
  */
-export async function readReports(input: ReportInput, now: Date = new Date()): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
-    const venues = await venueChoices();
-    if (input.all && venues.length > 1) return { report: null, all: await readAllVenues(input, now), venues };
-    return { report: await readReport(input, now), all: null, venues };
+export async function readReports(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ report: SalesReport | null; all: AllVenuesReport | null; venues: VenueChoice[] }> {
+    const venues = await venueChoices(shelf);
+    if (input.all && venues.length > 1) return { report: null, all: await readAllVenues(input, now, shelf), venues };
+    return { report: await readReport(input, now, shelf), all: null, venues };
 }

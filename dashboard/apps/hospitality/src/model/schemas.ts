@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
-import { ROUNDING_RULES } from "./bulk-price";
+import { BULK_KINDS, ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
@@ -13,9 +13,11 @@ import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
 import { tipPoolSchema } from "./tip-pool";
 import { translationsSchema } from "./menu-translations";
+import { logoRastersSchema } from "./logo-raster";
 import { setMenuSchema } from "./set-menus";
 import { buffetSchema } from "./buffet";
 import { dayPricesSchema } from "./menu-days";
+import { scheduleSchema } from "./availability";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -25,6 +27,29 @@ const pictureUrl = z.string().trim().max(500).nullable().default(null).transform
     .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v));
 
 export const CATEGORY_COLORS = ["slate", "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"] as const;
+
+/** The icons a category can carry on the order screen (lucide names); "utensils" is the default every category already has. */
+export const CATEGORY_ICONS = [
+    "utensils",
+    "coffee",
+    "cup-soda",
+    "beer",
+    "wine",
+    "martini",
+    "glass-water",
+    "croissant",
+    "sandwich",
+    "salad",
+    "soup",
+    "pizza",
+    "beef",
+    "fish",
+    "egg-fried",
+    "cake-slice",
+    "ice-cream-cone",
+    "baby"
+] as const;
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
 /** "ES", "ES-CN" (a region with its own tax), or "" (not set). */
 export const COUNTRY = /^([A-Z]{2}(-[A-Z0-9]{1,3})?)?$/;
@@ -55,12 +80,22 @@ export function footerFits(text: string): boolean {
 
 const ticketFooter = z.string().max(FOOTER_MAX * 2).transform(normalFooter).refine(footerFits).default("");
 
+/** Where a venue's logo is stored: one of the app's own pictures, never a link elsewhere. */
+export const VENUE_LOGO_PREFIX = "/api/hospitality/images?i=";
+
 export const venueInput = z.object({
     id: id.nullable(),
     name: name(80),
     businessName: z.string().trim().max(120).default(""),
     taxId: z.string().trim().max(32).default(""),
     address: z.string().trim().max(240).default(""),
+    // Left out by an older screen: the venue keeps its contact details and logo.
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().toLowerCase().max(160).pipe(z.union([z.literal(""), z.string().email()])).optional(),
+    website: z.string().trim().max(200).optional(),
+    logo: z.string().trim().max(500).refine((url) => url === "" || url.startsWith(VENUE_LOGO_PREFIX)).optional(),
+    /** The logo in printer dots per paper width (model/logo-raster), made where the logo was chosen. */
+    logoRaster: logoRastersSchema.nullable().optional(),
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
     footer: ticketFooter,
     ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
@@ -82,7 +117,9 @@ export const venueInput = z.object({
     tipsEnabled: z.boolean().optional(),
     tipPercents: tipPercentList.optional(),
     // Left out by an older screen: the venue keeps how it shares tips.
-    tipPool: tipPoolSchema.optional()
+    tipPool: tipPoolSchema.optional(),
+    // The organization it belongs to (null: none, every shelf). Left out: it keeps the one it has.
+    orgId: z.string().uuid().nullable().optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 
@@ -90,10 +127,17 @@ export const categoryInput = z.object({
     id: id.nullable(),
     name: name(80),
     color: z.enum(CATEGORY_COLORS).default("slate"),
-    station: z.string().trim().min(1).max(40).default("kitchen"),
+    // Left out: a new category starts at the route its name suggests (drinks at the bar,
+    // model/stations defaultRoute), one that exists keeps its own.
+    station: z.string().trim().min(1).max(40).optional(),
     // Left out by an older screen: the category keeps its picture and translations.
     imageUrl: pictureUrl.optional(),
-    translations: translationsSchema.optional()
+    translations: translationsSchema.optional(),
+    // Left out by an older screen: the category keeps its icon and its hours.
+    icon: z.enum(CATEGORY_ICONS).optional(),
+    schedule: scheduleSchema.nullable().optional(),
+    // Shared option groups every product in it offers. Left out by an older screen: kept as they are.
+    modifierSets: z.array(id).max(10).refine((ids) => new Set(ids).size === ids.length).optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 
@@ -108,7 +152,9 @@ export const modifierOptionSchema = z.object({
     station: z.string().trim().max(40).nullable().optional().transform((v) => v || undefined),
     allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).optional(),
     /** Keyed by an area's or a venue's id. */
-    prices: z.record(id, optionPrice).optional().refine((p) => p === undefined || Object.keys(p).length <= 50)
+    prices: z.record(id, optionPrice).optional().refine((p) => p === undefined || Object.keys(p).length <= 50),
+    /** "Other": the waiter types what the guest asked for (model/modifiers). */
+    other: z.boolean().optional()
 });
 
 export const modifierGroupSchema = z.object({
@@ -197,12 +243,12 @@ export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolea
 
 /** A bulk price change exactly as previewed: each product with the price the person saw. */
 export const bulkPriceApplyInput = z.object({
-    kind: z.enum(["percent", "amount"]),
-    /** Basis points for percent, cents for amount. */
-    value: z.number().int().min(-100_000).max(100_000).refine((v) => v !== 0),
+    kind: z.enum(BULK_KINDS),
+    /** Basis points for percent, cents for amount, the new price in cents for set (which may be 0: free). */
+    value: z.number().int().min(-100_000).max(100_000),
     rule: z.enum(ROUNDING_RULES),
     seen: z.array(z.object({ id, price: cents })).min(1).max(5000)
-});
+}).refine((change) => (change.kind === "set" ? change.value >= 0 : change.value !== 0));
 export type BulkPriceApplyInput = z.infer<typeof bulkPriceApplyInput>;
 
 export const undoChangeInput = z.object({ changeId: id });
@@ -219,7 +265,7 @@ const importRow = z.object({
     available: z.boolean(),
     station: z.string().trim().max(40).nullable().transform((v) => v || null),
     imageUrl: z.string().trim().max(500).nullable().transform((v) => v || null).refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
-    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400),
+    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000), pick: z.literal("one").optional() })).max(400),
     /** Languages read from `name_fr`-style columns; only those the file has are written. */
     translations: translationsSchema.optional()
 });
@@ -255,3 +301,38 @@ export type ModifierSetInput = z.infer<typeof modifierSetInput>;
 
 /** An option sold out ("86") at a venue, or back. */
 export const optionSoldOutInput = z.object({ venueId: id, optionId: z.string().min(1).max(40), soldOut: z.boolean() });
+
+/**
+ * The same change to several products picked on the menu: a category to move
+ * them to, sold out or back on at a venue, a tax class, selling hours, the
+ * station or printer their lines go to. At
+ * least one is given; what is left out is not touched.
+ */
+export const bulkEditInput = z
+    .object({
+        ids: z.array(id).min(1).max(1000),
+        categoryId: id.optional(),
+        /** Sold out (false) or back on (true) at `venueId`, as the menu's own button does. */
+        available: z.boolean().optional(),
+        venueId: id.nullable().optional(),
+        taxClass: z.enum(TAX_CLASSES).nullable().optional(),
+        schedule: scheduleSchema.nullable().optional(),
+        /** Where their lines print (a route or station key); null: each follows its category's. */
+        station: z.string().trim().max(40).nullable().optional().transform((v) => (v === "" ? null : v)),
+        /** Shared option group sets added to each product (after the ones it already uses) or taken off it. */
+        attachSets: z.array(id).max(10).optional(),
+        detachSets: z.array(id).max(10).optional()
+    })
+    .refine(
+        (edit) =>
+            edit.categoryId !== undefined ||
+            edit.available !== undefined ||
+            edit.taxClass !== undefined ||
+            edit.schedule !== undefined ||
+            edit.station !== undefined ||
+            (edit.attachSets?.length ?? 0) > 0 ||
+            (edit.detachSets?.length ?? 0) > 0
+    )
+    .refine((edit) => !(edit.attachSets ?? []).some((s) => (edit.detachSets ?? []).includes(s)))
+    .refine((edit) => edit.available === undefined || typeof edit.venueId === "string");
+export type BulkEditInput = z.infer<typeof bulkEditInput>;

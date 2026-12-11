@@ -44,9 +44,10 @@ import { browserLaunch } from "./quicklink-browser";
 import { holdGlobalKey } from "./call-hotkeys";
 import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
 import { answerWithRates } from "./currency-rates";
-import type { QuickAnswer } from "@/shared/quick-answer";
+import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
+import { launcherBounds, samePlace, type Rect } from "./launcher-placement";
 import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
 import { readdir, stat } from "node:fs/promises";
@@ -290,7 +291,7 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
     // The card is the launcher's own panel's (Raycast's calculator card); a palette ignores it.
     const card = answer?.card ? { card: answer.card } : {};
     if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label, ...card }, () => undefined);
-    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value, plain: unformattedAnswer(answer.value, answer.copy, "en-US") }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -636,18 +637,45 @@ function create(): BrowserWindow {
     return made;
 }
 
+/** Where the window goes now, from the displays as they are now; see `launcherBounds`. */
+function wantedBounds(target: BrowserWindow): Rect {
+    const focusedWindow = BrowserWindow.getFocusedWindow();
+    const focused = focusedWindow && focusedWindow !== target && !focusedWindow.isDestroyed() ? focusedWindow.getBounds() : null;
+    const cursor = screen.getCursorScreenPoint();
+    return launcherBounds({ displays: screen.getAllDisplays(), cursor, focused, primaryId: screen.getPrimaryDisplay().id }) ?? screen.getDisplayNearestPoint(cursor).workArea;
+}
+
+/**
+ * Set the bounds, and set them again when the window did not take them.
+ * Windows sizes a window moved onto a display with another scale factor by
+ * the scale of the display it is leaving, so one call can leave it the wrong
+ * size and partly on the other display (electron/electron#10862); the second
+ * call is made from the right display. The minimize-and-restore `takeFocus`
+ * may fall back to can also put back an older placement, so this runs after it.
+ */
+function applyBounds(target: BrowserWindow, bounds: Rect): void {
+    for (let attempt = 0; attempt < 2 && !samePlace(target.getBounds(), bounds); attempt++) target.setBounds(bounds);
+}
+
 /**
  * Lay the window over the work area of the screen the pointer is on and bring
  * it up. The window is clear and the page centers the panel in it both ways,
  * exactly as the dashboard's dialog centers its palette in a browser window -
  * so the panel lands in the middle of that screen, whatever its size, and grows
- * from the middle as results arrive instead of hanging from a fixed top.
+ * from the middle as results arrive instead of hanging from a fixed top. The
+ * place is worked out again on every show, never kept from the last one.
  */
 function place(target: BrowserWindow, query = ""): void {
-    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    target.setBounds(workArea);
+    const bounds = wantedBounds(target);
+    applyBounds(target, bounds);
     takeFocus(target, process.platform, "pop-up-menu");
+    applyBounds(target, bounds);
     target.webContents.send(LAUNCHER_CHANNELS.opened, query);
+}
+
+/** A display plugged in, unplugged, rescaled or rearranged while the launcher is up: it moves to where it belongs now. */
+function displaysChanged(): void {
+    if (window && !window.isDestroyed() && window.isVisible()) applyBounds(window, wantedBounds(window));
 }
 
 /** The per-row keys held now, each with the way to let it go. */
@@ -956,6 +984,9 @@ function fromLauncher(event: IpcMainInvokeEvent): boolean {
 /** Take the key and answer the launcher page. Called once, when the app is ready. */
 export function startLauncher(given: LauncherHost): void {
     host = given;
+    screen.on("display-added", displaysChanged);
+    screen.on("display-removed", displaysChanged);
+    screen.on("display-metrics-changed", displaysChanged);
     ipcMain.handle(LAUNCHER_CHANNELS.query, async (event, raw: unknown, rawMode: unknown) => {
         const text = z.string().max(500).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return { rows: [], notice: null };
@@ -1014,11 +1045,11 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();
     });
-    // Quick AI's answer into the program in front: the instance's palette only,
-    // since only it answers questions. The clipboard keeps the text either way.
+    // Quick AI's answer, or a calculator answer, into the program in front. The
+    // clipboard keeps the text either way.
     ipcMain.handle(LAUNCHER_CHANNELS.paste, async (event, raw: unknown) => {
         const text = z.string().min(1).max(PASTE_MAX).safeParse(raw);
-        if (!fromLauncher(event) || !remote || !text.success) return false;
+        if (!fromLauncher(event) || !text.success) return false;
         clipboard.writeText(text.data);
         hide();
         await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
@@ -1053,6 +1084,9 @@ export function startLauncher(given: LauncherHost): void {
 
 /** Let the key go and close the window, as the app quits. */
 export function stopLauncher(): void {
+    screen.removeListener("display-added", displaysChanged);
+    screen.removeListener("display-removed", displaysChanged);
+    screen.removeListener("display-metrics-changed", displaysChanged);
     release?.();
     release = null;
     if (clipTimer) clearInterval(clipTimer);

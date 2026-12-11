@@ -13,18 +13,18 @@ import { menuSwitchInput, menuVenueInput } from "../model/schemas";
 export async function readMenuLinkAction(raw: unknown): Promise<Outcome<{ menu: publicMenu.MenuLinkView }>> {
     const input = menuVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ menu: await publicMenu.menuLink(input.data.venueId) }));
+    return outcome("hospitality.menu.write", async () => ({ menu: await publicMenu.menuLink(input.data.venueId) }));
 }
 
 export async function setMenuEnabledAction(raw: unknown): Promise<Outcome<{ menu: publicMenu.MenuLinkView }>> {
     const input = menuSwitchInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ menu: await publicMenu.setMenuEnabled(input.data.venueId, input.data.enabled, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ menu: await publicMenu.setMenuEnabled(input.data.venueId, input.data.enabled, user) }));
 }
 
 /** A new link: every QR printed with the old one stops opening the menu. */
 export async function changeMenuLinkAction(raw: unknown): Promise<Outcome<{ menu: publicMenu.MenuLinkView }>> {
     const input = menuVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ menu: await publicMenu.changeMenuLink(input.data.venueId, user) }));
+    return outcome("hospitality.menu.write", async (user) => ({ menu: await publicMenu.changeMenuLink(input.data.venueId, user) }));
 }

@@ -25,6 +25,7 @@ import {
     revealTextRequestLinkAction,
     revokeTextRequestAction
 } from "./text-request-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface TextDropPointRow {
     id: string;
@@ -117,7 +118,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }

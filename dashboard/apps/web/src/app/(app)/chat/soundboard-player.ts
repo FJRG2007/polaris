@@ -22,6 +22,7 @@
 
 import { speakerDevice } from "@/lib/speaker-choice";
 import { playThroughChosenSpeaker } from "./speaker-device";
+import { SOUNDBOARD_PREFS_CHANGED } from "./soundboard-prefs";
 import { defaultSoundUrl, MYINSTANTS_PLAY_MAX_MS, parseSoundRef } from "@/lib/chat/soundboard";
 
 /** Every clip this tab has, by reference, as an object URL. */
@@ -123,6 +124,39 @@ async function take(ref: string, src: string): Promise<HTMLAudioElement> {
  */
 const playing = new Map<string, HTMLAudioElement>();
 
+/**
+ * How loud each playing clip should be now, for the ones played from the room:
+ * asked again whenever the listener changes the soundboard, so turning it down,
+ * muting the person or switching sounds off reaches a clip already sounding
+ * instead of only the next one.
+ */
+const tunes = new WeakMap<HTMLAudioElement, () => number>();
+let listening = false;
+
+function retune(): void {
+    let stopped = false;
+    for (const [channel, element] of playing) {
+        const tune = tunes.get(element);
+        if (!tune) continue;
+        const volume = tune();
+        if (volume > 0) {
+            element.volume = Math.min(1, volume);
+            continue;
+        }
+        element.pause();
+        playing.delete(channel);
+        stopped = true;
+    }
+    if (stopped) changed();
+}
+
+function listen(): void {
+    if (listening || typeof window === "undefined") return;
+    listening = true;
+    window.addEventListener(SOUNDBOARD_PREFS_CHANGED, retune);
+    window.addEventListener("storage", retune);
+}
+
 /** Whoever is drawing a stop control, told each time what is playing changes. */
 const listeners = new Set<() => void>();
 
@@ -134,6 +168,18 @@ function changed(): void {
 export function onClipsChanged(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
+}
+
+/**
+ * Clips still being fetched, by channel: a MyInstants sound is played whole
+ * rather than cut, so it can take seconds to arrive, and its cue must not be
+ * gone by the time it starts (BUG-0324).
+ */
+const fetching = new Map<string, symbol>();
+
+/** Whether this person's sound is still on its way or still sounding here. */
+export function clipBusy(channel: string): boolean {
+    return playing.has(channel) || fetching.has(channel);
 }
 
 /** Whether anything is playing here - from `channel` alone when one is named. */
@@ -152,24 +198,50 @@ export function stopClips(channel?: string): void {
     changed();
 }
 
+/**
+ * @param options.tune - How loud it should be now, for a clip the room played:
+ *   asked again each time the listener changes the soundboard.
+ */
 export async function playClip(
     ref: string,
-    options: { url?: string | null; volume: number; channel: string }
+    options: { url?: string | null; volume: number; channel: string; tune?: () => number }
 ): Promise<void> {
     await start(ref, options);
 }
 
 async function start(
     ref: string,
-    { url = null, volume, channel }: { url?: string | null; volume: number; channel: string }
+    {
+        url = null,
+        volume,
+        channel,
+        tune
+    }: { url?: string | null; volume: number; channel: string; tune?: () => number }
 ): Promise<HTMLAudioElement | null> {
     if (volume <= 0) return null;
     const clip = clipFor(ref, url);
     if (!clip) return null;
-    const src = await clip;
-    const element = await take(ref, src);
+    const token = Symbol(ref);
+    fetching.set(channel, token);
+    const fetched = () => {
+        if (fetching.get(channel) !== token) return;
+        fetching.delete(channel);
+        changed();
+    };
+    let element: HTMLAudioElement;
+    try {
+        element = await take(ref, await clip);
+    } catch (caught) {
+        fetched();
+        throw caught;
+    }
+    if (fetching.get(channel) === token) fetching.delete(channel);
     playing.get(channel)?.pause();
     element.volume = Math.min(1, Math.max(0, volume));
+    if (tune) {
+        tunes.set(element, tune);
+        listen();
+    } else tunes.delete(element);
     playing.set(channel, element);
     changed();
     const done = () => {

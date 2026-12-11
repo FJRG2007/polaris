@@ -3,6 +3,26 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.45",
+            "notes": "The lock screen settings say image instead of picture."
+        },
+        {
+            "version": "0.1.44",
+            "notes": "Each button can run a second action when held half a second, on every page (Buttons > Hold button). The screen hides what it shows while the computer is locked: the Polaris logo by default, your own picture, or the page as before (Screen settings; needs the latest desktop app). While locked, buttons that run your own actions wait until you sign back in. The settings page stops redrawing the program list every few seconds, so programs no longer flicker or slip out of a drag, and the names of custom actions on later pages stay up to date on the screen."
+        },
+        {
+            "version": "0.1.43",
+            "notes": "Works with SteelSeries Sonar, VoiceMeeter and other audio managers: Slack, Discord and every app are found on any channel, the output knob moves every channel you hear, and the manager's own processes are never treated as apps."
+        },
+        {
+            "version": "0.1.42",
+            "notes": "A knob set to games or chosen programs lists them right in its settings: search, add or leave one out in a click."
+        },
+        {
+            "version": "0.1.41",
+            "notes": "Pages of your own: add, name, reorder, duplicate and delete up to ten pages, and set a button or knob press to the next page, the previous one or a page by number. The second page you had moves over as it was. Needs Polaris for desktop 0.1.196 or later."
+        },
+        {
             "version": "0.1.39",
             "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
         },

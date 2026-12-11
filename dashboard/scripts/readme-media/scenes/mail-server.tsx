@@ -20,6 +20,7 @@ function MailServer() {
 
 export const mailServer = defineScene({
     id: "mail-server",
+    app: "mail-server",
     path: "/mail-server",
     actions: (ctx) => ({
         listServersAction: () => ({

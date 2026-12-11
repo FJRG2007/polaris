@@ -1,0 +1,280 @@
+/**
+ * A RouterOS v7 router over its REST API, and what its replies say.
+ *
+ * The API is Basic auth on every request (the user's group needs the `rest-api`
+ * and `api` policies), menus map to paths (`/ip/address` is `/rest/ip/address`),
+ * GET lists, PUT adds, PATCH sets one record by its `.id`, DELETE removes and
+ * POST runs any console command. Every value in a reply is a string, booleans
+ * included (`"true"`), and an error is `{ error, message, detail }`. The router
+ * ends any request at 60 seconds, so nothing long runs in the foreground.
+ *
+ * Server-only; the parsing below is pure and asserted against recorded replies.
+ */
+
+import type { Transport } from "./transport";
+
+/** A record as RouterOS sends it: every value a string. */
+export type RosRecord = Readonly<Record<string, string>>;
+
+export type RosRefusal = "auth" | "forbidden" | "notFound" | "rejected" | "unexpected";
+
+/** The router answered, and said no. `detail` is the router's own reason. */
+export class RouterOsError extends Error {
+    constructor(
+        readonly code: RosRefusal,
+        readonly status: number,
+        readonly detail: string
+    ) {
+        super(detail || code);
+        this.name = "RouterOsError";
+    }
+}
+
+export interface RosTarget {
+    readonly base: string;
+    readonly username: string;
+    readonly password: string;
+}
+
+function refusalOf(status: number): RosRefusal {
+    if (status === 401) return "auth";
+    if (status === 403) return "forbidden";
+    if (status === 404) return "notFound";
+    if (status === 400 || status === 406 || status === 409) return "rejected";
+    return "unexpected";
+}
+
+/** The router's reason out of an error body, or empty. */
+export function errorDetail(text: string): string {
+    try {
+        const body = JSON.parse(text) as { detail?: unknown; message?: unknown };
+        const detail = typeof body.detail === "string" ? body.detail : "";
+        const message = typeof body.message === "string" ? body.message : "";
+        return (detail || message).slice(0, 300);
+    } catch {
+        return "";
+    }
+}
+
+/** A menu path as the API takes it: `/ip/address`, never with `/rest`. */
+const MENU = /^(\/[a-z0-9-]+)+$/;
+/** A record id: `*1A`, or a name where the menu allows it. */
+const RECORD_ID = /^\*[0-9A-F]+$/;
+
+export class RouterOs {
+    constructor(
+        private readonly target: RosTarget,
+        private readonly transport: Transport
+    ) {}
+
+    private async call(
+        method: "GET" | "PUT" | "PATCH" | "DELETE" | "POST",
+        path: string,
+        body?: unknown
+    ): Promise<unknown> {
+        const auth = Buffer.from(`${this.target.username}:${this.target.password}`).toString(
+            "base64"
+        );
+        const answer = await this.transport({
+            method,
+            url: `${this.target.base}/rest${path}`,
+            headers: {
+                authorization: `Basic ${auth}`,
+                accept: "application/json",
+                ...(body === undefined ? {} : { "content-type": "application/json" })
+            },
+            body: body === undefined ? undefined : JSON.stringify(body)
+        });
+        if (answer.status >= 300)
+            throw new RouterOsError(
+                refusalOf(answer.status),
+                answer.status,
+                errorDetail(answer.text)
+            );
+        if (answer.text.trim() === "") return null;
+        try {
+            return JSON.parse(answer.text);
+        } catch {
+            throw new RouterOsError("unexpected", answer.status, "not JSON");
+        }
+    }
+
+    /** Every record of a menu, or one menu's single record (`/system/resource`). */
+    async list(menu: string, proplist?: readonly string[]): Promise<RosRecord[]> {
+        if (!MENU.test(menu)) throw new Error(`bad menu ${menu}`);
+        const query = proplist?.length ? `?.proplist=${proplist.join(",")}` : "";
+        const reply = await this.call("GET", `${menu}${query}`);
+        return (Array.isArray(reply) ? reply : [reply]).filter(isRecord);
+    }
+
+    async one(menu: string): Promise<RosRecord> {
+        return (await this.list(menu))[0] ?? {};
+    }
+
+    /** Adds a record and returns it as the router stored it. */
+    async add(menu: string, fields: RosRecord): Promise<RosRecord> {
+        if (!MENU.test(menu)) throw new Error(`bad menu ${menu}`);
+        const reply = await this.call("PUT", menu, fields);
+        return isRecord(reply) ? reply : {};
+    }
+
+    async set(menu: string, id: string, fields: RosRecord): Promise<void> {
+        if (!MENU.test(menu) || !RECORD_ID.test(id)) throw new Error(`bad record ${menu} ${id}`);
+        await this.call("PATCH", `${menu}/${id}`, fields);
+    }
+
+    async remove(menu: string, id: string): Promise<void> {
+        if (!MENU.test(menu) || !RECORD_ID.test(id)) throw new Error(`bad record ${menu} ${id}`);
+        await this.call("DELETE", `${menu}/${id}`);
+    }
+
+    /** Runs a console command: `/execute`, `/system/script/run`. */
+    async command(menu: string, fields: Readonly<Record<string, string>>): Promise<unknown> {
+        if (!MENU.test(menu)) throw new Error(`bad menu ${menu}`);
+        return this.call("POST", menu, fields);
+    }
+}
+
+function isRecord(value: unknown): value is RosRecord {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/* ------------------------------------------------------------------ status */
+
+export interface RosPort {
+    readonly name: string;
+    readonly type: string;
+    readonly running: boolean;
+    readonly disabled: boolean;
+    /** An SFP-family cage rather than an RJ-45 port. */
+    readonly sfp: boolean;
+    /** The cage's kind as its name says it (`SFP`, `SFP+`, `SFP28`, `QSFP28`...), null for RJ-45. */
+    readonly cage: string | null;
+    readonly comment: string;
+    readonly addresses: readonly string[];
+}
+
+export interface RosWan {
+    readonly interface: string;
+    /** `bound`, `searching...` - the DHCP client's own word - or `static`. */
+    readonly status: string;
+    readonly address: string | null;
+    readonly gateway: string | null;
+    /** The router routes the internet through this line right now. */
+    readonly active: boolean;
+}
+
+export interface RosStatus {
+    readonly board: string;
+    readonly version: string;
+    readonly uptime: string;
+    readonly cpuLoad: number | null;
+    readonly memoryUsed: number | null;
+    readonly memoryTotal: number | null;
+    readonly ports: readonly RosPort[];
+    readonly wans: readonly RosWan[];
+}
+
+/** What a status read asks for, all in parallel. */
+export interface RosStatusReplies {
+    readonly resource: RosRecord;
+    readonly interfaces: readonly RosRecord[];
+    readonly addresses: readonly RosRecord[];
+    readonly routes: readonly RosRecord[];
+    readonly dhcpClients: readonly RosRecord[];
+}
+
+function number(value: string | undefined): number | null {
+    if (value === undefined || value.trim() === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function yes(value: string | undefined): boolean {
+    return value === "true" || value === "yes";
+}
+
+/**
+ * The cage kind in a RouterOS port name: `sfp1` is SFP, `sfp-sfpplus1` SFP+,
+ * `sfp28-1` SFP28, `qsfpplus1-1` QSFP+, `qsfp28-1-1` QSFP28.
+ */
+export function cageOf(name: string): string | null {
+    const lower = name.toLowerCase();
+    if (!/^q?sfp/.test(lower)) return null;
+    const quad = lower.startsWith("q") ? "Q" : "";
+    const speed = /^q?sfp(?:-q?sfp)?(plus|28|56|112|-?dd)/.exec(lower)?.[1];
+    if (speed === "plus") return `${quad}SFP+`;
+    if (speed) return `${quad}SFP${speed.replace("-", "").toUpperCase()}`;
+    return `${quad}SFP`;
+}
+
+/** Interfaces that are ports of the box rather than something built on them. */
+const PHYSICAL = new Set(["ether"]);
+
+export function readStatus(replies: RosStatusReplies): RosStatus {
+    const { resource } = replies;
+    const free = number(resource["free-memory"]);
+    const total = number(resource["total-memory"]);
+    const addressesOf = (name: string) =>
+        replies.addresses
+            .filter((one) => one.interface === name && !yes(one.disabled))
+            .map((one) => one.address ?? "")
+            .filter(Boolean);
+    const ports = replies.interfaces
+        .filter((one) => PHYSICAL.has(one.type ?? ""))
+        .map((one) => ({
+            name: one.name ?? "",
+            type: one.type ?? "",
+            running: yes(one.running),
+            disabled: yes(one.disabled),
+            sfp: cageOf(one.name ?? "") !== null,
+            cage: cageOf(one.name ?? ""),
+            comment: one.comment ?? "",
+            addresses: addressesOf(one.name ?? "")
+        }))
+        .filter((one) => one.name !== "");
+    const defaults = replies.routes.filter((one) => one["dst-address"] === "0.0.0.0/0");
+    const wans: RosWan[] = replies.dhcpClients.map((client) => {
+        const gateway = client.gateway || null;
+        return {
+            interface: client.interface ?? "",
+            status: client.status ?? "",
+            address: client.address || null,
+            gateway,
+            active: defaults.some((route) => yes(route.active) && route.gateway === gateway)
+        };
+    });
+    for (const route of defaults) {
+        if (yes(route.dynamic)) continue;
+        const gateway = route.gateway ?? "";
+        if (wans.some((one) => one.gateway === gateway)) continue;
+        wans.push({
+            interface: /^\d|:/.test(gateway) ? "" : gateway,
+            status: "static",
+            address: null,
+            gateway: gateway || null,
+            active: yes(route.active)
+        });
+    }
+    return {
+        board: resource["board-name"] ?? "",
+        version: resource.version ?? "",
+        uptime: resource.uptime ?? "",
+        cpuLoad: number(resource["cpu-load"]),
+        memoryUsed: free !== null && total !== null ? total - free : null,
+        memoryTotal: total,
+        ports,
+        wans
+    };
+}
+
+export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
+    const [resource, interfaces, addresses, routes, dhcpClients] = await Promise.all([
+        router.one("/system/resource"),
+        router.list("/interface"),
+        router.list("/ip/address"),
+        router.list("/ip/route"),
+        router.list("/ip/dhcp-client")
+    ]);
+    return readStatus({ resource, interfaces, addresses, routes, dhcpClients });
+}

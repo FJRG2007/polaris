@@ -121,6 +121,10 @@
             "types": "./dist/vault-uris.d.ts",
             "import": "./dist/vault-uris.js"
         },
+        "./site-host": {
+            "types": "./dist/site-host.d.ts",
+            "import": "./dist/site-host.js"
+        },
         "./host-list": {
             "types": "./dist/host-list.d.ts",
             "import": "./dist/host-list.js"
@@ -164,12 +168,16 @@
         "./document-reader": {
             "types": "./dist/document-reader/index.d.ts",
             "import": "./dist/document-reader/index.js"
+        },
+        "./money-input": {
+            "types": "./dist/money-input.d.ts",
+            "import": "./dist/money-input.js"
         }
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "scripts": {
-        "build": "tsup src/index.ts src/tokens.ts src/launcher.ts src/key-binding.ts src/link-password.ts src/password-generator.ts src/integrity.ts src/device-plugins.ts src/integrity-guard.ts src/identity-person.ts src/faces.ts src/waf.ts src/sheets/index.ts src/catalog-search.ts src/search-text.ts src/extension-install.ts src/browser-agent.ts src/variable-groups.ts src/instance-fallback.ts src/geo.ts src/tv-compat/index.ts src/runner-relay.ts src/runner-protocol.ts src/toolchain/index.ts src/app-settings.ts src/vault.ts src/vault-items.ts src/vault-uris.ts src/host-list.ts src/qr.ts src/device-pairing.ts src/seasons.ts src/app-icon-season.ts src/i18n/locales.ts src/i18n/messages.ts src/i18n/detect.ts src/receipt-print/index.ts src/document-reader/index.ts src/stale-while-revalidate.ts src/host-cookies.ts --format esm --dts --clean",
+        "build": "tsup src/index.ts src/tokens.ts src/launcher.ts src/key-binding.ts src/link-password.ts src/password-generator.ts src/integrity.ts src/device-plugins.ts src/integrity-guard.ts src/identity-person.ts src/faces.ts src/waf.ts src/sheets/index.ts src/catalog-search.ts src/search-text.ts src/extension-install.ts src/browser-agent.ts src/variable-groups.ts src/instance-fallback.ts src/geo.ts src/tv-compat/index.ts src/runner-relay.ts src/runner-protocol.ts src/toolchain/index.ts src/app-settings.ts src/vault.ts src/vault-items.ts src/vault-uris.ts src/site-host.ts src/host-list.ts src/qr.ts src/device-pairing.ts src/seasons.ts src/app-icon-season.ts src/i18n/locales.ts src/i18n/messages.ts src/i18n/detect.ts src/receipt-print/index.ts src/document-reader/index.ts src/money-input.ts src/stale-while-revalidate.ts src/host-cookies.ts --format esm --dts --clean",
         "typecheck": "tsc --noEmit",
         "test": "vitest run --passWithNoTests"
     },

@@ -125,7 +125,7 @@ function ScheduleFields({
                 onChange={(event) => onChange({ ...trigger, cron: event.target.value })}
             />
             {trigger.cron !== "" && !valid ? (
-                <p className="text-[0.75rem] text-destructive">{t("workflows.badSchedule")}</p>
+                <p className="text-[0.75rem] text-danger">{t("workflows.badSchedule")}</p>
             ) : (
                 <p className="text-[0.75rem] text-muted-foreground">
                     {t("workflows.scheduleHint")}
@@ -226,7 +226,7 @@ export function ActionFields({ object, trigger, action, options, onChange }: Act
                     <p
                         className={
                             bad
-                                ? "text-[0.75rem] text-destructive"
+                                ? "text-[0.75rem] text-danger"
                                 : "text-[0.75rem] text-muted-foreground"
                         }
                     >
@@ -782,6 +782,7 @@ function ValuesEditor({
 export function useWorkflowWords(object: CrmObject) {
     const t = useCrmT();
     const custom = useCustomFields();
+    const appUrl = hostUi.appUrl.useAppUrl();
     return {
         newTrigger(kind: model.TriggerKind): model.WorkflowTrigger {
             if (kind === "schedule") {
@@ -875,7 +876,7 @@ export function useWorkflowWords(object: CrmObject) {
          *  and what they may want to copy from it. */
         savedNotice(saved: model.SavedWorkflow): { text: string; copy: string } | null {
             if (!saved.hookPath) return null;
-            const url = `${window.location.origin}${saved.hookPath}`;
+            const url = `${appUrl}${saved.hookPath}`;
             return { text: t("workflows.hookAddress", { name: saved.workflow.name }), copy: url };
         }
     };

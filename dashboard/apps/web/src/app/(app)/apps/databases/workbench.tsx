@@ -85,6 +85,7 @@ import {
     shortcutPressed,
     useShortcutHint
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many rows a page holds. The server clamps it too; this is what is asked
  *  for. */
@@ -881,7 +882,7 @@ function RowsPanel({
     );
 
     const copy = (text: string) => {
-        void navigator.clipboard?.writeText(text).catch(() => undefined);
+        void writeClipboardText(text).catch(() => undefined);
     };
 
     /** Start editing a cell, with what is in it already typed. */

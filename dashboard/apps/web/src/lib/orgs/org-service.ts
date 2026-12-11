@@ -390,7 +390,7 @@ export async function listAdministeredOrgs(
     return listOrgsByIds(await administeredOrgIds(actor));
 }
 
-async function listOrgsByIds(ids: readonly string[]): Promise<{ id: string; name: string }[]> {
+export async function listOrgsByIds(ids: readonly string[]): Promise<{ id: string; name: string }[]> {
     if (ids.length === 0) return [];
     return prisma.organization.findMany({
         where: { id: { in: [...ids] } },

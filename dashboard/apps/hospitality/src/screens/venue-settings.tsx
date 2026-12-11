@@ -6,12 +6,14 @@
  * rounding. Picking a country fills everything from its preset; every field
  * stays editable after. Also
  * the venue's own ways to pay and its tipping, its invoicing, and its digital menu by QR.
+ * Its contact details and logo print on every receipt; the logo is turned into
+ * printer dots here, where the browser can decode it, and saved with the venue.
  * Drawn as a dialog (the menu's "...") or as the Settings pages of the rail.
  */
 
 import { ExtrasPanel } from "./extras-panel";
 import { Fragment, useState, type ReactNode } from "react";
-import type { VenueView } from "../lib/catalog";
+import type { MenuView, VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
@@ -29,15 +31,30 @@ import {
 } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
+import { announceVenueSaved } from "./venue-events";
+import { CurrencyField, TaxPlaceFields } from "./place-fields";
 import { ManagersPanel } from "./managers-panel";
 import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
+import { KitchenSplitPanel } from "./kitchen-split-panel";
+import { TicketTemplatesPanel } from "./ticket-templates-panel";
+import { CashDrawerPanel } from "./cash-drawer-panel";
+import { CustomerScreenPanel } from "./customer-screen-panel";
 import { ServicePanel } from "./service-settings";
 import { RoomsPanel } from "./rooms-settings";
+import { PictureField } from "./picture-field";
+import {
+    LOGO_PAPERS,
+    ditherToRaster,
+    grayOf,
+    logoSize,
+    type LogoRasters
+} from "../model/logo-raster";
 import {
     InvoiceSettingsFields,
+    contactEmail,
     invoiceSettingsReady,
     typedPrefix,
     type InvoiceSettings
@@ -58,8 +75,28 @@ import {
 import { FOOTER_LINES, FOOTER_MAX, footerFits, normalFooter } from "../model/schemas";
 import { SETTINGS_PAGES, type SettingsPage } from "../model/settings-sections";
 import { GiftCardsPanel } from "./gift-cards-panel";
+import { PosImportPanel } from "./pos-import-panel";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
+
+/** A stored logo in printer dots for every paper width, drawn from the picture itself. */
+async function rasterizeLogo(url: string): Promise<LogoRasters> {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const entries = LOGO_PAPERS.map((paper) => {
+        const { width, height } = logoSize(image.naturalWidth, image.naturalHeight, paper);
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("canvas");
+        context.drawImage(image, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        return [paper, ditherToRaster(grayOf(pixels, width, height), width, height)] as const;
+    });
+    return Object.fromEntries(entries) as LogoRasters;
+}
 
 /** The dialog's order, all pages at once. */
 const DIALOG_ORDER: readonly SettingsPage[] = [
@@ -98,10 +135,11 @@ function rateText(bp: number | undefined): string {
 
 export function VenueSettingsDialog(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onClose: () => void;
     onSaved: () => void;
 }) {
-    return <VenueSettings venue={props.venue} onClose={props.onClose} onSaved={props.onSaved} />;
+    return <VenueSettings venue={props.venue} assignOrg={props.assignOrg} onClose={props.onClose} onSaved={props.onSaved} />;
 }
 
 /**
@@ -111,30 +149,61 @@ export function VenueSettingsDialog(props: {
  */
 export function VenueSettingsPage(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onSaved: () => void;
     page?: SettingsPage;
 }) {
     return (
         <VenueSettings
             venue={props.venue}
+            assignOrg={props.assignOrg}
             onSaved={props.onSaved}
             page={props.page ?? SETTINGS_PAGES[0]}
         />
     );
 }
 
+/** The "belongs to" choice for no organization (an option's value cannot be empty). */
+const NO_ORG = "none";
+
+/** The open organization a manager of its venues may assign this one to (MenuView.assignOrg). */
+type AssignOrg = MenuView["assignOrg"];
+
 function VenueSettings(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onSaved: () => void;
     onClose?: () => void;
     page?: SettingsPage;
 }) {
     const t = useHospitalityT();
+    const toast = useToast();
     const format = useHospitalityFormat();
     const v = props.venue;
     const detected = useDetectedCountry();
     const [name, setName] = useState(v.name);
+    const [orgId, setOrgId] = useState<string | null>(v.orgId ?? null);
+    // Only a manager of the open organization's venues is offered the choice; a venue already in it is listed only there.
+    const assignOrg = props.assignOrg ?? null;
     const [footer, setFooter] = useState(v.footer);
+    // A copy from an older server has no logo: the field is not shown and Save leaves the stored one alone.
+    const logoKnown = typeof v.logo === "string";
+    const [logo, setLogo] = useState(v.logo ?? "");
+    const [logoRaster, setLogoRaster] = useState<LogoRasters | null>(null);
+    const [drawing, setDrawing] = useState(false);
+    const pickLogo = (url: string) => {
+        setLogo(url);
+        setLogoRaster(null);
+        if (!url) return;
+        setDrawing(true);
+        rasterizeLogo(url)
+            .then(setLogoRaster)
+            .catch(() => {
+                setLogo(v.logo ?? "");
+                toast.show({ title: t("errors.saveFailed"), body: t("venue.logoFailed") });
+            })
+            .finally(() => setDrawing(false));
+    };
     const footerText = normalFooter(footer);
     const footerOk = footerFits(footerText);
     const [country, setCountry] = useState(v.country || detected);
@@ -172,6 +241,9 @@ function VenueSettings(props: {
         businessName: v.businessName,
         taxId: v.taxId,
         address: v.address,
+        phone: v.phone ?? "",
+        email: v.email ?? "",
+        website: v.website ?? "",
         invoicePrefix: v.invoicePrefix ?? "F",
         invoiceRequestDays: v.invoiceRequestDays ?? null
     }));
@@ -210,15 +282,11 @@ function VenueSettings(props: {
         /^[A-Za-z]{3}$/.test(currency.trim()) &&
         !badRate &&
         !badCap &&
+        !drawing &&
         tendersProblem(tenders) === null &&
         (!tipsEnabled || (tipPercents !== null && tipPool !== null)) &&
         (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
-    const options = [
-        ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
-        ...(country && !known ? [{ value: country, label: country }] : []),
-        { value: "", label: t("venue.otherCountry") }
-    ];
 
     // What Save sends, built once: the page compares it with what was last saved.
     const body = {
@@ -227,8 +295,15 @@ function VenueSettings(props: {
         businessName: invoice.businessName.trim(),
         taxId: invoice.taxId.trim().toUpperCase(),
         address: invoice.address.trim(),
+        // Sent only when the server gave them, so a cached copy never wipes what is stored.
+        ...(typeof v.phone === "string" ? { phone: invoice.phone.trim() } : {}),
+        ...(typeof v.email === "string" ? { email: contactEmail(invoice.email) } : {}),
+        ...(typeof v.website === "string" ? { website: invoice.website.trim() } : {}),
+        // Only a changed logo is sent, with its dots: the stored ones stay with the logo they were made from.
+        ...(logoKnown && logo !== v.logo ? { logo, logoRaster } : {}),
         footer: footerText,
         ticketPrefix: v.ticketPrefix,
+        ...(orgId !== (v.orgId ?? null) ? { orgId } : {}),
         ...(invoicing
             ? {
                   invoicePrefix: typedPrefix(invoice.invoicePrefix) ?? "F",
@@ -255,7 +330,11 @@ function VenueSettings(props: {
         taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
     };
     const submit = () =>
-        unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(props.onSaved);
+        unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(() => {
+            // The app bar's venue picker names it the new way at once (BUG-0331).
+            announceVenueSaved({ id: v.id, name: body.name });
+            props.onSaved();
+        });
 
     // One part per settings page; the dialog draws them all, the page the one it is on.
     const parts: Record<SettingsPage, ReactNode> = {
@@ -275,6 +354,29 @@ function VenueSettings(props: {
                             {t("venue.nameHint")}
                         </span>
                     </Field>
+                    {assignOrg ? (
+                        <Field label={t("venues.belongsTo")}>
+                            <Select
+                                value={orgId ?? NO_ORG}
+                                onValueChange={(value) => setOrgId(value === NO_ORG ? null : value)}
+                                options={[
+                                    { value: NO_ORG, label: t("venues.noOrg") },
+                                    { value: assignOrg.id, label: assignOrg.name || assignOrg.id }
+                                ]}
+                            />
+                        </Field>
+                    ) : null}
+                    {logoKnown ? (
+                        <div className="flex min-w-0 flex-col gap-1 text-sm" role="group" aria-labelledby="venue-logo-label" aria-describedby="venue-logo-hint" aria-busy={drawing}>
+                            <span id="venue-logo-label" className="font-medium">
+                                {t("venue.logo")}
+                            </span>
+                            <PictureField id="venue-logo" value={logo} onChange={pickLogo} query={name} fit="contain" />
+                            <span id="venue-logo-hint" className="text-xs text-muted-foreground">
+                                {t("venue.logoHint")}
+                            </span>
+                        </div>
+                    ) : null}
                     <Field label={t("venue.footer")}>
                         <Textarea
                             value={footer}
@@ -306,18 +408,9 @@ function VenueSettings(props: {
                         </span>
                     </Field>
                 </fieldset>
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label={t("venue.country")}>
-                        <Select value={country} onValueChange={pickCountry} options={options} />
-                    </Field>
-                    <Field label={`${t("venue.currency")} *`}>
-                        <Input
-                            value={currency}
-                            onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                            maxLength={3}
-                            autoCapitalize="characters"
-                        />
-                    </Field>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <TaxPlaceFields value={country} onChange={pickCountry} />
+                    <CurrencyField value={currency} onChange={setCurrency} required />
                 </div>
                 {!known ? (
                     <p className="text-sm text-muted-foreground">{t("venue.noPreset")}</p>
@@ -458,6 +551,9 @@ function VenueSettings(props: {
                         ) : null}
                     </>
                 ) : null}
+                {/* Saves on its own, switch by switch: outside the page's Save. */}
+                <CashDrawerPanel venueId={v.id} />
+                <CustomerScreenPanel venueId={v.id} />
             </>
         ),
         invoicing: (
@@ -500,9 +596,12 @@ function VenueSettings(props: {
         printers: (
             <>
                 <PrintersPanel venueId={v.id} />
+                <KitchenSplitPanel venueId={v.id} />
+                <TicketTemplatesPanel venueId={v.id} />
             </>
         ),
         gifts: <GiftCardsPanel venueId={v.id} venueName={v.name} currency={v.currency} />,
+        import: <PosImportPanel venueId={v.id} currency={v.currency} />,
         guests: (
             <>
                 <MenuLinkPanel venueId={v.id} venueName={v.name} />

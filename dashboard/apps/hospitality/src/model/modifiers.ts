@@ -16,8 +16,10 @@
  * as a removal for the kitchen), go to a station of its own (`station`: the
  * side of fries to the kitchen while the drink stays at the bar), carry
  * allergens, take stock (its recipe, lib/stock), cost something else in one venue or area
- * (`prices`, keyed by area id or venue id), and be sold out where the check
- * is (`soldOut` in the context).
+ * (`prices`, keyed by area id or venue id), be sold out where the check
+ * is (`soldOut` in the context), and be an "Other" (`other`): picking it asks
+ * for a few words of the guest's own ("Other: extra crispy"), which go on the
+ * ticket and the kitchen screen with it.
  *
  * Every one of those fields is optional, so groups saved before they existed
  * read exactly as they did.
@@ -37,6 +39,16 @@ export interface ModifierOption {
     readonly allergens?: readonly string[];
     /** Its price in one area or venue, keyed by the area's or the venue's id. */
     readonly prices?: Readonly<Record<string, number>>;
+    /** "Other": chosen with a few words typed at the till (`OTHER_TEXT_MAX` at most). */
+    readonly other?: boolean;
+}
+
+/** The longest text an "Other" option takes. */
+export const OTHER_TEXT_MAX = 60;
+
+/** The words typed for an "Other" option, trimmed and capped; empty when there are none. */
+export function otherText(raw: unknown): string {
+    return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, OTHER_TEXT_MAX).trim() : "";
 }
 
 export interface ModifierChoiceGroup {
@@ -72,11 +84,13 @@ export interface ChosenModifier {
     readonly paid?: number;
     readonly remove?: boolean;
     readonly station?: string;
+    /** What was typed for an "Other" option. */
+    readonly text?: string;
 }
 
 export type ModifierChoice =
     | { readonly ok: true; readonly modifiers: ChosenModifier[] }
-    | { readonly ok: false; readonly groupId: string | null; readonly soldOut?: string };
+    | { readonly ok: false; readonly groupId: string | null; readonly soldOut?: string; readonly missingText?: string };
 
 /** An option's price where the check is: its area's, else its venue's, else its own; a removal is free. */
 export function optionPrice(option: ModifierOption, context?: ChoiceContext): number {
@@ -108,7 +122,12 @@ export function openGroups(groups: readonly ModifierChoiceGroup[], ids: readonly
     return groups.filter((g) => open.has(g.id));
 }
 
-export function chooseModifiers(groups: readonly ModifierChoiceGroup[], ids: readonly string[], context?: ChoiceContext): ModifierChoice {
+/**
+ * `texts` are the words typed for "Other" options, by option id: an "Other"
+ * chosen with none is refused (`missingText`), text for any other option is
+ * ignored.
+ */
+export function chooseModifiers(groups: readonly ModifierChoiceGroup[], ids: readonly string[], context?: ChoiceContext, texts?: Readonly<Record<string, string>>): ModifierChoice {
     const owner = new Map<string, { group: ModifierChoiceGroup; option: ModifierOption }>();
     for (const group of groups) for (const option of group.options) if (!owner.has(option.id)) owner.set(option.id, { group, option });
     const open = new Set(openGroups(groups, ids).map((g) => g.id));
@@ -119,6 +138,7 @@ export function chooseModifiers(groups: readonly ModifierChoiceGroup[], ids: rea
         if (!open.has(found.group.id)) return { ok: false, groupId: found.group.id };
         if (!found.group.repeat && ids.indexOf(id) !== ids.lastIndexOf(id)) return { ok: false, groupId: found.group.id };
         if (context?.soldOut?.has(id)) return { ok: false, groupId: found.group.id, soldOut: found.option.name };
+        if (found.option.other && !otherText(texts?.[id])) return { ok: false, groupId: found.group.id, missingText: id };
         picked.set(found.group.id, (picked.get(found.group.id) ?? 0) + 1);
     }
     for (const group of groups) {
@@ -156,7 +176,8 @@ export function chooseModifiers(groups: readonly ModifierChoiceGroup[], ids: rea
             ...(count > 1 ? { count } : {}),
             ...(paid < count ? { paid } : {}),
             ...(option.remove ? { remove: true } : {}),
-            ...(option.station ? { station: option.station } : {})
+            ...(option.station ? { station: option.station } : {}),
+            ...(option.other ? { text: otherText(texts?.[id]) } : {})
         };
     });
     return { ok: true, modifiers };
@@ -186,7 +207,7 @@ export function repriceChosen<T extends { id?: string; price: number; count?: nu
 export function guestGroups<G extends ModifierChoiceGroup>(groups: readonly G[], context?: ChoiceContext): G[] {
     return groups.map((g) => ({
         ...g,
-        options: g.options.filter((o) => !context?.soldOut?.has(o.id)).map(({ prices, ...o }) => ({ ...o, price: optionPrice({ ...o, prices }, context) }))
+        options: g.options.filter((o) => !o.other && !context?.soldOut?.has(o.id)).map(({ prices, ...o }) => ({ ...o, price: optionPrice({ ...o, prices }, context) }))
     }));
 }
 
@@ -261,9 +282,24 @@ export function withShared<G extends { readonly id: string }>(own: readonly G[],
     return out;
 }
 
-/** How a chosen option reads on a ticket or a screen: "2x Bacon", "No onion" (`without` words the removal). */
-export function modifierLabel(m: { readonly name: string; readonly count?: number; readonly remove?: boolean }, without: (name: string) => string): string {
-    const name = m.remove ? without(m.name) : m.name;
+/**
+ * The shared sets a product offers: its own refs first, then the ones its
+ * category lends every product in it, each once.
+ */
+export function setRefsOf(product: { readonly modifierSets?: readonly string[] | null; readonly category?: { readonly modifierSets?: readonly string[] | null } | null }): string[] {
+    return [...new Set([...(product.modifierSets ?? []), ...(product.category?.modifierSets ?? [])])];
+}
+
+/** What `current` becomes with `attach` added after it and `detach` taken off; order kept, no repeats. */
+export function nextSets(current: readonly string[], attach: readonly string[] = [], detach: readonly string[] = []): string[] {
+    const off = new Set(detach);
+    return [...new Set([...current, ...attach])].filter((id) => !off.has(id));
+}
+
+/** How a chosen option reads on a ticket or a screen: "2x Bacon", "No onion", "Other: extra crispy" (`without` words the removal). */
+export function modifierLabel(m: { readonly name: string; readonly count?: number; readonly remove?: boolean; readonly text?: string }, without: (name: string) => string): string {
+    const base = m.remove ? without(m.name) : m.name;
+    const name = m.text ? `${base}: ${m.text}` : base;
     return m.count && m.count > 1 ? `${m.count}x ${name}` : name;
 }
 
@@ -285,8 +321,9 @@ export function stationLabels(raw: unknown, without: (name: string) => string): 
     if (!Array.isArray(raw)) return [];
     return raw.flatMap((m) => {
         if (!m || typeof m !== "object" || typeof (m as { name?: unknown }).name !== "string") return [];
-        const option = m as { name: string; count?: unknown; remove?: unknown; station?: unknown };
+        const option = m as { name: string; count?: unknown; remove?: unknown; station?: unknown; text?: unknown };
         if (typeof option.station === "string" && option.station !== "" && option.remove !== true) return [];
-        return [modifierLabel({ name: option.name, count: typeof option.count === "number" ? option.count : undefined, remove: option.remove === true }, without)];
+        const text = otherText(option.text);
+        return [modifierLabel({ name: option.name, count: typeof option.count === "number" ? option.count : undefined, remove: option.remove === true, ...(text ? { text } : {}) }, without)];
     });
 }

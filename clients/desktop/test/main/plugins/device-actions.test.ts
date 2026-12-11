@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deviceActionSchema } from "@polaris/core/device-plugins";
 import { actionFingerprint, describeStep, DeviceActions, heldActionNames, POLARIS_STEP_UNAVAILABLE, readActionStore, runSteps, windowsKeyCodes, type ActionStore, type StepRunner } from "@/main/plugins/device-actions";
 
 function fakes() {
@@ -9,6 +10,9 @@ function fakes() {
         website: async (url) => (log.push(`${clock} web ${url}`), true),
         run: async (file, args) => (log.push(`${clock} run ${file} ${JSON.stringify(args)}`), !file.endsWith("bad.exe")),
         hotkey: async (step) => (log.push(`${clock} key ${step.key}`), true),
+        command: async (step) => (log.push(`${clock} command ${step.shell} ${step.line}`), true),
+        text: async (text) => (log.push(`${clock} type ${text}`), true),
+        discord: async (step) => (log.push(`${clock} discord ${step.op} ${step.to}`), true),
         polaris: async (action) => (log.push(`${clock} call ${action}`), true),
         launcher: async (entry) => (log.push(`${clock} launch ${entry}`), true),
         polarisStep: async (step) => {
@@ -27,6 +31,35 @@ const AUTOMATION = "5b0b8f8e-3c43-4d55-8a3e-2f4f6f0c9a11";
 const action = { id: "rec", name: "Record", steps: [{ kind: "hotkey" as const, key: "f9", ctrl: false, alt: false, shift: false, meta: false }], off: [{ kind: "hotkey" as const, key: "f10", ctrl: false, alt: false, shift: false, meta: false }] };
 
 describe("device actions", () => {
+    it("mutes Polaris, Discord and another app with one press, and unmutes them with the next", async () => {
+        const { log, runner, sleep } = fakes();
+        const mute = deviceActionSchema.parse({
+            id: "mute-all",
+            name: "Mute everywhere",
+            steps: [{ kind: "polaris", action: "call.mic" }, { kind: "discord", op: "mute", to: "on" }, { kind: "hotkey", key: "space", ctrl: true, shift: true }],
+            off: [{ kind: "polaris", action: "call.mic" }, { kind: "discord", op: "mute", to: "off" }, { kind: "hotkey", key: "space", ctrl: true, shift: true }]
+        });
+        expect(await runSteps(mute.steps, runner, sleep)).toBe(true);
+        expect(await runSteps(mute.off!, runner, sleep)).toBe(true);
+        expect(log).toEqual(["0 call call.mic", "0 discord mute on", "0 key space", "0 call call.mic", "0 discord mute off", "0 key space"]);
+        expect(describeStep({ kind: "discord", op: "deafen", to: "toggle" })).toBe("Discord: switch deafen");
+        expect(describeStep({ kind: "discord", op: "mute", to: "on" })).toBe("Discord: turn on mute");
+        expect(describeStep({ kind: "discord", op: "leave", to: "toggle" })).toBe("Leave the Discord voice channel");
+    });
+
+    it("runs a command and typed text as steps of a macro", async () => {
+        const { log, runner, sleep } = fakes();
+        const ok = await runSteps([{ kind: "command", line: "echo hi", shell: "system", window: false }, { kind: "text", text: "hello" }], runner, sleep);
+        expect(ok).toBe(true);
+        expect(log).toEqual(["0 command system echo hi", "0 type hello"]);
+    });
+
+    it("refuses a command step with nothing in it, and a typed text that is empty", () => {
+        expect(deviceActionSchema.safeParse({ id: "a", name: "A", steps: [{ kind: "command", line: "   " }] }).success).toBe(false);
+        expect(deviceActionSchema.safeParse({ id: "a", name: "A", steps: [{ kind: "text", text: "" }] }).success).toBe(false);
+        expect(deviceActionSchema.parse({ id: "a", name: "A", steps: [{ kind: "command", line: "dir" }] }).steps[0]).toEqual({ kind: "command", line: "dir", shell: "system", window: false });
+    });
+
     it("names only the app's own actions a plugin's controls hold, for its screen", () => {
         const values = { button1: "call.mic", button2: "custom:obs", button3: "launcher:system:lock", button4: "custom:gone", press1: "custom:obs", brightness: 80, knob1: "games" };
         const names = heldActionNames(values, [{ id: "obs", name: "Start stream" }, { id: "other", name: "Unused" }], (entry) => (entry === "system:lock" ? "Lock" : undefined));
@@ -114,6 +147,9 @@ describe("device actions", () => {
         expect(windowsKeyCodes({ kind: "hotkey", key: "mediaPlayPause", ctrl: false, alt: false, shift: false, meta: false })).toEqual([0xb3]);
         expect(describeStep({ kind: "run", file: "C:\\obs.exe", args: ["--startrecording"] })).toBe('Run C:\\obs.exe with "--startrecording"');
         expect(describeStep({ kind: "hotkey", key: "m", ctrl: true, alt: false, shift: false, meta: false })).toBe("Press Ctrl+M");
+        expect(describeStep({ kind: "command", line: "shutdown /a", shell: "system", window: false })).toBe("Run this shell command: shutdown /a");
+        expect(describeStep({ kind: "command", line: "Get-Date", shell: "powershell", window: true })).toBe("Run this PowerShell command in a window: Get-Date");
+        expect(describeStep({ kind: "text", text: "gg\nwp" })).toBe('Type "gg\\nwp"');
         expect(describeStep({ kind: "automation", automation: AUTOMATION, label: "Lights off" })).toBe('Run the Polaris automation "Lights off"');
         expect(describeStep({ kind: "action", action: "chat.send", options: { conversationId: "c1", text: "hi" }, label: "Send a chat message" })).toBe('In Polaris: Send a chat message (conversationId: "c1", text: "hi")');
         expect(describeStep({ kind: "action", action: "deploy.restart", options: {}, label: "" })).toBe("In Polaris: deploy.restart");

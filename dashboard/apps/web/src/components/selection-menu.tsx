@@ -34,6 +34,7 @@ import {
     DropdownMenuTrigger,
     DropdownMenuSeparator,
     MenuExtrasProvider,
+    listenForRowMenus,
     MenuShortcut,
     useToast,
     type MenuExtra
@@ -44,7 +45,7 @@ import * as contextMenu from "@/lib/context-menu/target";
 import { PasteItems } from "@/components/context-menu-paste-items";
 import { useMenuPaste } from "@/lib/context-menu/use-menu-paste";
 import { canEdit, copyText, deleteSelection, isTextField } from "@/lib/context-menu/editing";
-import { usePolar } from "@/components/polar/polar-panel";
+import { usePolar } from "@/components/polar/polar-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TextTranslationOffer } from "@/lib/app-extensions/types";
 import { TextTranslationProvider, useTextTranslator } from "@/components/text-translation/provider";
@@ -261,6 +262,9 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
         const opened = menu;
         if (opened?.found.field) await menuPaste.paste(opened.found.field, { plain, restore: () => restore(opened) });
     };
+
+    // A right-click on a row opens its three-dot menu (`@polaris/ui` row-context-menu).
+    useEffect(() => listenForRowMenus(document), []);
 
     return (
         <MenuExtrasProvider value={extras}>

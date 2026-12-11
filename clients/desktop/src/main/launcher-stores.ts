@@ -22,7 +22,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import * as icons from "./launcher-icons";
-import { isGenericGameName } from "@polaris/core/generic-game-names";
+import { canonicalGameName, isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** Every path here is a Windows path from a store or the registry, whatever machine runs the code. */
 const { basename, isAbsolute, join, normalize, sep } = win32;
@@ -917,10 +917,10 @@ export function gameNameFromExe(exe: string): string {
     const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
     for (const part of parts.reverse()) {
         if (LIBRARY_FOLDER.test(part)) break;
-        if (!isGenericGameName(part)) return part;
+        if (!isGenericGameName(part)) return canonicalGameName(part);
     }
     const own = win32.basename(exe, win32.extname(exe));
-    return isGenericGameName(own) ? "" : own;
+    return isGenericGameName(own) ? "" : canonicalGameName(own);
 }
 
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */

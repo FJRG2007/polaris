@@ -18,6 +18,7 @@
  * line per venue beside the totals and a venue column in the export.
  */
 
+import { VoidLogPanel } from "./void-log-panel";
 import { CHANNELS, type Channel } from "../model/availability";
 import { BarsSkeleton, LinesSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { TOUCH } from "./touch";
@@ -240,7 +241,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                             <Input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => typeDay("to", e.target.value)} aria-invalid={badRange || undefined} />
                         </label>
                     </div>
-                    {badRange ? <p role="alert" className="text-sm text-destructive">{t("reports.badRange")}</p> : null}
+                    {badRange ? <p role="alert" className="text-sm text-danger-ink">{t("reports.badRange")}</p> : null}
                 </div>
             ) : null}
 
@@ -353,6 +354,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                         </div>
                     )}
                     {report ? <InvoiceBookPanel venueId={report.venue.id} preset={query.preset} from={query.from} to={query.to} zone={readerZone()} /> : null}
+                    {report ? <VoidLogPanel venueId={report.venue.id} start={report.range.start} end={report.range.end} money={money} /> : null}
                     {updatedAt ? (
                         <p className={cn(settingType.small, "text-muted-foreground")} role="status">
                             {t("reports.updated", { time: format.time(updatedAt) })}

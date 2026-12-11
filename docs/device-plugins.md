@@ -65,9 +65,9 @@ notice is not offered.
 ## Updates
 
 `clients/desktop/src/main/plugins/updates.ts` decides, `manager.ts` acts. With anything
-installed the catalog is looked at a minute after start and every 6 hours, a
+installed the catalog is looked at a minute after start and every hour, a
 failed look (offline, GitHub down) retried from 5 minutes, doubling up to the
-6 hours; opening the store or plugging a claimed device in looks too.
+hour; opening the store or plugging a claimed device in looks too.
 
 - A newer version that fits this app goes in by itself, the way the app updates
   itself, through the same signed, hashed, manifest-checked install. The setting
@@ -141,7 +141,14 @@ Each group is a screen of its own in the plugin's rail
 no group), Profiles, Custom actions, Import & export and Official software
 where they apply, and Details (`pluginSubapp` in `lib/apps.ts`, read from the
 manifest by `plugin-nav.ts`). The knobs' and the buttons' screens both draw the
-device, each with its own controls selected first.
+device, each with its own controls selected first; a plugin with a `dials` or
+`buttons` group draws the same device on General too, so every control is
+reachable from the first screen. Picking a knob or a button there selects
+every setting that belongs to it together - a knob's turn and press, its own
+picture, off picture and name; a button and what holding it runs - instead of
+one at a time. Picking the screen (when the manifest has a `screen` or `look`
+group, past what a selected knob already owns) selects that group's settings
+the same way, inline beside the drawing.
 
 An `action` setting is picked from categories (`action-catalog.ts`): Polaris
 calls, the device's own, the apps its own actions reach, custom actions,
@@ -162,6 +169,8 @@ language.
 ## Profiles
 
 A manifest with `"profiles": true` gets profiles, the way Stream Deck and Hercules' own software keep them: several sets of the plugin's **grouped** settings (a setting with no `group` stays one for all profiles). The host does all of it; the plugin only ever receives the values of the profile in use through `start`/`settings`, so a plugin needs no code for it.
+
+The host tells every plugin when the computer is locked or unlocked (Win+L, the macOS lock, a Linux session lock): `locked` on `start`, then `{type: "locked", on}` on each change (`clients/desktop/src/main/plugins/screen-lock.ts`). A device with a screen can stop showing what it shows; the Stream 100 shows the Polaris logo, the person's picture, or its page as before (`lockScreen`). While the computer is locked, a button that names a custom action or a launcher entry runs nothing; a call action still runs.
 
 - **Storage.** Default is the settings file every install already has (`settings/<id>.json`), unchanged, so an install from before profiles keeps everything as Default and an older app reads and writes exactly what it did. The other profiles, their rules and a hand pick live beside it in `settings/<id>.profiles.json` (read through `readPluginProfiles`, which drops broken entries and refits values that no longer fit). Uninstalling removes both.
 - **Editing.** The page's picker offers Automatic, Default and every profile. Picking one uses it by hand; the settings drawn below always change the profile in use, as Stream Deck's editor changes the profile it shows. New (the plugin's defaults), Duplicate (a copy of the profile in use), Rename and Delete use the page's own dialogs; Default cannot be renamed or deleted. Up to 16 profiles besides Default.
@@ -227,6 +236,20 @@ origin) and speaks `postMessage` (`apps/web/src/lib/device-plugin-view.ts`):
   with no driver of its own). The setup itself is a requirement (below), not a
   setting.
 
+The Hercules Stream 100 view (`hercules-stream100/any/view/`) also carries the
+program panel: the running programs from `programs.look` (searchable, a letter
+badge each, a dot when one is playing) beside a zone per category (Calls,
+Music, Games, Browser, System, Other) and per knob. A zone lists what counts
+there automatically, what was added by hand, and what was taken out (struck
+through; a click restores it). Dragging a program onto a zone puts it there;
+dragging it back to the list or pressing its `x` takes it out; without a mouse,
+pick a chip and press "Put here". Every change rewrites the `programs` setting
+through `settings.set` in the device's own syntax (`2: Spotify`, `games+: javaw`,
+`music-: Discord`, at most 16 programs a list and 200 characters), and is put
+back when the app refuses it. The rules live in `programs.js`, apart from the
+drawing, so they are tested (`clients/desktop/test/main/plugins/hercules-programs.test.ts`).
+The Games zone points to Account > Privacy, where a game is added to show in your status.
+
 ## Requirements and host actions
 
 A manifest may list, per platform, what the client sets up for the plugin to
@@ -262,7 +285,8 @@ An `action` setting (a lit button, or a knob press on the Stream 100) can name m
 `launcher:<entry>` runs a launcher entry (`system:<command>` or
 `page:/<path>`). Custom actions follow Stream Deck's System actions and Multi
 Action: steps that open a file or folder, open a website, run a program with an
-argument list, press a hotkey, run a launcher entry or a Polaris call action,
+argument list, press a hotkey, run a command line (the system's shell or PowerShell), mute, deafen or leave in Discord,
+type text into the program in front, run a launcher entry or a Polaris call action,
 run an automation or a Polaris action, and waits between them (10 s each, 60 s in all, 50 steps). With a second list
 (`off`) the action has two states and each press runs the other one (Multi
 Action Switch, Hotkey Switch). Schemas: `deviceActionSchema` in

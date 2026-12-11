@@ -58,8 +58,11 @@ export async function registerNode(): Promise<void> {
     // The AI provider catalog: seeded from code and read into memory before
     // the first run asks which key a model needs. Never throws; a store that
     // cannot be read leaves the seed table in place.
-    const { ensureProviderCatalog } = await import("./lib/integrations/provider-catalog");
-    void ensureProviderCatalog();
+    // Then the signed provider feed, behind it, so a provider published after
+    // this image was built is offered without an update.
+    const { ensureProviderCatalog, refreshCuratedProviders } =
+        await import("./lib/integrations/provider-catalog");
+    void ensureProviderCatalog().then(() => refreshCuratedProviders());
     // The release list and store listings Downloads draws from, read once now so
     // the first visit after a restart - which an update is - paints from memory
     // instead of waiting on GitHub. Never throws.
@@ -199,14 +202,19 @@ export async function registerNode(): Promise<void> {
             try {
                 await runAnnotationSweep();
             } catch (error) {
-                console.error("polaris: the sealed conversations' reaction and vote sweep failed:", error);
+                console.error(
+                    "polaris: the sealed conversations' reaction and vote sweep failed:",
+                    error
+                );
             } finally {
                 running = false;
             }
         };
         void pass();
         setInterval(() => void pass(), 10 * 60 * 1000).unref();
-    }).catch((error) => console.error("polaris: could not start the chat history migration:", error));
+    }).catch((error) =>
+        console.error("polaris: could not start the chat history migration:", error)
+    );
 
     // The key the media server signs with, minted here rather than by the
     // installer: .env is only ever written by a script and an installed Polaris
@@ -220,6 +228,32 @@ export async function registerNode(): Promise<void> {
     await ensureCallKey().catch((error) =>
         console.error("polaris: could not prepare the call server key:", error)
     );
+
+    // The remote desktop gateway reports healthy only once this key is on the
+    // volume they share, and until then the edge keeps desktop sessions on this
+    // container. Minted at boot so the gateway takes them from the first one.
+    const { ensureDesktopGatewayKey } = await import("./lib/remote-desktops-gateway-key");
+    void ensureDesktopGatewayKey().catch((error) =>
+        console.error("polaris: could not prepare the remote desktop gateway key:", error)
+    );
+
+    // An update recreates the gateway alongside this container, off the sealed
+    // network of every tailnet connector; starting each running one again, with
+    // the image it already has, puts both back. Once the gateway has had time to
+    // come up, and once more later for one that came up slow.
+    const { rejoinTailnetConnectors } = await import("./lib/remote-desktops-host");
+    for (const delay of [60_000, 5 * 60_000]) {
+        setTimeout(
+            () =>
+                void rejoinTailnetConnectors().catch((error: unknown) =>
+                    console.error(
+                        "polaris: could not bring the network connectors back within the gateway's reach:",
+                        error
+                    )
+                ),
+            delay
+        ).unref();
+    }
 
     // Chat's live changes reach the other dashboard replicas, and theirs reach
     // this one, from boot: a replica that has no stream open yet still has
@@ -254,9 +288,14 @@ export async function registerNode(): Promise<void> {
     const { purgeGenericGames } = await import("./lib/presence-activity/service");
     void purgeGenericGames()
         .then(({ activities }) => {
-            if (activities > 0) console.log(`polaris: removed ${activities} game card(s) named after a folder or a runtime`);
+            if (activities > 0)
+                console.log(
+                    `polaris: removed ${activities} game card(s) named after a folder or a runtime`
+                );
         })
-        .catch((error) => console.error("polaris: could not remove the games named after a folder:", error));
+        .catch((error) =>
+            console.error("polaris: could not remove the games named after a folder:", error)
+        );
 
     // A password kept under any id but its account's is refused at sign-in with
     // the right password; whatever wrote it (an old install, a transfer from
@@ -264,7 +303,8 @@ export async function registerNode(): Promise<void> {
     const { repairCredentialAccounts } = await import("@polaris/auth");
     void repairCredentialAccounts()
         .then((count) => {
-            if (count > 0) console.log(`polaris: pointed ${count} password(s) back at their account`);
+            if (count > 0)
+                console.log(`polaris: pointed ${count} password(s) back at their account`);
         })
         .catch((error) => console.error("polaris: could not check the stored passwords:", error));
 
@@ -278,7 +318,9 @@ export async function registerNode(): Promise<void> {
             const { publishAccessChange } = await import("./lib/access-live");
             publishAccessChange();
         })
-        .catch((error) => console.error("polaris: could not store the ready-made policies:", error));
+        .catch((error) =>
+            console.error("polaris: could not store the ready-made policies:", error)
+        );
 
     // Whether this container serves the code Polaris built: its files against
     // the signed manifest of its build (lib/integrity/self-check). A minute in,

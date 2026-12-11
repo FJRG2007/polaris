@@ -90,7 +90,7 @@ describe("hospitality service first load", () => {
         db.venues = [];
         db.open();
         const view = await readServiceScreen(null);
-        expect(view).toEqual({ menu: { venues: [], venueId: null, categories: [], products: [], modifierSets: [] }, service: null });
+        expect(view).toEqual({ menu: { venues: [], venueId: null, categories: [], products: [], modifierSets: [], assignOrg: null }, service: null });
         expect(db.started).not.toContain("rooms");
     });
 });

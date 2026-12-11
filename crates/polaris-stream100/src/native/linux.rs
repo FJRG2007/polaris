@@ -126,6 +126,7 @@ impl AudioSessions for Pulse {
                         .parse()
                         .unwrap_or(0),
                     system: text(input.props.get(Prop::MediaRole)) == "event",
+                    idle: false,
                     volume: level(&input.cvolume),
                     muted: input.muted,
                     program,

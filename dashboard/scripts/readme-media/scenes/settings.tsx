@@ -9,7 +9,14 @@ import { TEAM, VIEWER } from "../fixtures/people";
 import { SecurityView } from "@/app/(app)/account/security/security-view";
 import { UpdatesView } from "@/app/(app)/admin/updates/updates-view";
 import { RolesAdmin } from "@/app/(app)/admin/roles/roles-admin";
-import { DEFAULT_ROLES, PERMISSIONS, expandPermissions, type Permission } from "@polaris/core";
+import { DEFAULT_POLICY } from "@/lib/two-factor-policy";
+import {
+    DEFAULT_ROLES,
+    PERMISSIONS,
+    expandPermissions,
+    knownPermissions,
+    type Permission
+} from "@polaris/core";
 import type { RoleView } from "@/lib/role-service";
 import { UsersAdmin } from "@/app/(app)/admin/users/users-admin";
 import {
@@ -43,6 +50,8 @@ export const settings = defineScene({
                 <UpdatesView
                     initialPolicy={{ mode: "daily", at: "05:00" }}
                     initialSource="image"
+                    quietHour={4}
+                    canInstall
                     deployment={DEPLOYMENT}
                 />
             </div>
@@ -69,6 +78,9 @@ export const accountSecurity = defineScene({
                 <SecurityView
                     part="sign-in"
                     account={VIEWER.email}
+                    autoPasskey={false}
+                    twoFactorPolicy={DEFAULT_POLICY}
+                    vaultHere
                     newDeviceGraceDays={3}
                     hasPin
                     idleLockMinutes={15}
@@ -181,6 +193,8 @@ export const settingsRoles = defineScene({
                         role(4, "viewer", 1),
                         role(5, "guest", 3)
                     ]}
+                    // Every app is installed here, so every permission is listed.
+                    listed={knownPermissions()}
                 />
             </div>
         </Chrome>

@@ -33,6 +33,7 @@ import {
     ContextMenuTrigger,
     useToast
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long the tick stays after a copy. Long enough to be seen, short enough
  *  that the button is a copy button again before anybody reaches for it twice. */
@@ -81,7 +82,7 @@ export function AddressChip({
     const copy = useCallback(() => {
         void (async () => {
             try {
-                await navigator.clipboard.writeText(entry.address);
+                await writeClipboardText(entry.address);
                 setCopied(true);
                 setTimeout(() => setCopied(false), COPIED_MS);
             } catch {

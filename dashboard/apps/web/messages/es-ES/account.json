@@ -128,6 +128,7 @@
         "downloads": "Descargas"
     },
     "errors": {
+        "checkProfile": "Elige un perfil de cliente de la lista.",
         "unsupportedChoice": "Opción no admitida.",
         "unsupportedSize": "Tamaño no disponible",
         "notAPresence": "No es un estado válido",
@@ -486,6 +487,43 @@
                 "none": "Nada",
                 "read": "Leer",
                 "write": "Leer y editar"
+            },
+            "quick": {
+                "full": "Total",
+                "read": "Solo lectura",
+                "none": "Nada"
+            },
+            "custom": "A medida",
+            "quickOf": "{group}: elección rápida",
+            "requested": "Solicitado",
+            "dangerous": "Sensible",
+            "dangerousHint": "Mueve dinero, borra registros o cambia ajustes",
+            "domainOf": "Acceso a {group}",
+            "domainLevel": {
+                "edit": "Editar",
+                "view": "Ver",
+                "none": "Nada"
+            },
+            "general": "General",
+            "more": "+{count} más",
+            "fewer": "Ver menos",
+            "domains": {
+                "menu": "Carta",
+                "orders": "Pedidos",
+                "reservations": "Reservas",
+                "customers": "Clientes",
+                "staff": "Personal",
+                "stock": "Stock",
+                "cash": "Caja",
+                "settings": "Ajustes",
+                "reports": "Informes",
+                "payments": "Pagos",
+                "venues": "Locales",
+                "selforder": "Autopedido",
+                "floor": "Sala",
+                "printing": "Impresión",
+                "refunds": "Reembolsos",
+                "clock": "Fichaje"
             }
         },
         "reference": {
@@ -1002,6 +1040,69 @@
             "maskAddresses": "Ocultar",
             "maskedHint": "Direcciones mostradas por su red (/24, /48).",
             "revealFailed": "No se cargaron las direcciones completas. Reinténtalo."
+        },
+        "polar": {
+            "tokens": {
+                "title": "Tokens de URL",
+                "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
+                "new": "Nuevo token",
+                "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
+                "empty": "No hay tokens de URL.",
+                "revokeTitle": "¿Revocar {name}?",
+                "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
+            },
+            "profiles": {
+                "title": "Perfiles de cliente",
+                "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
+                "new": "Nuevo perfil",
+                "editTitle": "Editar perfil",
+                "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
+                "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
+                "label": "Perfil",
+                "none": "Sin perfil",
+                "noRules": "Aún sin reglas",
+                "hasPrompt": "Prompt impuesto",
+                "pinned": "Siempre {model}",
+                "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
+                "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
+                "prompt": "Prompt de sistema",
+                "promptPlaceholder": "Eres el asistente de...",
+                "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
+                "model": "Modelo",
+                "anyModel": "El que pida el cliente",
+                "monthlyTokens": "Tokens al mes",
+                "monthlyRequests": "Peticiones al mes",
+                "noCap": "Sin límite",
+                "deleteTitle": "¿Eliminar {name}?",
+                "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
+            },
+            "secret": {
+                "title": "Cópialo ahora",
+                "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
+                "tokenOpenai": "Dirección compatible con OpenAI",
+                "tokenOllama": "Dirección Ollama"
+            },
+            "lastUsed": "Usada <time></time>",
+            "neverUsed": "Nunca usada",
+            "notLive": "Revocada o caducada",
+            "name": "Nombre",
+            "edit": "Editar",
+            "delete": "Eliminar",
+            "revoke": "Revocar",
+            "create": "Crear",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "done": "Hecho",
+            "errors": {
+                "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno.",
+                "invalid": "Revisa el formulario e inténtalo de nuevo."
+            },
+            "title": "Polar como API",
+            "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
+            "keyProfile": {
+                "title": "Perfil de cliente Polar",
+                "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
+            }
         }
     },
     "connections": {
@@ -1270,8 +1371,10 @@
         },
         "soundboard": {
             "title": "Botonera",
-            "intro": "Lo fuerte que suenan para ti los sonidos de otros. Al 0% aún ves el emoji.",
-            "volume": "Volumen de sonidos"
+            "intro": "Cómo suenan para ti los sonidos de otros, en todos tus dispositivos. Aún ves el emoji.",
+            "volume": "Volumen de sonidos",
+            "play": "Reproducir sonidos",
+            "playNote": "Apagado silencia todos los sonidos y guarda tu volumen."
         }
     },
     "domains": {
@@ -1669,7 +1772,8 @@
     "aiKeys": {
         "page": {
             "title": "Proveedores IA",
-            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue."
+            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue.",
+            "marketLink": "Hay más modelos, de catálogos públicos, en el <link>mercado de modelos</link>."
         },
         "keys": {
             "title": "Tus claves de proveedor",
@@ -1840,7 +1944,8 @@
             "badPaste": "No es la dirección que dio DigitalOcean. Entra otra vez.",
             "denied": "Se canceló el acceso.",
             "gone": "El acceso caducó. Empieza de nuevo.",
-            "invalid": "Faltan datos o no son válidos."
+            "invalid": "Faltan datos o no son válidos.",
+            "keepStored": "Vacío para conservar"
         }
     },
     "dns": {
@@ -2657,191 +2762,6 @@
             "tooMany": "Abierto demasiadas veces desde aquí. Prueba en unos minutos."
         }
     },
-    "computers": {
-        "page": {
-            "title": "Tus equipos",
-            "intro": "Los equipos que vincules aquí ejecutan sesiones de Polar Code con sus propias herramientas.",
-            "noAccess": "Tu cuenta no puede iniciar sesiones de agentes ni vincular equipos."
-        },
-        "pair": {
-            "button": "Vincular equipo",
-            "title": "Vincular equipo",
-            "close": "Cerrar",
-            "description": "Las sesiones pueden ejecutarse en un equipo tuyo con Polaris Desktop.",
-            "stepInstall": "Instala Polaris Desktop en ese equipo.",
-            "stepSignIn": "Ábrelo e inicia sesión con esta cuenta.",
-            "stepUse": "En Tus equipos, pulsa Usar este equipo.",
-            "after": "Aparece en esta lista en cuanto queda vinculado.",
-            "download": "Bajar Polaris Desktop"
-        },
-        "list": {
-            "empty": "Aún no hay equipos. Vincula uno para usarlo.",
-            "online": "En línea",
-            "offline": "Apagado",
-            "lastSeen": "Visto",
-            "neverSeen": "Nunca conectado",
-            "version": "Runner {version}",
-            "signedOut": "Sin sesión iniciada en este equipo",
-            "signedOutShort": "sin sesión",
-            "actions": "Acciones de {name}"
-        },
-        "rename": {
-            "button": "Renombrar",
-            "title": "Renombrar equipo",
-            "label": "Nombre",
-            "save": "Guardar"
-        },
-        "revoke": {
-            "title": "¿Olvidar {name}?",
-            "description": "Se desconecta ya y debe vincularse de nuevo. Sus sesiones acabadas se quedan.",
-            "confirm": "Olvidar"
-        },
-        "errors": {
-            "pair": "No se pudo crear un código. Reinténtalo.",
-            "gone": "Ese equipo ya no está vinculado.",
-            "name": "Usa un nombre de 1 a 60 caracteres."
-        },
-        "here": {
-            "title": "Este equipo",
-            "unpaired": "Aún sin vincular",
-            "use": "Usar este equipo",
-            "state": {
-                "connecting": "Conectando",
-                "online": "Listo para sesiones",
-                "offline": "Reconectando",
-                "unpaired": "Revincúlalo",
-                "outdated": "Actualiza Polaris en este equipo",
-                "replaced": "Abierto en otra ventana",
-                "stopped": "Sin conexión"
-            },
-            "errors": {
-                "code": "Ese código no funcionó. Inténtalo de nuevo.",
-                "offline": "No se pudo contactar con Polaris. Reintenta.",
-                "storage": "Este equipo no puede guardar el acceso seguro.",
-                "limited": "Demasiados intentos. Espera unos minutos.",
-                "refused": "Esta ventana no puede vincular el equipo."
-            }
-        },
-        "local": {
-            "button": "Modelos locales",
-            "title": "Modelos locales en {name}",
-            "intro": "Los modelos que sirven Ollama, LM Studio, vLLM o llama.cpp en este equipo aparecen en Polar mientras está en línea.",
-            "none": "Aún no hay servidor de modelos en este equipo.",
-            "models": "{count, plural, one {# modelo} other {# modelos}}",
-            "lanLabel": "Buscar también en estas direcciones de red",
-            "lanHint": "Solo direcciones privadas, como 192.168.1.20. No se accede a nada más de tu red.",
-            "add": "Añadir",
-            "remove": "Quitar {host}",
-            "invalid": "Escribe una IP privada, como 192.168.1.20.",
-            "offline": "Este equipo está sin conexión. Abre Polaris en él y reinténtalo.",
-            "servers": {
-                "ollama": "Ollama",
-                "lmstudio": "LM Studio",
-                "vllm": "vLLM",
-                "llamacpp": "llama.cpp"
-            }
-        },
-        "install": {
-            "title": "Instalar modelos",
-            "update": "Actualiza Polaris Desktop en este equipo para instalar modelos desde aquí.",
-            "invalid": "Ese paso no está disponible para este modelo.",
-            "measuring": "Comprobando la memoria y la tarjeta gráfica de este equipo...",
-            "memory": "{size} de memoria",
-            "gpu": "{name} ({size})",
-            "noGpu": "Sin GPU útil",
-            "disk": "{size} libres",
-            "runtime": {
-                "none": "Ollama se instala con el primer modelo.",
-                "ready": "Ollama {version} está en marcha.",
-                "stopped": "Ollama {version} está instalado, sin arrancar.",
-                "own": "Se usa el Ollama que ya tiene este equipo.",
-                "removing": "Quitando Ollama...",
-                "remove": "Quitar Ollama",
-                "removeHint": "Se borran de este equipo Ollama y los modelos que descargó Polaris."
-            },
-            "steps": {
-                "download": "Descargando Ollama...",
-                "verify": "Comprobando la descarga...",
-                "install": "Instalando Ollama...",
-                "pull": "Descargando...",
-                "paused": "En pausa.",
-                "failed": "Ha fallado.",
-                "done": "Listo."
-            },
-            "failures": {
-                "offline": "La descarga se detuvo. Revisa la conexión de este equipo y vuelve a intentarlo.",
-                "checksum": "La descarga llegó dañada. Vuelve a intentarlo.",
-                "disk": "No hay espacio libre suficiente en este equipo.",
-                "unsupported": "Ollama no funciona en el sistema de este equipo.",
-                "blocked": "Algo en este equipo bloqueó la instalación, como un antivirus.",
-                "install": "Ollama no arrancó en este equipo. Vuelve a intentarlo.",
-                "registry": "La biblioteca de modelos no respondió. Inténtalo más tarde.",
-                "not-found": "Este modelo ya no está publicado."
-            },
-            "fit": {
-                "fits": "Va bien",
-                "slow": "Va lento",
-                "no": "Muy grande"
-            },
-            "placement": {
-                "gpu": "En la GPU",
-                "split": "GPU y CPU",
-                "cpu": "En la CPU"
-            },
-            "uses": {
-                "chat": "Chat",
-                "code": "Código",
-                "reasoning": "Razonamiento",
-                "vision": "Imágenes"
-            },
-            "tools": "Usa funciones",
-            "speed": "unos {rate} tokens/s",
-            "params": "{count}B parámetros",
-            "download": "{size} de descarga",
-            "tooLarge": "Demasiado grande para la memoria de este equipo.",
-            "install": "Instalar",
-            "resume": "Reanudar",
-            "retry": "Reintentar",
-            "use": "Usar en Polar",
-            "pause": "Pausar {name}",
-            "cancel": "Cancelar {name}",
-            "remove": "Borrar {name}",
-            "keep": "Dejar",
-            "delete": "Borrar",
-            "installed": "Instalado",
-            "paused": "En pausa",
-            "starting": "Iniciando...",
-            "showAll": "Ver los {count} modelos",
-            "showFitting": "Solo lo que va aquí",
-            "server": {
-                "measuring": "Comprobando la memoria y la tarjeta gráfica de este servidor...",
-                "tooLarge": "Demasiado grande para la memoria de este servidor.",
-                "turnOn": "Encender",
-                "runtime": {
-                    "none": "El servidor de modelos está apagado. Enciéndelo para descargar modelos aquí.",
-                    "remove": "Quitar servidor",
-                    "removeHint": "El servidor de modelos y sus modelos se borran de este servidor."
-                },
-                "failures": {
-                    "offline": "La descarga se detuvo. Revisa la conexión de este servidor y vuelve a intentarlo.",
-                    "disk": "No hay espacio libre suficiente en este servidor.",
-                    "unsupported": "Ollama no funciona en el sistema de este servidor.",
-                    "blocked": "Algo en este servidor bloqueó la instalación.",
-                    "install": "El servidor de modelos no arrancó en este servidor. Vuelve a intentarlo."
-                },
-                "errors": {
-                    "gone": "Este servidor ya no está conectado.",
-                    "public": "La dirección de este servidor es pública y el servidor de modelos no pide inicio de sesión, así que no se encendió. Polaris necesita una dirección privada para él.",
-                    "unknown": "Polaris aún no conoce la dirección de esta máquina. Vuelve a intentarlo en un minuto.",
-                    "swarm": "Este servidor ejecuta los servicios como pila de swarm, que publicaría el servidor de modelos en todas las direcciones. No se encendió.",
-                    "exists": "El servidor de modelos ya está encendido.",
-                    "absent": "Enciende primero el servidor de modelos.",
-                    "disk": "No hay espacio libre suficiente en este servidor.",
-                    "unreachable": "El servidor de modelos no responde. Vuelve a intentarlo en un momento."
-                }
-            }
-        }
-    },
     "openInApp": {
         "title": "Abrir enlaces en la app de Polaris",
         "body": "Un enlace de Polaris que abras en el navegador se abre en la app de escritorio o del móvil, en los dispositivos donde hayas iniciado sesión en la app.",
@@ -3013,6 +2933,34 @@
             "windows": "Windows",
             "macos": "macOS",
             "linux": "Linux"
+        },
+        "pages": {
+            "title": "Páginas",
+            "numbered": "Página {page}",
+            "add": "Añadir página",
+            "rename": "Renombrar",
+            "renameTitle": "Renombrar la página {page}",
+            "nameLabel": "Nombre",
+            "nameHint": "Déjalo vacío para mostrar el número de página.",
+            "nameLong": "Usa {max} caracteres o menos.",
+            "full": "Un dispositivo admite hasta {max} páginas.",
+            "first": "Ya es la primera página.",
+            "last": "Ya es la última página.",
+            "moveLeft": "Mover a la izquierda",
+            "moveRight": "Mover a la derecha",
+            "duplicate": "Duplicar",
+            "delete": "Eliminar",
+            "only": "La única página no se puede eliminar.",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteBody": "Sus teclas se van con ella.",
+            "error": {
+                "update": "Actualiza Polaris para escritorio para cambiar las páginas.",
+                "not-found": "Esa página ya no existe.",
+                "full": "Este dispositivo ya tiene todas las páginas que admite.",
+                "last": "La única página no se puede eliminar.",
+                "name": "Ese nombre es demasiado largo.",
+                "failed": "Las páginas no cambiaron. Inténtalo de nuevo."
+            }
         },
         "profiles": {
             "title": "Perfiles",
@@ -3232,6 +3180,12 @@
                 "url": "Dirección web",
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
+                "command": "Comando",
+                "shell": "Ejecutar con",
+                "window": "Mostrar su ventana",
+                "text": "Texto a teclear",
+                "discordOp": "Discord",
+                "discordTo": "Ponerlo",
                 "key": "Tecla",
                 "ms": "Milisegundos",
                 "automation": "Automatización",
@@ -3242,11 +3196,28 @@
                 "website": "Abrir una web",
                 "run": "Abrir programa",
                 "hotkey": "Pulsar un atajo",
+                "command": "Ejecutar comando",
+                "text": "Escribir texto",
+                "discord": "Discord",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
                 "automation": "Lanzar automatización",
                 "action": "Acción de Polaris",
                 "delay": "Esperar"
+            },
+            "discord": {
+                "mute": "Silenciar",
+                "deafen": "Ensordecerme",
+                "leave": "Salir del canal de voz",
+                "to": {
+                    "toggle": "Alternar al pulsar",
+                    "on": "Activar",
+                    "off": "Desactivar"
+                }
+            },
+            "shell": {
+                "system": "Símbolo del sistema / shell",
+                "powershell": "PowerShell"
             },
             "modifier": {
                 "ctrl": "Ctrl",
@@ -3303,9 +3274,40 @@
             "more": "Más acciones",
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",
+            "whenHeld": "Mantener: {value}",
+            "screen": "Pantalla",
+            "target": "La acción que elijas de la lista va aquí",
             "swap": "Cambiar con",
             "holds": "{name}: {value}",
-            "page": "Página {index} de {count}, como en el aparato"
+            "page": "Página {index} de {count}, como en el aparato",
+            "programs": {
+                "title": "Programas de esta rueda",
+                "hintKnob": "Solo se mueven con esta rueda los programas de la lista.",
+                "hintCategory": "Los programas que cuentan aquí se detectan solos. Añade uno o exclúyelo.",
+                "search": "Buscar programas",
+                "loading": "Buscando programas",
+                "list": "{count} en la lista",
+                "excluded": "Excluido",
+                "playing": "Sonando",
+                "running": "Abierto",
+                "added": "Añadido",
+                "saved": "Guardado",
+                "automatic": "Automático",
+                "add": "Añadir",
+                "addNamed": "Añadir {name}",
+                "restore": "Restaurar",
+                "restoreNamed": "Restaurar {name}",
+                "remove": "Quitar",
+                "removeNamed": "Quitar {name}",
+                "exclude": "Excluir",
+                "excludeNamed": "Excluir {name}",
+                "noMatch": "Ningún programa coincide.",
+                "empty": "Aún no hay programas. Abre uno y aparecerá aquí.",
+                "unknown": "La app aún no informa de los programas abiertos. Añade uno por nombre.",
+                "full": "La lista está llena. Quita un programa antes.",
+                "typed": "Añadir por nombre",
+                "sources": "Solo se listan los programas abiertos y los guardados."
+            }
         },
         "look": {
             "choose": "Elegir imagen",
@@ -3345,6 +3347,9 @@
             "previewIntro": "Cambian estos ajustes:",
             "noChanges": "No cambia nada: son los ajustes en uso.",
             "change": "{before} -> {after}",
+            "onPage": "Página {page}: {label}",
+            "pagesAdded": "{count, plural, one {Se añadirá # página} other {Se añadirán # páginas}}.",
+            "pagesRenamed": "{count, plural, one {Se renombrará # página} other {Se renombrarán # páginas}}.",
             "unfit": "{count, plural, one {# valor del archivo no encaja} other {# valores del archivo no encajan}} con esta versión y se {count, plural, one {queda} other {quedan}} como {count, plural, one {está} other {están}}.",
             "pagesKept": "Polaris guarda {kept, plural, one {la primera página} other {las # primeras páginas}}. El archivo tenía {count}.",
             "notCarried": "No se trae",

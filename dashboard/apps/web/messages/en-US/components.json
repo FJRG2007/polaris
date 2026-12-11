@@ -22,6 +22,7 @@
             "spotify": "Listening to Spotify",
             "minecraft": "Playing on a server here",
             "playing": "Playing",
+            "using": "Using",
             "music": "Listening to music"
         },
         "by": "by {artist}",
@@ -31,7 +32,8 @@
         "trackPosition": "Track position",
         "short": {
             "listening": "Listening to {name}",
-            "playing": "Playing {name}"
+            "playing": "Playing {name}",
+            "using": "Using {name}"
         },
         "openInSpotify": "Play in Spotify",
         "fromStart": "Starts from the beginning, not in step with them.",
@@ -1504,7 +1506,9 @@
             "loading": "Loading providers...",
             "none": "Nothing matches that search.",
             "failed": "Providers couldn't be loaded. Try again.",
-            "more": "Show more",
+            "loadingMore": "Loading more providers...",
+            "moreFailed": "More providers couldn't be loaded.",
+            "retry": "Try again",
             "methods": {
                 "key": "Pay per use with an API key",
                 "login": "Use a plan you already pay for",
@@ -1667,7 +1671,23 @@
             "turnOff": "Turn off",
             "deleteTitle": "{count, plural, one {Delete # key?} other {Delete # keys?}}",
             "deleteBody": "{count, plural, one {Runs stop using it at once. This cannot be undone.} other {Runs stop using them at once. This cannot be undone.}}"
-        }
+        },
+        "lifecycle": {
+            "deprecated": "Deprecated",
+            "removed": "Removed",
+            "deprecatedNote": "{provider} is being retired. {reason} Your keys still work, but it is no longer offered for new ones.",
+            "removedNote": "{provider} was removed. {reason} Runs no longer use this key; it is kept so you can see it and move it.",
+            "moveTo": "Move to {replacement}.",
+            "reason": {
+                "shutdown": "The provider is shutting it down.",
+                "renamed": "It now goes by another name.",
+                "merged": "It joined another provider.",
+                "unsupported": "Polaris can no longer reach it the way it needs to.",
+                "unlisted": "The public model index no longer lists it."
+            }
+        },
+        "editHintCloud": "Change how it connects, or leave a field blank to keep what is stored.",
+        "cloudRaw": "This key was saved without its method and region, so it cannot work yet. Pick its method and fill the fields below."
     },
     "signinDialog": {
         "title": "Sign in to {tool}",
@@ -1680,6 +1700,7 @@
         "typeHere": "Type into it, then press enter",
         "nameHint": "What to call this account here. Leave it empty and Polaris names it after whoever it turns out to belong to.",
         "namePlaceholder": "Work subscription",
+        "nameTaken": "There is already a key by that name.",
         "copyIn": "When it prints your login, copy it in here. Polaris does not read it off the screen for you - storing the wrong line would not show up until a session failed to sign in.",
         "fileHint": "When the terminal says you are signed in, press Link it. Polaris keeps the login the tool saved, encrypted, and puts it back for any session that needs it.",
         "folderHint": "When the terminal says you are signed in, press Link it. This account keeps a folder of its own, and every session started on it uses that folder.",
@@ -1699,6 +1720,13 @@
         "ended": "The sign-in stopped before it finished. Start again for a new code.",
         "expired": "This sign-in expired. Start again for a new code.",
         "restart": "Start again",
+        "deviceSwitch": {
+            "notice": "Device code sign-in must be turned on in your ChatGPT security settings.",
+            "open": "Open ChatGPT security settings",
+            "offTitle": "Device code sign-in is off",
+            "offBody": "Turn on device code sign-in for Codex in your ChatGPT security settings, then try again.",
+            "retry": "Try again"
+        },
         "done": "Done",
         "fellBack": "The quick sign-in did not answer, so Polaris is running the tool's own sign-in instead.",
         "pasteStepOpen": "Open the sign-in page and approve it.",
@@ -1734,6 +1762,11 @@
             "gateway": "Gateways",
             "listed": "Index",
             "custom": "Yours"
+        },
+        "connected": "Connected",
+        "lifecycle": {
+            "deprecated": "Deprecated",
+            "removed": "Removed"
         }
     },
     "viewAs": {
@@ -1786,6 +1819,14 @@
             "breachResponse": {
                 "title": "Confirm it is you",
                 "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+            },
+            "ownershipTransfer": {
+                "title": "Confirm it is you",
+                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for two minutes."
+            },
+            "lowerSecurity": {
+                "title": "Confirm it is you",
+                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for two minutes."
             }
         }
     },
@@ -2724,5 +2765,20 @@
             "reason": "Reason",
             "error": "Error"
         }
+    },
+    "publicIpDomain": {
+        "title": "Polaris now has a domain: {domain}",
+        "body": "This page is open on the public IP, which only has a self-signed certificate. You sign in again on the domain.",
+        "switch": "Switch",
+        "dismiss": "Dismiss"
+    },
+    "headerScopes": {
+        "title": "Choose what to show",
+        "open": "Change what is shown: {current}"
+    },
+    "recentServers": {
+        "seeAll": "See all servers",
+        "hide": "Hide servers",
+        "local": "Played locally"
     }
 }

@@ -3,8 +3,8 @@
 /**
  * Which venue the hospitality screens work on, chosen in the app bar beside the
  * app switcher - the place a Deploy project, a firewall scope and an Analytics
- * site are chosen, and drawn the same way: `PagedPicker` in the bar where it has
- * room, the same control at the top of the page where it does not, never both.
+ * site are chosen, and handed to the bar as a scope so it is drawn the same way:
+ * inline where the bar has room, behind its compact button where it does not.
  *
  * The choice is the address's (`?venue=<id>`, `model/venue-choice`) and is kept
  * as this account's pick in this tab and on this browser, so a screen opened
@@ -15,10 +15,11 @@
  * with its +, as in Deploy's - and opens the dialog over the open screen.
  */
 
-import { Skeleton } from "@polaris/ui";
+import { Skeleton, dropAsyncOptions } from "@polaris/ui";
+import { onVenueSaved } from "./venue-events";
 import { useHospitalityT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { chosenVenue, memoryKey, rememberVenue, venueHref } from "./venue-choice";
 import { venueOptionsAction, venuePickAction } from "../actions/venues";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -55,20 +56,38 @@ function readPick(storage: Storage, key: string | null): VenuePick | null {
     return raw ? (JSON.parse(raw) as VenuePick) : null;
 }
 
+/**
+ * Whether a kept answer may stand in for the server's: one about the venue asked
+ * for now, a device's (which never changes), or - when nothing names a venue - the
+ * last one shown, which is what the server will most likely answer again. The
+ * server's answer still replaces it if it differs.
+ */
+function fits(pick: VenuePick | null, wanted: string | null): pick is VenuePick {
+    return pick !== null && (pick.locked || wanted === null || pick.venue?.id === wanted);
+}
+
 function cachedPick(wanted: string | null): VenuePick | null {
     try {
-        // Only an answer about the venue asked for now - or a device's, which never changes.
-        const fits = (pick: VenuePick | null) => pick !== null && (pick.locked || (wanted !== null && pick.venue?.id === wanted));
         const tab = readPick(window.sessionStorage, PICK_CACHE);
-        if (fits(tab)) return tab;
+        if (fits(tab, wanted)) return tab;
         const browser = readPick(window.localStorage, accountPickKey());
-        return fits(browser) ? browser : null;
+        return fits(browser, wanted) ? browser : null;
     } catch {
         return null;
     }
 }
 
+/**
+ * The answer this tab last showed, held in memory. Every screen of the app is a
+ * new page to the router, so the picker mounts again on each one; starting from
+ * this instead of from nothing is what keeps the bar from flashing a skeleton on
+ * every move (BUG-0362). Only ever written in the browser, after a mount, so the
+ * first render of a full page load still matches the server's.
+ */
+let shown: VenuePick | null = null;
+
 function keepPick(pick: VenuePick): void {
+    shown = pick;
     try {
         window.sessionStorage.setItem(PICK_CACHE, JSON.stringify(pick));
         const key = accountPickKey();
@@ -78,7 +97,10 @@ function keepPick(pick: VenuePick): void {
     }
 }
 
-/** The control's width in the bar and on the page: the standard's, beside Deploy's and the firewall's. */
+/** The picker's page cache: dropped when a venue is renamed, so its list names it the new way. */
+const OPTIONS_CACHE = "hospitality-venues";
+
+/** The control's width in the bar and in the narrow sheet: the standard's, beside Deploy's and the firewall's. */
 const CONTROL = "h-8 min-w-0 flex-1 font-medium tb-md:w-60 tb-md:min-w-[15rem] tb-md:flex-none";
 
 export function VenuePicker(props: { manager: boolean }) {
@@ -95,12 +117,16 @@ function Picker({ manager }: { manager: boolean }) {
     const pathname = usePathname();
     const search = useSearchParams();
     const asked = venueIdOrNull(search.get(VENUE_PARAM));
-    const [pick, setPick] = useState<VenuePick | null>(null);
+    const [pick, setPick] = useState<VenuePick | null>(() => (typeof window !== "undefined" && fits(shown, chosenVenue()) ? shown : null));
+
+    // Before paint, so a full page load shows the kept name rather than a frame of skeleton.
+    useLayoutEffect(() => {
+        const cached = cachedPick(chosenVenue());
+        if (cached) setPick((before) => before ?? cached);
+    }, []);
 
     useEffect(() => {
         const wanted = chosenVenue();
-        const cached = cachedPick(wanted);
-        if (cached) setPick(cached);
         let live = true;
         venuePickAction({ venueId: wanted })
             .then((answer) => {
@@ -124,6 +150,21 @@ function Picker({ manager }: { manager: boolean }) {
         };
     }, [asked]);
 
+    // A venue renamed in Settings, here or in another tab: the bar names it the new way at once (BUG-0331).
+    useEffect(
+        () =>
+            onVenueSaved((saved) => {
+                dropAsyncOptions(OPTIONS_CACHE);
+                setPick((before) => {
+                    if (!before?.venue || before.venue.id !== saved.id || before.venue.name === saved.name) return before;
+                    const next: VenuePick = { ...before, venue: { id: saved.id, name: saved.name } };
+                    keepPick(next);
+                    return next;
+                });
+            }),
+        []
+    );
+
     function choose(id: string, item: { id: string; name: string } | null) {
         if (id === NEW_VENUE_OPTION) {
             const params = new URLSearchParams(search.toString());
@@ -133,14 +174,16 @@ function Picker({ manager }: { manager: boolean }) {
         }
         if (id === pick?.venue?.id) return;
         rememberVenue(id);
-        setPick({ venue: { id, name: item?.name ?? "" }, locked: false });
+        const next: VenuePick = { venue: { id, name: item?.name ?? "" }, locked: false };
+        shown = next;
+        setPick(next);
         router.push(venueHref(pathname, search.toString(), id));
     }
 
     const control =
         pick === null ? (
             // The shape of the control that is coming, rather than a gap the bar closes and reopens.
-            <Skeleton className={CONTROL} />
+            <Skeleton className="h-8 w-28 tb-md:w-60" />
         ) : pick.locked ? (
             <span data-venue-locked="" className="min-w-0 truncate text-sm font-medium" title={pick.venue?.name ?? ""} aria-label={`${t("venue.pick")}: ${pick.venue?.name ?? ""}`}>
                 {pick.venue?.name ?? ""}
@@ -149,7 +192,7 @@ function Picker({ manager }: { manager: boolean }) {
             <PagedPicker<{ id: string; name: string }>
                 read={venueOptionsAction}
                 scope={{}}
-                cache="hospitality-venues"
+                cache={OPTIONS_CACHE}
                 value={pick.venue?.id ?? null}
                 selectedLabel={pick.venue?.name}
                 create={manager ? { value: NEW_VENUE_OPTION, label: t("venue.new") } : undefined}
@@ -162,17 +205,14 @@ function Picker({ manager }: { manager: boolean }) {
             />
         );
 
-    return (
-        <>
-            {/* In the top bar where there is room beside the app switcher, and at the
-                top of the page where there is not - the same control, never both. */}
+    // Nothing to choose yet, or nothing a linked device may choose: shown as it is at every width.
+    if (pick === null || pick.locked) {
+        return (
             <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden min-w-0 items-center gap-2 tb-md:flex">{control}</span>
-            </HeaderPortal>
-            <div data-venue-picker-page="" className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1.5 md:hidden under-tb-md:flex">
+                <span className="text-muted-foreground/40">/</span>
                 {control}
-            </div>
-        </>
-    );
+            </HeaderPortal>
+        );
+    }
+    return <HeaderPortal scopes={[{ key: "venue", label: t("venue.pick"), control, value: pick.venue?.name ?? "" }]} />;
 }

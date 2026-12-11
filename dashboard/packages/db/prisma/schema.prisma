@@ -33,6 +33,9 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    modelMarketPicks  ModelMarketPick[]
+    remoteNetworkPaths RemoteNetworkPath[]
+    remoteComputerRoutes RemoteComputerRoute[]
     chatGroupInvitesSent     ChatGroupInvite[] @relation("ChatGroupInviter")
     chatGroupInvitesReceived ChatGroupInvite[] @relation("ChatGroupInvitee")
     polarThreads      PolarThread[]
@@ -519,7 +522,8 @@ model User {
     clockStopwatch       ClockStopwatch?
     clockStopwatchLanes  ClockStopwatchLane[]
 
-    remoteSavedLogins RemoteSavedLogin[]
+    remoteSavedLogins        RemoteSavedLogin[]
+    remoteSessionPreferences RemoteSessionPreference[]
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
@@ -1188,11 +1192,19 @@ model AgentRunner {
     relayNode     String?
     connectedAt   DateTime?
     lastSeenAt    DateTime?
+    // A random key the desktop app keeps for this Polaris, so the computer
+    // pairing itself again lands on the same row instead of a new one. Null
+    // for a computer paired before it was kept. Not a credential.
+    deviceKey     String?
+    // Turned off by its owner: its credential is refused and it does not pair
+    // itself again until turned back on.
+    disabledAt    DateTime?
     createdAt     DateTime @default(now())
     updatedAt     DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+    @@unique([userId, deviceKey])
     @@index([userId])
 }
 
@@ -1670,6 +1682,16 @@ model UserSecurity {
     // case. Optional: making somebody write an essay while they are frightened is
     // how the switch does not get pressed.
     lockdownNote String?
+    // Advanced protection, which the owner enrolled in themselves. While set,
+    // every session must have been opened with a passkey or a security key -
+    // a password, an emailed link or a connected account no longer gets past
+    // the security-key step - no emailed sign-in link is sent, and the last two
+    // passkeys cannot be removed, so the account always keeps a spare.
+    advancedProtectionAt DateTime?
+    // Polar and the agents acting for this account may not reach the web or
+    // any outside service while this is on, so a page or a file carrying
+    // hidden instructions has nowhere to send what it reads.
+    polarLockdown Boolean @default(false)
     // Whether a session stops working when it turns up in a different browser or
     // on a different operating system than the one it was opened in.
     //
@@ -2249,6 +2271,17 @@ model SessionState {
     viewAsUserId String?  @db.Uuid
     viewAsRoleId String?  @db.Uuid
     viewAsAt     DateTime?
+    // Which physical browser or computer this session lives in, so a device
+    // reported lost on one account also reaches the other accounts signed in on
+    // it - and nothing anywhere else. browserMark is an HMAC under the instance's
+    // auth secret of the random HttpOnly cookie the browser holds (one per
+    // browser profile and host, shared by every account in it); machineMark is
+    // the same HMAC of the raw id Polaris Desktop claims. Neither is the value
+    // itself, so the database alone links no two accounts to a person. Null on a
+    // session not seen since they were recorded, which the lost-device screen
+    // says it cannot reach.
+    browserMark  String?
+    machineMark  String?
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -2261,6 +2294,9 @@ model SessionState {
     // The other half of the same question: a session that moved to the address
     // is recorded here rather than on the session row.
     @@index([ip])
+    // A lost device reaching the other accounts signed in on it.
+    @@index([browserMark])
+    @@index([machineMark])
 }
 
 // Why Polaris ended a session, for the browser that held it. The refusal can land
@@ -4720,10 +4756,15 @@ model InstalledApp {
     // installing | running | stopped | failed | removed
     status          String   @default("installing")
     installedById   String?  @db.Uuid
+    // The organization shelf it was installed on, or null for a personal one.
+    // Every install made before shelves existed stays null and so stays on its
+    // owner's personal shelf. Not a foreign key, like every other orgId here.
+    orgId           String?  @db.Uuid
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
     @@index([ownerId])
+    @@index([orgId])
     @@index([ownerId, name, id])
     @@index([name, id])
     @@index([createdAt, id])
@@ -7108,6 +7149,26 @@ model ConnectivitySample {
     @@index([at])
 }
 
+// One speed test of the line against a public endpoint, never one of the
+// operator's own servers. Kept 400 days; the normal reads the last 20 good ones.
+model ConnectivitySpeedTest {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    at              DateTime
+    ok              Boolean
+    // Started from the Test now button rather than the schedule.
+    manual          Boolean  @default(false)
+    downMbps        Float?
+    upMbps          Float?
+    idleLatencyMs   Float?
+    loadedLatencyMs Float?
+    // Bytes moved both ways, for the monthly budget.
+    bytes           BigInt   @default(0)
+    target          String
+    error           String?
+
+    @@index([at])
+}
+
 // The samples of one UTC hour, added up. Kept a year: the 90-day charts read
 // these, never the raw minutes.
 model ConnectivityHour {
@@ -7147,7 +7208,9 @@ model PublicIpChange {
 // large they may get are administrator settings rather than schema (see
 // ORGANIZATION_POLICY in @polaris/core).
 model Organization {
+    modelMarketPicks  ModelMarketPick[]
     cloudAccounts     CloudAccount[]
+    remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
     automationSecrets AutomationSecret[]
     automationFolders AutomationFolder[]
@@ -9306,11 +9369,15 @@ model AgentRepo {
     runs        AgentRun[]
     sessions    AgentSession[]
     sessionSchedules AgentSessionSchedule[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
     @@index([poolId])
+    @@index([orgId])
 }
 
 // What repositories inherit, decided once instead of on every repository.
@@ -9607,7 +9674,20 @@ model ModelProviderEntry {
     // free | trial, and its one-line note (never a number).
     freeKind         String?
     freeNote         String?
+    // A key the shared logo lookup knows, when it is not the slug.
+    logo             String?
+    // active | deprecated | removed. Deprecated still runs for whoever holds a
+    // key and is no longer offered to new connections; removed is handed to no
+    // run, and its stored keys stay readable.
+    status           String   @default("active")
+    // The day it changed (YYYY-MM-DD), why (a code the screens word), and the
+    // provider to move to.
+    statusSince      String?
+    statusReason     String?
+    replacedBy       String?
     // Lowercased name, slug and aliases, which the server-side search matches.
+    // Also carries a trigram index where the database has pg_trgm (created by
+    // the migration, not declared here, since it is optional).
     searchText       String   @default("")
     createdById      String?  @db.Uuid
     createdAt        DateTime @default(now())
@@ -9617,6 +9697,8 @@ model ModelProviderEntry {
     @@index([freeKind])
     @@index([source])
     @@index([rank, name])
+    // The picker's keyset pages: active rows, in listing order.
+    @@index([status, rank, name, slug])
 }
 
 // The public index's last download, as the provider refresh remembers it: the
@@ -9627,6 +9709,65 @@ model ModelProviderIndexState {
     etag        String?
     refreshedAt DateTime?
     providers   Int       @default(0)
+    lastError   String?
+    // For the signed provider feed (id "feed"): when the copy held was issued,
+    // so an older signed copy is never taken over a newer one.
+    issued      DateTime?
+    updatedAt   DateTime  @updatedAt
+}
+
+// One model in the Polar marketplace, kept from a public catalog (models.dev,
+// OpenRouter, the Hugging Face Hub). Numbers are the source's own: a null price,
+// speed or context means the source did not say, never a guess.
+model ModelMarketEntry {
+    // "source:modelId", so the same model from two sources stays two rows.
+    id           String    @id
+    source       String
+    modelId      String
+    maker        String    @default("")
+    name         String
+    description  String    @default("")
+    // Comma-wrapped lists (",text,image,") so a filter is a plain contains.
+    inputs       String    @default("")
+    outputs      String    @default("")
+    // text | voice | tts | stt | image | embedding | other
+    kind         String    @default("text")
+    contextTokens Int?
+    // USD per million tokens.
+    priceIn      Float?
+    priceOut     Float?
+    // Output tokens per second as the source published it, with where from.
+    tokensPerSec Float?
+    speedSource  String    @default("")
+    openWeights  Boolean   @default(false)
+    // Only ever set from the publisher's own tags or the model name.
+    uncensored   Boolean   @default(false)
+    license      String    @default("")
+    tags         String    @default("")
+    // Benchmark score where a source gives one (0-100), with its name.
+    score        Float?
+    scoreSource  String    @default("")
+    // Where Polaris can run it: ",bedrock,huggingface,vps,"
+    hosts        String    @default("")
+    downloads    Int       @default(0)
+    // Size in billions of parameters, read off the name; null when it names none.
+    paramsB      Float?
+    releasedAt   DateTime?
+    seenAt       DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@index([kind, releasedAt(sort: Desc), id])
+    @@index([paramsB])
+    @@index([source, seenAt])
+    @@index([openWeights, kind])
+    @@index([maker])
+}
+
+model MarketIndexState {
+    id          String    @id
+    etag        String?
+    refreshedAt DateTime?
+    models      Int       @default(0)
     lastError   String?
     updatedAt   DateTime  @updatedAt
 }
@@ -9840,6 +9981,9 @@ model AgentSessionSchedule {
     repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
     createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
+    // The organization whose shelf it was saved on; null is personal, which
+    // every schedule made before workspaces scoped them stays.
+    orgId     String?                   @db.Uuid
 
     @@index([enabled, nextRunAt])
     @@index([repoId])
@@ -9847,6 +9991,7 @@ model AgentSessionSchedule {
     // "My scheduled tasks", newest first, a page at a time.
     @@index([createdById, createdAt])
     @@index([targetSessionId])
+    @@index([orgId])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
@@ -10138,6 +10283,9 @@ model AgentSession {
     // which is how every session before environments ran.
     environmentId String?           @db.Uuid
     environment   AgentEnvironment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+    // The organization whose shelf it was started on; null is personal, which
+    // every session from before workspaces scoped them stays.
+    orgId         String?           @db.Uuid
 
     @@unique([tokenHash])
     @@index([repoId, createdAt])
@@ -10172,6 +10320,7 @@ model AgentSession {
     @@index([spawnedById])
     // Which live sessions run in an environment, asked before one is deleted.
     @@index([environmentId, state])
+    @@index([orgId])
 }
 
 // A URL that delivers whatever is posted to it, signed, into one session as a
@@ -12741,6 +12890,9 @@ model GameArt {
     // A 128px square WebP. Null when the store had no picture, so it is not
     // asked again until `fetchedAt` is old enough.
     image     Bytes?
+    // `app` when Steam lists it as an Application or a Tool (Wallpaper Engine,
+    // SteamVR), `game` otherwise; null until its PICS info answered.
+    kind      String?
     fetchedAt DateTime
 }
 
@@ -13376,6 +13528,10 @@ model Place {
     /// Both null until then, and sun automations wait for it.
     latitude       Float?
     longitude      Float?
+    /// The organization whose shelf this place is on, or null for the personal
+    /// shelf - every place made before places could belong to one. Stamped from
+    /// the open workspace when the place is created. Bare uuid.
+    orgId          String? @db.Uuid
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
@@ -13390,6 +13546,7 @@ model Place {
     panels      PlacePanel[]
 
     @@index([installedAppId])
+    @@index([orgId])
 }
 
 // A wall panel at a place: a grid of cards (a device, a room, a clock) drawn
@@ -17639,6 +17796,13 @@ model CloudServer {
     createdAt    DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
     destroyedAt  DateTime?
+    // The provider firewall: the ports the host firewall allows ("tcp:22"),
+    // the ports last applied at the provider, and how the last attempt went.
+    firewallWanted    String[]  @default([])
+    firewallPorts     String[]  @default([])
+    firewallSyncedAt  DateTime?
+    firewallError     String?
+    firewallAttemptAt DateTime?
 
     account CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
     host    Host?        @relation(fields: [hostId], references: [id], onDelete: SetNull)
@@ -18347,6 +18511,9 @@ model Ups {
     // is one event; and since when the UPS has not answered.
     lastFlags               String?
     commLostAt              DateTime?
+    // When losing the UPS is due to be told, while that is held back; null once
+    // told (or with nothing lost), so a restart neither drops it nor repeats it.
+    commNoticeAt            DateTime?
     // Energy: the price of a kWh in `currency` (null: no cost shown), and the
     // UPS's real power rating for one that does not report it.
     currency                String      @default("EUR")
@@ -18787,10 +18954,15 @@ model AgentEnvironment {
     updatedAt            DateTime  @updatedAt
     sessions             AgentSession[]
     defaults             AgentEnvironmentDefault[]
+    // The organization an organization-wide environment belongs to; null for a
+    // personal one, and for the organization-wide ones made before workspaces,
+    // which stay on the personal shelf.
+    orgId                String?   @db.Uuid
 
     @@index([ownerId, name])
     @@index([scope, name])
     @@index([repositories], type: Gin)
+    @@index([orgId])
 }
 
 // The environment one person's sessions start in when none is picked.
@@ -18861,8 +19033,12 @@ model PolarSkill {
     source       String   @default("custom")
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
+    @@index([orgId])
 }
 
 // An edit layered over a skill Polaris does not own the text of - a built-in
@@ -18926,9 +19102,13 @@ model PolarAgent {
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@unique([ownerId, name])
     @@index([shared])
+    @@index([orgId])
 }
 
 // A subagent a Polar chat turn started (`lib/polar/subagents`): a child run of
@@ -19007,8 +19187,12 @@ model PolarProject {
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
     memories     PolarMemory[]
+    // The organization whose shelf it was made on; null is personal, which
+    // every row made before workspaces scoped them stays.
+    orgId        String?       @db.Uuid
 
     @@index([ownerId, updatedAt(sort: Desc)])
+    @@index([orgId])
 }
 
 // One note Polar remembers about its person, in Claude Code's memory shape: a
@@ -20780,10 +20964,15 @@ model HospitalityCategory {
     translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
+    // When its products are sold, on top of each product's own (model/availability); null is always.
+    schedule  Json?
     position  Float    @default(0)
     // True once a manager put its products in an order of their own: the order
     // screen then keeps that order instead of putting the best sellers first.
     handOrdered Boolean @default(false)
+    // Shared option group sets (HospitalityModifierSet ids) every product in it
+    // offers after its own groups and its own sets.
+    modifierSets String[] @default([])
     createdAt DateTime @default(now())
 
     products HospitalityProduct[]
@@ -20924,9 +21113,13 @@ model HospitalityOrder {
     waiterName String    @default("")
     // The staff profile tapped on a shared device, when there was one.
     staffId    String?   @db.Uuid
+    // The linked device that opened it (its per-device limits count it); null: a person or an older row.
+    deviceId   String?   @db.Uuid
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
+    // Who the check's note is for: "all", "kitchen" or "bar".
+    noteTarget String    @default("all")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
     // Each venue numbers its own series, so it is unique within the venue (below).
     ticketNo   String?
@@ -20988,6 +21181,7 @@ model HospitalityOrder {
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
     @@index([customerId, status])
+    @@index([venueId, deviceId, status])
 }
 
 model HospitalityOrderLine {
@@ -21005,6 +21199,8 @@ model HospitalityOrderLine {
     note      String    @default("")
     // 1 first course, 2 second... 0 = as soon as possible (drinks).
     course    Int       @default(0)
+    // "Send later": kept back on a send until its course is fired by hand ("Fire next").
+    held      Boolean   @default(false)
     station   String    @default("kitchen")
     // The guest at the table it is for: 1, 2... 0 = shared. A bill splits by it.
     seat      Int       @default(0)
@@ -21042,6 +21238,7 @@ model HospitalityOrderLine {
 
     @@index([orderId])
     @@index([status, station, sentAt])
+    @@index([status, station, readyAt])
     // When the deployment is busiest, and whether a venue is serving right now:
     // read by the updater before it restarts anything.
     @@index([createdAt])
@@ -21173,6 +21370,9 @@ model HospitalityShift {
     expected     Int?
     // The Z report's number in its venue, given at close.
     zNumber      Int?
+    // What was counted for each way to pay other than cash (a card terminal's batch total):
+    // { card: 12000 }, in cents. Null: only the drawer was counted.
+    counts       Json?
 
     moves HospitalityCashMove[]
 
@@ -21339,6 +21539,15 @@ model HospitalityVenue {
     businessName String   @default("")
     taxId        String   @default("")
     address      String   @default("")
+    // Printed under the address on its papers; "" = not given.
+    phone        String   @default("")
+    email        String   @default("")
+    website      String   @default("")
+    // The logo's picture URL (/api/hospitality/images?i=...); "" = none.
+    logo         String   @default("")
+    // The logo in printer dots per paper width: { "58": { width, height, bits }, "76": ..., "80": ... }.
+    // Made from `logo` when it is saved; null = none or not made.
+    logoRaster   Json?
     currency     String   @default("EUR")
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).
@@ -21350,6 +21559,11 @@ model HospitalityVenue {
     invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
+    // Seconds a tap or pin device stays with its person untouched; null is
+    // the default in code, 0 never.
+    staffIdleSeconds  Int?
+    // Whether a tap or pin device asks who is next after each order is sent.
+    staffAskAfterSend Boolean @default(false)
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
     country           String  @default("")
     // Basis points per tax class: { standard: 2100, reduced: 1000 }. Null on a venue
@@ -21422,10 +21636,23 @@ model HospitalityVenue {
     // The venue whose customers and loyalty program this one shares (a group of
     // venues); null: its own. Only a venue with none of its own can be shared.
     loyaltyGroupId    String? @db.Uuid
-    // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
+    // Printer ids of the printer layer: { till, stations: { kitchen, bar }, copies, combine }.
     printers     Json?
+    // Where the cash drawer is and what a payment does (model/cash-drawer): { mode, printerId,
+    // methods: { cash: { drawer, receipt, invoice } } }. Null: wired to the till printer, cash opens it.
+    cashDrawer        Json?
+    // The customer screen beside a till (model/customer-screen): { enabled, paying, thanks, receiptQr, idle }.
+    // Null: on, everything shown.
+    customerScreen    Json?
+    // Voiding what the kitchen already has asks a manager's PIN (true) or only the reason (false).
+    // Venues that existed before the setting were migrated to true (they always asked); new ones start false.
+    voidApproval      Boolean @default(false)
+    // Ticket templates per paper (model/ticket-templates): { receipt, kitchen, void, report }. Null: the defaults.
+    ticketTemplates   Json?
     // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
     archivedAt   DateTime?
+    // The organization it belongs to; null: none, listed on every shelf (every venue made before this).
+    orgId        String?  @db.Uuid
     position     Float    @default(0)
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
@@ -21437,6 +21664,8 @@ model HospitalityVenue {
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
     displays     HospitalityDisplay[]
+
+    @@index([orgId])
 }
 
 // A venue's own price or availability for a product of the shared menu.
@@ -21477,6 +21706,10 @@ model HospitalityDevice {
     // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
     staffId     String?   @db.Uuid
     staffSince  DateTime?
+    // Admin limits for this device; null: no limit. Open tables it may hold at
+    // once, and the largest discount it may give, in basis points of the order.
+    maxOpenTables Int?
+    maxDiscountBp Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
@@ -21604,6 +21837,9 @@ model HospitalityAreaOverride {
     available Boolean?
     // On a subset or own menu, whether this catalog product is sold here.
     listed    Boolean  @default(true)
+    // When it is sold in this area, on top of its own and its category's hours
+    // (model/availability); null is whenever the product itself is sold.
+    schedule  Json?
     updatedAt DateTime @updatedAt
 
     area HospitalityArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
@@ -21885,6 +22121,56 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+}
+
+// What an import from another till (Maitre, Numier, a spreadsheet) made of each
+// of its codes, per venue: a second import of the same file finds every code
+// here and adds nothing, and an undo knows exactly which rows were its own.
+model HospitalityImportKey {
+    id       String   @id @default(uuid(7)) @db.Uuid
+    venueId  String   @db.Uuid
+    // maitre, numier, generic.
+    source   String
+    // category, product, room, table, station, staff, customer.
+    entity   String
+    // The code in the other program's file.
+    code     String
+    // The id of the Polaris row it became, or matched.
+    targetId String   @db.Uuid
+    // The import that recorded it; null once that import is undone or for a match it did not create.
+    runId    String?  @db.Uuid
+    at       DateTime @default(now())
+
+    @@unique([venueId, source, entity, code])
+    @@index([runId])
+}
+
+// One import from another till: the file arrives in chunks (parts), is
+// previewed, then committed once and undone at most once.
+model HospitalityImportRun {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    venueId      String    @db.Uuid
+    source       String
+    actorId      String?   @db.Uuid
+    actorName    String    @default("")
+    // uploading, committed, undone.
+    status       String    @default("uploading")
+    // The upload's chunks in order, cleared on commit.
+    parts        String[]  @default([])
+    received     Int       @default(0)
+    // How many chunks the upload announced; ready once received reaches it.
+    total        Int       @default(0)
+    // The menu import's catalog change, for its undo.
+    menuChangeId String?   @db.Uuid
+    // { room: [ids], table: [ids], station: [ids], staff: [ids], customer: [ids] }.
+    created      Json      @default("{}")
+    // What the commit did, as shown back on the import screen.
+    summary      Json      @default("{}")
+    at           DateTime  @default(now())
+    committedAt  DateTime?
+    undoneAt     DateTime?
+
+    @@index([venueId, at])
 }
 
 // Stock (inventario): ingredients and goods for resale, counted per venue. The
@@ -22537,11 +22823,136 @@ model RemoteComputer {
     createdAt    DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
     lastUsedAt   DateTime?
+    // The network path everybody reaches it through; null is Direct.
+    pathId       String?   @db.Uuid
+    path         RemoteNetworkPath? @relation(fields: [pathId], references: [id], onDelete: SetNull)
+    // The last reachability check of that way in: reachable, or why not
+    // (model/reach.ts REACH_PROBLEMS), and when.
+    reachState   String?
+    reachCheckedAt DateTime?
+    // The organization whose shelf it was added on, stamped once at creation
+    // and never moved; null is the creator's personal shelf (and every
+    // computer added before shelves existed).
+    orgId        String?   @db.Uuid
+    // The group it is filed under, on the same shelf; null is ungrouped (and
+    // every computer added before groups existed).
+    groupId      String?   @db.Uuid
+    group        RemoteComputerGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
     sessions     RemoteDesktopSession[]
+    routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
+    sessionPreferences RemoteSessionPreference[]
+    power        RemoteComputerPower?
 
+    // One per order and filter the list pages by.
     @@index([name])
+    @@index([protocol, name])
+    @@index([host, name])
+    @@index([lastUsedAt, name])
+    @@index([createdById])
+    @@index([pathId])
+    @@index([orgId, name])
+    @@index([groupId, name])
+}
+
+// A folder of remote computers on one shelf (orgId null is the personal shelf),
+// one level deep: a group may sit inside a top-level group, never deeper (the
+// service refuses it). Deleting a group leaves its computers ungrouped and
+// removes the groups inside it.
+model RemoteComputerGroup {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    name        String
+    orgId       String?  @db.Uuid
+    createdById String?  @db.Uuid
+    parentId    String?  @db.Uuid
+    parent      RemoteComputerGroup?  @relation("RemoteComputerGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
+    children    RemoteComputerGroup[] @relation("RemoteComputerGroupTree")
+    computers   RemoteComputer[]
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([orgId, name])
+    @@index([parentId])
+}
+
+// A computer that is a cloud instance Polaris may switch on and off: started
+// when someone connects, and (opted in) stopped once nobody has been connected
+// for `idleMinutes`. The provider app answers through the `cloud-power/1` feed,
+// so `accountId` is that app's id, not a foreign key here.
+model RemoteComputerPower {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    computerId   String    @unique @db.Uuid
+    computer     RemoteComputer @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    // The app that provides the feed, e.g. cloud-servers.
+    providerApp  String
+    accountId    String    @db.Uuid
+    region       String
+    instanceId   String
+    // Whose access the background stop acts with: the person who linked it.
+    linkedById   String    @db.Uuid
+    stopWhenIdle Boolean   @default(false)
+    idleMinutes  Int       @default(15)
+    // When the idle stop is due; null while anybody is connected or none is set.
+    stopDueAt    DateTime?
+    // The lease of the pass that is stopping it, so two passes never both do.
+    claimedUntil DateTime?
+    // running | off | transitioning | unknown, and the address, as last read.
+    lastState    String?
+    lastAddress  String?
+    lastCheckedAt DateTime?
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@index([stopDueAt])
+}
+
+// How this Polaris reaches computers it cannot dial directly: an SSH jump host
+// today. Owned by one person (personal), an organization or the instance.
+model RemoteNetworkPath {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    // personal | organization | instance
+    scope        String
+    ownerId      String?   @db.Uuid
+    owner        User?     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    orgId        String?   @db.Uuid
+    org          Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    name         String
+    // ssh | tailscale | wireguard | polaris-vpn
+    kind         String
+    // Non-secret settings of the kind (ssh: host, port, username, authMethod,
+    // hostKeys pinned when it was saved).
+    config       Json      @default("{}")
+    // The password or private key (and passphrase), sealed under the master key.
+    encryptedSecret Bytes?
+    secretNonce  Bytes?
+    secretKeyId  String?
+    createdById  String?   @db.Uuid
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    computers    RemoteComputer[]
+    routes       RemoteComputerRoute[]
+
+    @@index([scope, ownerId])
+    @@index([scope, orgId])
+}
+
+// One person's own way to a computer, over the computer's default.
+model RemoteComputerRoute {
+    userId       String    @db.Uuid
+    user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    computerId   String    @db.Uuid
+    computer     RemoteComputer @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    pathId       String    @db.Uuid
+    path         RemoteNetworkPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+    reachState   String?
+    reachCheckedAt DateTime?
+    createdAt    DateTime  @default(now())
+
+    @@id([userId, computerId])
+    @@index([pathId])
+    @@index([computerId])
 }
 
 // One person's own sign-in for one computer, saved from the connect dialog
@@ -22568,6 +22979,23 @@ model RemoteSavedLogin {
     @@index([userId])
 }
 
+/// What one person chose to connect with: for one computer, or (computerId
+/// null) their default for every computer. `options` is read through
+/// normalizeSessionOptions, so a stale row keeps its still-valid fields.
+model RemoteSessionPreference {
+    id         String          @id @default(uuid(7)) @db.Uuid
+    userId     String          @db.Uuid
+    user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+    computerId String?         @db.Uuid
+    computer   RemoteComputer? @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    options    Json
+    createdAt  DateTime        @default(now())
+    updatedAt  DateTime        @updatedAt
+
+    @@unique([userId, computerId])
+    @@index([computerId])
+}
+
 // Who opened which computer, when, and how it ended: the app's audit log.
 model RemoteDesktopSession {
     id          String          @id @default(uuid(7)) @db.Uuid
@@ -22580,6 +23008,14 @@ model RemoteDesktopSession {
     requestedAt DateTime       @default(now())
     connectedAt DateTime?
     endedAt     DateTime?
+    // Why it ended without a desktop, or was lost (model/reach.ts SESSION_REASONS).
+    reason      String?
+    // The network path it traveled; the gateway asks for its sign-in by session.
+    pathId      String?        @db.Uuid
+    pathName    String         @default("")
+    // The gateway's last word on a live session, so one it never closed (a
+    // restart) is ended at the time it was last seen, not left open.
+    lastSeenAt  DateTime?
     // requested | connected | ended | unreachable | refused | failed, or a
     // saved sign-in's own entry: loginSaved | loginForgotten
     outcome     String         @default("requested")
@@ -22588,8 +23024,69 @@ model RemoteDesktopSession {
     signIn      String         @default("")
     bytesIn     BigInt         @default(0)
     bytesOut    BigInt         @default(0)
+    // The computer's organization when it was opened, so the log of one shelf
+    // stays its own after the computer is removed; null is personal.
+    orgId       String?        @db.Uuid
 
     @@index([computerId, requestedAt])
     @@index([userId, requestedAt])
     @@index([requestedAt])
+    @@index([orgId, requestedAt])
+}
+
+// A marketplace model somebody added for themselves, an organization or the whole
+// deployment, so Polar's model picker lists it for the people that scope covers.
+// The provider, model id and name are copied from the catalog row: the catalog
+// drops a retired model, and an added one must keep working and stay removable.
+model ModelMarketPick {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    // "instance", "account:<user id>" or "org:<organization id>".
+    ownerKey   String
+    // Set for the scopes that have an owner row, so deleting it deletes the picks.
+    userId     String?  @db.Uuid
+    orgId      String?  @db.Uuid
+    // ModelMarketEntry.id; not a relation, the catalog replaces its rows.
+    entryId    String
+    // The Polaris provider slug and the provider's own model id.
+    provider   String
+    model      String
+    name       String
+    addedById  String?  @db.Uuid
+    createdAt  DateTime @default(now())
+
+    user User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    org  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+    @@unique([ownerKey, entryId])
+    @@index([ownerKey])
+    @@index([userId])
+    @@index([orgId])
+}
+
+// A transfer of something owned to another person, waiting for them to accept
+// or decline it. One row per resource, gone the moment it is answered; past
+// `expiresAt` it is ignored on read, so an expiry never depends on a sweep.
+// Ids carry no foreign key, like every other owner reference here: the row is
+// swept with the resource or the people it names, and a dangling one is
+// refused on accept.
+model TransferRequest {
+    id           String   @id @default(uuid(7)) @db.Uuid
+    // A TRANSFER_KINDS value (lib/transfer/kinds.ts): which kind of thing.
+    kind         String
+    resourceId   String   @db.Uuid
+    // The name when it was offered, shown on the recipient's screen.
+    resourceName String
+    fromUserId   String   @db.Uuid
+    // The organization it leaves, or null when it leaves the sender's own account.
+    fromOrgId    String?  @db.Uuid
+    toUserId     String   @db.Uuid
+    // A new name the sender chose to settle a clash, if any.
+    newName      String?
+    createdAt    DateTime @default(now())
+    expiresAt    DateTime
+
+    @@unique([kind, resourceId])
+    @@index([toUserId, expiresAt])
+    @@index([fromUserId])
+    @@index([expiresAt])
 }

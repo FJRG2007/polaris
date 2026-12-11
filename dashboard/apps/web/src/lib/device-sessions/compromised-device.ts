@@ -19,6 +19,12 @@
  *    said after this is sealed to the lost device's leaf; the account's other
  *    browsers rejoin by themselves the next time they open a conversation.
  *
+ * 5. Reaches past the account (`./compromised-reach`): the other accounts signed
+ *    in on the same browser or computer are signed out there, and only there;
+ *    the owners and administrators of the reporter's organizations are told;
+ *    organization tokens, readable organization secrets and open share links are
+ *    listed for review, never revoked, rotated or deleted on a guess.
+ *
  * What it cannot do, and the screen says so: anything the device already opened
  * stays readable on it, and its copy of the account key is not replaced (the
  * account key has a single version today, VULN-0058). Changing the password is
@@ -37,7 +43,20 @@ import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { retireDevice } from "@/lib/chat/e2ee/mls-delivery";
 import { phishingResistantRequiredFor } from "@/lib/instance-security";
-import { blockDevice, resolveDeviceGroup, signOutDevice, type DeviceTargets } from "@/lib/device-sessions/device-block";
+import {
+    blockDevice,
+    resolveDeviceGroup,
+    signOutDevice,
+    type DeviceTargets
+} from "@/lib/device-sessions/device-block";
+import {
+    lostDeviceMarks,
+    openShareLinks,
+    reachOrganizations,
+    signOutOtherAccounts,
+    type OrgSecretsForRotation,
+    type OrgTokenForReview
+} from "@/lib/device-sessions/compromised-reach";
 
 /** At most this many encrypted-chat devices are retired per press (the page lists 100). */
 const SEALED_DEVICE_LIMIT = 100;
@@ -52,9 +71,21 @@ export interface CompromiseOutcome {
     readonly passkeysRemoved: number;
     readonly passkeysKept: number;
     readonly sealedRetired: number;
+    /** Other accounts signed out on the same device, and how many sessions. */
+    readonly otherAccounts: number;
+    readonly otherSessions: number;
+    /** Organizations whose owners and administrators were told. */
+    readonly orgsNotified: number;
+    readonly orgTokens: readonly OrgTokenForReview[];
+    readonly orgSecrets: readonly OrgSecretsForRotation[];
+    readonly shareLinks: number;
 }
 
-const NO_TARGETS: Omit<DeviceTargets, "sessionIds"> = { deviceKeys: [], deviceSessionIds: [], extensionIds: [] };
+const NO_TARGETS: Omit<DeviceTargets, "sessionIds"> = {
+    deviceKeys: [],
+    deviceSessionIds: [],
+    extensionIds: []
+};
 
 /** The rows the target names, read again from the caller's own account. Null
  *  when it is gone, or when it is the device the press was made on. */
@@ -93,14 +124,18 @@ async function removeDevicePasskeys(
         prisma.passkey.count({ where: { userId } }),
         phishingResistantRequiredFor(userId)
     ]);
-    const removable = required ? made.slice(0, Math.max(0, Math.min(made.length, total - 1))) : made;
+    const removable = required
+        ? made.slice(0, Math.max(0, Math.min(made.length, total - 1)))
+        : made;
     if (removable.length === 0) return { removed: 0, kept: made.length };
     const ids = removable.map((row) => row.id);
     const credentials = removable.map((row) => row.credentialID);
     const [removed] = await prisma.$transaction([
         prisma.passkey.deleteMany({ where: { userId, id: { in: ids } } }),
         prisma.vaultPasskey.deleteMany({ where: { userId, credentialId: { in: credentials } } }),
-        prisma.chatAccountKeyLock.deleteMany({ where: { userId, kind: "passkey-prf", lockId: { in: credentials } } })
+        prisma.chatAccountKeyLock.deleteMany({
+            where: { userId, kind: "passkey-prf", lockId: { in: credentials } }
+        })
     ]);
     return { removed: removed.count, kept: made.length - removed.count };
 }
@@ -133,14 +168,19 @@ export async function reportCompromisedDevice(input: {
     // Read before the sessions go: the passkeys are matched by the browsers they held.
     // A passkey made from the browser in hand is never one of them, even when the
     // lost device runs the same browser on the same system and describes itself alike.
-    const [browsers, here] = await Promise.all([
+    // The device's marks go with its sessions too, and are what reach the other accounts on it.
+    const [browsers, here, marks] = await Promise.all([
         targets.sessionIds.length
             ? prisma.session.findMany({
                   where: { userId: input.userId, id: { in: [...targets.sessionIds] } },
                   select: { userAgent: true }
               })
             : [],
-        prisma.session.findUnique({ where: { id: input.currentSessionId }, select: { userAgent: true } })
+        prisma.session.findUnique({
+            where: { id: input.currentSessionId },
+            select: { userAgent: true }
+        }),
+        lostDeviceMarks(input.userId, input.currentSessionId, targets)
     ]);
     const userAgents = [
         ...new Set(
@@ -162,7 +202,30 @@ export async function reportCompromisedDevice(input: {
     // The lost device still holds a copy of the account key: the owner is asked to rotate it
     // (VULN-0058), from this browser now when it holds the key, or from Security on the next visit.
     await requestRotation(input.userId).catch((caught: unknown) => {
-        console.error("polaris: a key rotation could not be requested after a lost device:", caught);
+        console.error(
+            "polaris: a key rotation could not be requested after a lost device:",
+            caught
+        );
+    });
+    const others = await signOutOtherAccounts(input.userId, marks).catch((caught: unknown) => {
+        console.error("polaris: the other accounts on a lost device could not be reached:", caught);
+        return { accounts: 0, sessions: 0 };
+    });
+    const orgs = await reachOrganizations(input.userId, { tell: signedOut > 0 }).catch(
+        (caught: unknown) => {
+            console.error(
+                "polaris: a lost device could not be reported to the organizations:",
+                caught
+            );
+            return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
+        }
+    );
+    const shareLinks = await openShareLinks(input.userId).catch((caught: unknown) => {
+        console.error(
+            "polaris: the open share links could not be counted after a lost device:",
+            caught
+        );
+        return 0;
     });
 
     const outcome: CompromiseOutcome = {
@@ -171,12 +234,24 @@ export async function reportCompromisedDevice(input: {
         trustedForgotten,
         passkeysRemoved: passkeys.removed,
         passkeysKept: passkeys.kept,
-        sealedRetired
+        sealedRetired,
+        otherAccounts: others.accounts,
+        otherSessions: others.sessions,
+        orgsNotified: orgs.orgsNotified,
+        orgTokens: orgs.orgTokens,
+        orgSecrets: orgs.orgSecrets,
+        shareLinks
     };
     await recordAudit({
         actorId: input.userId,
         action: "account.device.compromised",
-        metadata: { device: input.label, ...outcome }
+        // Counts only: which accounts shared the device is never written where the reporter reads.
+        metadata: {
+            device: input.label,
+            ...outcome,
+            orgTokens: outcome.orgTokens.length,
+            orgSecrets: outcome.orgSecrets.reduce((sum, row) => sum + row.count, 0)
+        }
     });
     const t = await wordsFor(input.userId, "notices");
     await notify({

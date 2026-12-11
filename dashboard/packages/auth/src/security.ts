@@ -280,7 +280,9 @@ export async function emailForUsername(username: string): Promise<string | null>
  * before that check existed are kept as they were typed.
  */
 export async function emailForPhone(phone: string, e164: string | null): Promise<string | null> {
-    const spellings = [...new Set([phone, e164].filter((value): value is string => Boolean(value)))];
+    const spellings = [
+        ...new Set([phone, e164].filter((value): value is string => Boolean(value)))
+    ];
     if (spellings.length === 0) return null;
     const rows = await prisma.userPhone.findMany({
         where: { phone: { in: spellings }, verifiedAt: { not: null } },
@@ -308,7 +310,115 @@ export async function emailLinkSignInAllowed(email: string): Promise<boolean> {
         select: { id: true, bannedAt: true }
     });
     if (!user || user.bannedAt) return false;
+    // Advanced protection only lets a passkey in, so a link that could never
+    // finish the sign-in is not sent at all.
+    if (await advancedProtectionEnrolled(user.id)) return false;
     return (await getUserSecurity(user.id)).emailLinkSignIn;
+}
+
+/**
+ * Whether the account enrolled itself in advanced protection: every session
+ * opened with a passkey or a security key, and no way in that a phished
+ * password, mailbox or connected account could stand in for.
+ */
+export async function advancedProtectionEnrolled(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    return Boolean(row?.advancedProtectionAt);
+}
+
+/**
+ * Whether advanced protection asks this session for a passkey sign-in: the
+ * account is enrolled, and the session was opened after it enrolled some way
+ * other than a passkey. Sessions already open when the owner enrolled keep
+ * working - enrolling is never what signs somebody out of their own devices.
+ */
+export async function advancedProtectionOwesKey(
+    userId: string,
+    sessionId: string
+): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { advancedProtectionAt: true }
+    });
+    if (!row?.advancedProtectionAt) return false;
+    const [session, passkey] = await Promise.all([
+        prisma.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } }),
+        sessionOpenedWithPasskey(sessionId)
+    ]);
+    if (passkey) return false;
+    if (session && session.createdAt < row.advancedProtectionAt) return false;
+    return true;
+}
+
+/** Whether this session's sign-in was recorded as a passkey or a security key. */
+export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { signInMethod: true }
+    });
+    return state?.signInMethod === "passkey";
+}
+
+/** The passkeys an account enrolled in advanced protection must always keep. */
+export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
+
+/** What became of a passkey removal held to a floor. */
+export type FlooredPasskeyRemoval = "removed" | "floor" | "gone" | "retry";
+
+/**
+ * Remove one of an account's passkeys, and the vault's copy of it, only while
+ * more than `floor` remain. Serializable, so two removals racing over the last
+ * ones cannot both see a spare: one of them is retried by its caller instead.
+ * Every door that removes a passkey under a floor goes through here - the
+ * account page's action and better-auth's own endpoint alike.
+ */
+export async function removePasskeyAboveFloor(
+    userId: string,
+    passkeyId: string,
+    floor: number
+): Promise<FlooredPasskeyRemoval> {
+    return prisma
+        .$transaction(
+            async (tx) => {
+                const passkey = await tx.passkey.findFirst({
+                    where: { id: passkeyId, userId },
+                    select: { credentialID: true }
+                });
+                if (!passkey) return "gone" as const;
+                if ((await tx.passkey.count({ where: { userId } })) <= floor)
+                    return "floor" as const;
+                const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
+                if (removed.count === 0) return "gone" as const;
+                await tx.vaultPasskey.deleteMany({
+                    where: { userId, credentialId: passkey.credentialID }
+                });
+                return "removed" as const;
+            },
+            { isolationLevel: "Serializable" }
+        )
+        .catch(() => "retry" as const);
+}
+
+/** Enroll the account in advanced protection, or take it back out. */
+export async function setAdvancedProtection(userId: string, enrolled: boolean): Promise<void> {
+    await upsertSecurity(userId, { advancedProtectionAt: enrolled ? new Date() : null });
+}
+
+/** Whether Polar and the agents acting for this account are kept off the network. */
+export async function polarLockdownOn(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { polarLockdown: true }
+    });
+    return row?.polarLockdown === true;
+}
+
+/** Keep Polar off the network for this account, or let it back on. */
+export async function setPolarLockdown(userId: string, on: boolean): Promise<void> {
+    await upsertSecurity(userId, { polarLockdown: on });
 }
 
 // ---------------------------------------------------------------------------
@@ -606,7 +716,11 @@ export async function verifySecurityAnswers(
     for (const [index, row] of rows.entries()) {
         // Verify every answer rather than short-circuiting, so the time taken
         // does not reveal which answer was the wrong one.
-        const match = await verifySecret(auth, row.answerHash, normalizeAnswer(answers[index] ?? ""));
+        const match = await verifySecret(
+            auth,
+            row.answerHash,
+            normalizeAnswer(answers[index] ?? "")
+        );
         if (!match) allMatch = false;
     }
     return allMatch;
@@ -632,13 +746,19 @@ export async function verifySecurityAnswersAnyOrder(
     answers: readonly string[]
 ): Promise<boolean> {
     const rows = userId
-        ? await prisma.securityQuestion.findMany({ where: { userId }, select: { answerHash: true } })
+        ? await prisma.securityQuestion.findMany({
+              where: { userId },
+              select: { answerHash: true }
+          })
         : [];
     const hashes =
         rows.length > 0
             ? rows.map((row) => row.answerHash)
             : Array.from({ length: answers.length }, () => null);
-    const dummy = await (unmatchableHash ??= hashSecret(auth, `unmatchable:${crypto.randomUUID()}`));
+    const dummy = await (unmatchableHash ??= hashSecret(
+        auth,
+        `unmatchable:${crypto.randomUUID()}`
+    ));
     const typed = answers.map(normalizeAnswer);
     const matches: boolean[][] = [];
     for (const hash of hashes) {

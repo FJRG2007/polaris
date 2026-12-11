@@ -256,6 +256,23 @@ export interface SigninProgress {
     readonly exitCode: number | null;
     /** The login says it worked: a success line, or the command exiting 0. */
     readonly finished: boolean;
+    /** The tool refused to start the login for a reason the person can fix. */
+    readonly refusal: SigninRefusal | null;
+}
+
+/** A prerequisite a login tool refuses without, by what the person has to do. */
+export type SigninRefusal = "device-code-disabled";
+
+/**
+ * Codex (seen 2026-12): the device flow is off by default in ChatGPT and the CLI
+ * ends with "Enable device code sign-in for Codex, Excel, PowerPoint, and Word
+ * in ChatGPT Security Settings, then run ...". The wording is matched loosely,
+ * across the line breaks the terminal's width puts in it.
+ */
+const DEVICE_CODE_DISABLED = /device[\s-]*code\s+sign-?\s*in[\s\S]{0,160}security\s+settings/i;
+
+export function signinRefusalIn(screen: string): SigninRefusal | null {
+    return DEVICE_CODE_DISABLED.test(screen) ? "device-code-disabled" : null;
 }
 
 export function readSigninScreen(raw: string): SigninProgress {
@@ -267,7 +284,8 @@ export function readSigninScreen(raw: string): SigninProgress {
         code: deviceCodeIn(screen),
         signedInAs,
         exitCode,
-        finished: signedInAs !== null || exitCode === 0
+        finished: signedInAs !== null || exitCode === 0,
+        refusal: signinRefusalIn(screen)
     };
 }
 

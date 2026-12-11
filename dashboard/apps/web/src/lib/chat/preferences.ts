@@ -6,7 +6,12 @@
  */
 
 import { prisma } from "@polaris/db";
-import { chatPreferencesSchema, readChatPreferences, type ChatPreferences } from "./preference-schema";
+import {
+    chatPreferencesSchema,
+    readChatPreferences,
+    sameChatPreferences,
+    type ChatPreferences
+} from "./preference-schema";
 
 export async function loadChatPreferences(userId: string): Promise<ChatPreferences> {
     const row = await prisma.chatPreference.findUnique({
@@ -24,7 +29,7 @@ export async function saveChatPreferences(
 ): Promise<ChatPreferences> {
     const current = await loadChatPreferences(userId);
     const next = chatPreferencesSchema.parse({ ...current, ...patch });
-    if (next.captionPosition === current.captionPosition) return current;
+    if (sameChatPreferences(next, current)) return current;
     const value = JSON.stringify(next);
     await prisma.chatPreference.upsert({
         where: { userId },

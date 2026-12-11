@@ -33,10 +33,7 @@ vi.mock("@polaris/app-host", () => ({
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => `t:${key}` }));
-vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({
-    ViewMenu: (props: { hint?: string }) => <div data-testid="view-menu">{props.hint}</div>,
-    PhoneHint: () => null
-}));
+vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({ ViewPrefsRoot: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 // The venue picker in the app bar is its own test (venue-picker.test.tsx).
@@ -62,11 +59,22 @@ vi.mock("@polaris-app/hospitality/src/screens/settings-screen", () => ({ Setting
 const { APP_SECTIONS, resolveSubapp, sectionGroups, sectionOffered } = await import("@/lib/apps");
 const { SETTINGS_PAGES, settingsHref } = await import("@polaris-app/hospitality/src/model/settings-sections");
 const { HOSPITALITY_SCREENS, hospitalityHref } = await import("@polaris-app/hospitality/src/screens/sections");
+const { BY_MANAGE, granting } = await import("@polaris-app/hospitality/src/lib/own-permission");
 const { default: HospitalityPage } = await import("@polaris-app/hospitality/src/routes/hospitality/[[...path]]/page");
 const navOf = (locale: string) =>
     JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../messages/${locale}/nav.json`), "utf8")) as { labels: Record<string, string> };
 const enNav = navOf("en-US");
 const esNav = navOf("es-ES");
+
+/**
+ * What the rail is handed for a role holding `grants`: each key a section names,
+ * asked the way `heldSectionPermissions` asks it, where a finer key is held by
+ * whoever holds the coarse one that grants it.
+ */
+const heldBy = (sections: readonly { needs?: string }[], grants: readonly string[]) =>
+    [...new Set(sections.flatMap((section) => (section.needs ? [section.needs] : [])))].filter((key) =>
+        granting(key as Parameters<typeof granting>[0]).some((grant) => grants.includes(grant))
+    );
 
 afterEach(() => {
     cleanup();
@@ -99,8 +107,12 @@ describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
         expect(esNav.labels.Settings).toBe("Ajustes");
     });
 
-    it("keeps the manager-only screens behind hospitality.manage, and only those", () => {
-        const gated = rail.filter((section) => section.needs === "hospitality.manage").map((section) => section.href);
+    // Each manager screen names the finer key its own actions check; every one of
+    // them is granted by hospitality.manage, so a role stored before the split
+    // sees exactly these, and nothing a waiter holds opens one.
+    it("keeps the manager-only screens behind what hospitality.manage grants, and only those", () => {
+        const manager: readonly string[] = BY_MANAGE;
+        const gated = rail.filter((section) => section.needs && manager.includes(section.needs)).map((section) => section.href);
         expect(gated).toEqual(HOSPITALITY_SCREENS.filter((x) => x.manager).map(hospitalityHref));
         expect(gated).toEqual([
             "/hospitality/till",
@@ -110,7 +122,11 @@ describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
             "/hospitality/devices",
             "/hospitality/settings"
         ]);
-        expect(rail.every((section) => !section.needs || section.needs === "hospitality.manage")).toBe(true);
+        expect(rail.every((section) => !section.needs || manager.includes(section.needs))).toBe(true);
+        const gate = { isAdmin: false, installed: [], desktop: true, phone: false };
+        const offered = (grants: string[]) => rail.filter((section) => sectionOffered(section, { ...gate, held: heldBy(rail, grants) })).map((section) => section.href);
+        expect(offered(["hospitality.use", "hospitality.manage"])).toEqual(HOSPITALITY_SCREENS.map(hospitalityHref));
+        expect(offered(["hospitality.use"])).toEqual(rail.filter((section) => !section.needs).map((section) => section.href));
     });
 });
 
@@ -158,7 +174,8 @@ describe("every Hospitality route renders its own screen", () => {
         render(await page(route.path ? [route.path] : []));
         expect(screen.getByTestId("screen").textContent).toBe(route.path || "service");
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`t:${route.key}`);
-        expect(screen.getByTestId("view-menu").textContent).toBe(`t:${route.hint}`);
+        // Every screen is only its title: no Device button beside it.
+        expect(screen.getByRole("heading", { level: 1 }).parentElement?.querySelectorAll("button")).toHaveLength(0);
         // The rail is the list of screens: the page draws no second one.
         expect(screen.queryByRole("navigation")).toBeNull();
         expect(screen.queryAllByRole("link")).toHaveLength(0);
@@ -242,9 +259,9 @@ describe("Hospitality's settings pages in Polaris' rail (BUG-0255)", () => {
     it("offers the pages to a manager only, as the settings screen itself is", () => {
         const sections = resolveSubapp("/hospitality/settings")!.sections;
         const gate = { isAdmin: false, installed: [], desktop: true, phone: false };
-        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: ["hospitality.use", "hospitality.manage"] }))).toHaveLength(SETTINGS_PAGES.length);
-        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: ["hospitality.use"] }))).toHaveLength(0);
-        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: [] }))).toHaveLength(0);
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: heldBy(sections, ["hospitality.use", "hospitality.manage"]) }))).toHaveLength(SETTINGS_PAGES.length);
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: heldBy(sections, ["hospitality.use"]) }))).toHaveLength(0);
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: heldBy(sections, []) }))).toHaveLength(0);
     });
 
     it("sketches the open settings page from the server before the screen loads", async () => {

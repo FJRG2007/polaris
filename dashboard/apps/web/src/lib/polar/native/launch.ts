@@ -55,7 +55,24 @@ export const launchEnvSchema = z.object({
     POLARIS_MAX_AGENTS: z.coerce.number().int().min(AGENTS_AT_ONCE_MIN).max(AGENTS_AT_ONCE_MAX).optional().catch(undefined),
     /** The session's reasoning effort (`/effort`); absent is the model's own
      *  default, and a value that does not read is too. */
-    POLARIS_EFFORT: z.enum(EFFORT_LEVELS).optional().catch(undefined)
+    POLARIS_EFFORT: z.enum(EFFORT_LEVELS).optional().catch(undefined),
+    /** JSON map of subagent type to model id (`nativeRoleModels`); absent or
+     *  unreadable keeps every subagent on the session's model. */
+    POLARIS_SUBAGENT_MODELS: z
+        .string()
+        .max(4096)
+        .transform((value): Record<string, string> | undefined => {
+            try {
+                const raw: unknown = JSON.parse(value);
+                if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+                const kept = Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,99}$/.test(entry[1])));
+                return Object.keys(kept).length > 0 ? kept : undefined;
+            } catch {
+                return undefined;
+            }
+        })
+        .optional()
+        .catch(undefined)
 });
 
 export type LaunchConfig = z.infer<typeof launchEnvSchema>;
@@ -119,6 +136,9 @@ export interface LaunchParts {
     readonly hooks?: HookSink;
     readonly fetchImpl?: typeof fetch;
     readonly writeTranscript: (line: string) => void;
+    /** Messages handed into the running turn from outside (`NativeSessionOptions.steerInbox`). */
+    readonly steerInbox?: () => string | null;
+    readonly checkpointStore?: NativeSessionOptions["checkpointStore"];
     readonly memory?: NativeSessionOptions["environment"]["memory"];
     readonly task?: string | null;
     /** The conversation's own id, as hooks report it; the session's when absent. */
@@ -162,11 +182,14 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
         effort: config.POLARIS_EFFORT ?? null,
         contextWindow: contextWindowFor(config.POLARIS_MODEL),
         modelFor: (name) => launchModel({ ...config, POLARIS_MODEL: name }, parts.fetchImpl),
+        ...(config.POLARIS_SUBAGENT_MODELS ? { roleModels: config.POLARIS_SUBAGENT_MODELS } : {}),
         gitSnapshot: true,
         ...(parts.subagentTypes ? { subagentTypes: parts.subagentTypes } : {}),
         ...(parts.pathRules ? { pathRules: parts.pathRules } : {}),
         ...(parts.readRoots ? { readRoots: parts.readRoots } : {}),
         ...(parts.unattended ? { unattended: true } : {}),
+        ...(parts.steerInbox ? { steerInbox: parts.steerInbox } : {}),
+        ...(parts.checkpointStore ? { checkpointStore: parts.checkpointStore } : {}),
         ...(parts.outputStyle ? { outputStyle: parts.outputStyle } : {}),
         hooks: parts.afterTurn ? withTurnEndSync(sink, parts.afterTurn) : sink,
         writeTranscript: parts.writeTranscript,

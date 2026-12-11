@@ -169,6 +169,7 @@
         "couldNotReadTheWorld": "No se pudo leer el mundo",
         "checkTheDetailsAndTry": "Revisa los datos y vuelve a intentarlo",
         "couldNotCreateTheServer": "No se pudo crear el servidor",
+        "notAllowedInOrganization": "Tu rol en esta organización no permite añadir servidores. Pídeselo a un propietario o cambia a tu espacio personal.",
         "giveTheTemplateAName": "Ponle nombre a la plantilla",
         "couldNotSaveThisAs": "No se pudo guardar como plantilla",
         "couldNotDeleteThatTemplate": "No se pudo borrar la plantilla",
@@ -1077,9 +1078,9 @@
                 "setup": "Polaris construye el circuito al arrancar por primera vez: todos esperan en el lobby, y pisar el bloque de esmeralda empieza una ronda de hasta cuatro jugadores. Gana el último en pie, y el circuito se reconstruye solo tras cada ronda. Para entrar no hace falta ningún mod ni paquete de recursos."
             },
             "shrinking-world": {
-                "name": "Mundo menguante",
-                "summary": "Un borde que no para de moverse, para que nadie se asiente.",
-                "setup": "El borde se mueve según el horario de la configuración del plugin, y /dwb on y /dwb off lo paran y lo arrancan."
+                "name": "Mundo creciente",
+                "summary": "Un borde que empieza diminuto en el centro y crece cada minuto.",
+                "setup": "Todos empiezan en el centro dentro de un borde de un bloque que crece cada minuto. /dwb off lo para y /dwb on lo vuelve a arrancar."
             },
             "lucky-challenge-race": {
                 "name": "Lucky Block Race",
@@ -1611,6 +1612,25 @@
         "playerAddresses": {
             "title": "Mostrar las direcciones de los jugadores a quienes gestionan servidores de juego",
             "hint": "Desactivado por defecto. Quienes gestionan siguen permitiendo, quitando y comparando direcciones, que ven como un código por servidor. Activado, ven las direcciones reales desde las que se conectan e inician sesión."
+        },
+        "storage": {
+            "title": "Dónde guardan los servidores sus mundos",
+            "default": "Servidores nuevos",
+            "defaultHint": "Se aplica a los servidores que se creen a partir de ahora. Los que ya existen se quedan donde están hasta que alguien elija.",
+            "server": "Este servidor",
+            "park": "{nas} mientras está apagado (funciona aquí)",
+            "nas": "Siempre en {nas}",
+            "ownersChoose": "Los dueños eligen dónde se guardan sus servidores",
+            "ownersChooseOn": "Cada dueño elige en los Ajustes de su servidor, entre las ubicaciones permitidas abajo.",
+            "ownersChooseOff": "Todos los servidores de juego siguen el valor por defecto. Cada uno se mueve allí la próxima vez que se apague, nunca mientras funciona.",
+            "allowed": "Ubicaciones permitidas",
+            "save": "Guardar",
+            "saved": "Guardado",
+            "invalid": "No se pudo guardar. Recarga y vuelve a intentarlo.",
+            "needsNas": "Elige qué NAS usa el valor por defecto.",
+            "outOfReach": "{count, plural, one {El dueño de este servidor de juego no tiene ese NAS, así que se queda donde está: {servers}} other {Los dueños de estos servidores de juego no tienen ese NAS, así que se quedan donde están: {servers}}}",
+            "noNas": "Aún no hay ubicaciones NAS.",
+            "openStorage": "Ir a Almacenamiento"
         },
         "errors": {
             "onOrOff": "Elige activado o desactivado.",

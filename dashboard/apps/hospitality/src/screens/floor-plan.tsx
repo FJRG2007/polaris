@@ -21,6 +21,7 @@ import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { chairsOf, lastActivity, minutesSince, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { tableFound } from "../model/floor-search";
 import { clip, dragTo, editorBox, fitLabel, freeSpot, overlaps, planLayout, pointerUnits, spreadTables, type LabelRow } from "../model/floor-layout";
 import { Armchair, BellRing, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
@@ -282,7 +283,7 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             {children}
-            <div className="ms-auto flex shrink-0 items-center gap-1">
+            <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                 <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
                     <ZoomOut aria-hidden />
                 </Button>
@@ -378,6 +379,8 @@ export function FloorPlan(props: {
     mine?: string | null;
     /** Tables where a guest waits on the staff (self-order). */
     guest?: ReadonlySet<string>;
+    /** What the floor search holds: tables it does not find step back. */
+    query?: string;
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
@@ -456,7 +459,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {layout.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} guest={props.guest?.has(x.id) ?? false} />
+                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine) || !tableFound(props.query ?? "", x, props.byTable.get(x.id))} guest={props.guest?.has(x.id) ?? false} />
                     ))}
                 </svg>
             </div>
@@ -597,7 +600,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
             ) : (
                 <p className="text-sm text-muted-foreground">{t("floor.editHint")}</p>
             )}
-            {blocked ? <p className="text-sm font-medium text-destructive" role="status">{blocked}</p> : null}
+            {blocked ? <p className="text-sm font-medium text-danger-ink" role="status">{blocked}</p> : null}
             <div ref={frame} className="relative min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
                 {tables.length === 0 ? (
                     // A new room starts empty: the first thing to do in it is right in the middle.
@@ -664,7 +667,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                             }}
                         >
                             {chairsOf(x).map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className="fill-muted stroke-border" />)}
-                            <TableShape table={x} className={clashing.has(x.key) ? "fill-destructive/15 stroke-destructive" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
+                            <TableShape table={x} className={clashing.has(x.key) ? "fill-danger-soft stroke-danger-ink" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
                             <text x={x.x + x.width / 2} y={x.y + x.height / 2 + 0.2} textAnchor="middle" fontSize={0.6} className="pointer-events-none fill-foreground font-semibold">
                                 {clip(x.name, Math.max(3, Math.floor(x.width * 2.4)))}
                             </text>

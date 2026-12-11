@@ -23,14 +23,18 @@ import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
-import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
+import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
+import { CloudFields, EDIT_SKIP, useCloudKeyEdit } from "./cloud-accounts";
+import type { CloudProvider } from "@/lib/agents/cloud-credentials";
+import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
+import { SigninDialog,type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { SigninStatus } from "@/lib/agents/signin-status";
 import { machineLoginCheck, machineLoginEnv } from "@/lib/agents/machine-login-config";
 import { RelativeTime } from "@/components/relative-time";
 import type { ModelKeyView } from "@/lib/agents/model-keys";
-import type { ProviderRow } from "@/lib/agents/model-key-providers";
+import type { ProviderRow, ProviderRowLifecycle } from "@/lib/agents/model-key-providers";
 import type { BulkKeyResult, KeyActionResult } from "@/lib/agents/model-key-actions";
 import { SelectionBar } from "@/components/selection-bar";
 import { anthropicWorkspaceIdSchema, modelKeyNameSchema } from "@polaris/core";
@@ -114,6 +118,10 @@ export interface ModelKeyActions {
     toggleMany?: (input: unknown) => Promise<BulkKeyResult>;
     /** Setting a key's own allowance. Absent where the table offers none. */
     limit?: (input: unknown) => Promise<KeyActionResult>;
+    /** A cloud key's stored method and non-secret fields, for its edit form. */
+    cloudRead?: (input: unknown) => Promise<CloudEditRead>;
+    /** Saving a cloud key's method and fields, merged with what it holds. */
+    cloudSave?: (input: unknown) => Promise<CloudEditResult>;
     /** Putting a cooled key back in rotation now. */
     revive?: (input: unknown) => Promise<KeyActionResult>;
 }
@@ -1147,6 +1155,41 @@ function DeploymentRow({
  * fixes it. Signed in says nothing - the row being listed is what that means -
  * and neither does a login nobody could check yet.
  */
+/**
+ * Beside a key whose provider is being retired or is gone: one word on the row,
+ * the whole sentence (why, and where to move) on hover and to a screen reader.
+ */
+function LifecycleBadge({
+    lifecycle,
+    provider,
+    t
+}: {
+    lifecycle: ProviderRowLifecycle;
+    provider: string;
+    t: NamespaceTranslator<"components">;
+}) {
+    const reason = t(`modelKeys.lifecycle.reason.${lifecycle.reason}`);
+    const sentence = [
+        t(lifecycle.state === "removed" ? "modelKeys.lifecycle.removedNote" : "modelKeys.lifecycle.deprecatedNote", {
+            provider,
+            reason
+        }),
+        lifecycle.replacement ? t("modelKeys.lifecycle.moveTo", { replacement: lifecycle.replacement.name }) : null
+    ]
+        .filter(Boolean)
+        .join(" ");
+    return (
+        <Badge
+            variant={lifecycle.state === "removed" ? "danger" : "warning"}
+            className="shrink-0"
+            title={sentence}
+        >
+            <span aria-hidden>{t(`modelKeys.lifecycle.${lifecycle.state}`)}</span>
+            <span className="sr-only">{sentence}</span>
+        </Badge>
+    );
+}
+
 function MachineProblem({
     status,
     onSignIn,
@@ -1331,6 +1374,9 @@ function KeyRow({
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
+                    {provider?.lifecycle ? (
+                        <LifecycleBadge lifecycle={provider.lifecycle} provider={label} t={t} />
+                    ) : null}
                     {/* The standing rides with the name below sm, where its own
                         column is dropped; a ready key says nothing there. */}
                     {machine && machine.status?.state === "out" ? (
@@ -1527,7 +1573,11 @@ function KeyDialog({
     );
     // The row the async picker answered with, which the table's list may lack.
     const [picked, setPicked] = useState<ProviderRow | null>(existing ? null : (initial ?? null));
-    const [name, setName] = useState(existing?.name ?? "");
+    const [name, setName] = useState(
+        existing?.name ?? (initial ? nextFreeName(keyNameBase(initial.name), takenNames) : "")
+    );
+    // Set once somebody types a name: from then on a provider change leaves it.
+    const nameEdited = useRef(false);
     const [secret, setSecret] = useState("");
     const [signingIn, setSigningIn] = useState(false);
     // Whose account this is, once the login says. Carried to the write so the
@@ -1548,12 +1598,21 @@ function KeyDialog({
         (picked?.slug === provider ? picked : null) ??
         providers.find((row) => row.slug === provider) ??
         null;
+    // A new key starts on the next free name for its provider ("OpenAI-2" when
+    // "OpenAI" is in use), so the field is valid before anybody touches it.
+    const entryName = entry?.name ?? "";
+    useEffect(() => {
+        if (existing || nameEdited.current || entryName === "") return;
+        setName(nextFreeName(keyNameBase(entryName), takenNames));
+    }, [existing, entryName, takenNames]);
     // The machine's own login holds no key: only its name and end date change.
     const machine = existing !== null && machineLoginEnv(existing.config) !== null;
+    // A cloud account is edited by its method and fields, not by a pasted key.
+    const cloud = useCloudKeyEdit(existing?.id ?? "", existing?.provider ?? "", machine ? undefined : actions.cloudRead);
     const nameCheck = modelKeyNameSchema.safeParse(name);
     const taken = takenNames.has(name.trim().toLowerCase());
     const nameError =
-        touched && name.length > 0
+        (touched || taken) && name.length > 0
             ? taken
                 ? t("modelKeys.nameTaken")
                 : nameCheck.success
@@ -1563,7 +1622,8 @@ function KeyDialog({
     // A gateway with no token is a real setup - plenty accept unauthenticated
     // calls from inside the network - so only a provider needs the field filled.
     const secretReady =
-        secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null;
+        (cloud ? cloud.kind !== "loading" && (cloud.kind === "signin" || cloud.ready) : false) ||
+        (!cloud && (secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null));
     const gatewayReady =
         !entry?.isGateway || (gateway.baseUrl.trim().length > 0 && gateway.model.trim().length > 0);
     // Asked for where it can matter: an Anthropic key whose prefix says it acts
@@ -1597,6 +1657,7 @@ function KeyDialog({
     const unchanged =
         existing !== null &&
         secret.trim() === "" &&
+        !(cloud?.kind === "fields" && cloud.dirty) &&
         !isDirty(
             {
                 name: existing.name,
@@ -1626,6 +1687,24 @@ function KeyDialog({
         const typed = secret.trim();
         const ends = expiresAt?.toISOString() ?? null;
         const named = showWorkspace && typedWorkspace.length > 0 ? typedWorkspace : undefined;
+        if (existing && cloud?.kind === "fields" && actions.cloudSave) {
+            const saved = await runAction(
+                () =>
+                    actions.cloudSave!({
+                        id: existing.id,
+                        name: name.trim(),
+                        credential: cloud.credential,
+                        expiresAt: ends
+                    }),
+                setError
+            );
+            setBusy(false);
+            if (!saved) return;
+            if (saved.reason) setError(cloud.failureText(saved.reason));
+            else if (saved.error) setError(saved.error);
+            else onSaved(saved.warning);
+            return;
+        }
         const result = await runAction(
             () =>
                 existing
@@ -1686,7 +1765,7 @@ function KeyDialog({
                                 : (action ?? t("modelKeys.addProviderKey"))}
                         </DialogTitle>
                         <DialogDescription>
-                            {existing ? t("modelKeys.editHint") : adding}
+                            {existing ? (cloud ? t("modelKeys.editHintCloud") : t("modelKeys.editHint")) : adding}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1753,6 +1832,7 @@ function KeyDialog({
                                 autoComplete="off"
                                 aria-invalid={nameError !== null}
                                 onChange={(event) => {
+                                    nameEdited.current = true;
                                     setName(event.target.value);
                                     setTouched(true);
                                 }}
@@ -1841,7 +1921,32 @@ function KeyDialog({
                             </div>
                         ) : null}
 
-                        {machine ? null : (
+                        {cloud ? (
+                            cloud.kind === "loading" ? (
+                                <div className="bg-surface h-24 animate-pulse rounded-md" aria-hidden="true" />
+                            ) : cloud.kind === "fields" ? (
+                                <div className="flex min-w-0 flex-col gap-3">
+                                    {cloud.raw ? (
+                                        <p className="border-warning-edge bg-warning-soft text-warning-ink rounded-md border p-3 text-xs">
+                                            {t("modelKeys.cloudRaw")}
+                                        </p>
+                                    ) : null}
+                                    <CloudFields
+                                        provider={existing!.provider as CloudProvider}
+                                        method={cloud.method}
+                                        onMethod={(next) => {
+                                            cloud.setMethod(next);
+                                            setError(null);
+                                        }}
+                                        values={cloud.values}
+                                        set={cloud.set}
+                                        invalid={cloud.invalid}
+                                        kept={cloud.kept}
+                                        skip={EDIT_SKIP}
+                                    />
+                                </div>
+                            ) : null
+                        ) : machine ? null : (
                             <label className="flex flex-col gap-1 text-sm">
                                 {entry?.apiKeyLabel ?? t("modelKeys.apiKey")}
                                 <Input
@@ -1969,12 +2074,14 @@ function KeyDialog({
             {signingIn && signin && assist ? (
                 <SigninDialog
                     signin={signin}
+                    takenNames={takenNames}
                     actions={{
                         ...assist.actions,
                         save: async (value: string, found, chosen: string) => {
                             setSecret(value);
                             setIdentity(found as Record<string, string>);
-                            if (!name.trim()) setName(chosen);
+                            // The dialog asked for the name last, opened on a free one.
+                            if (chosen.trim()) setName(chosen);
                             return {};
                         }
                     }}

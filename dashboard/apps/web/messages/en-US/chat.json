@@ -820,7 +820,11 @@
         },
         "timeLeft": "{time} left",
         "voiceViewOnce": "Send to be heard once",
-        "voiceViewOnceOn": "Will be heard once"
+        "voiceViewOnceOn": "Will be heard once",
+        "replace": "Replace",
+        "replaceNamed": "Replace {name}",
+        "notSentYet": "Not sent yet",
+        "dropToAttach": "Drop to attach"
     },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",
@@ -1980,6 +1984,10 @@
         "rejoin": "Rejoin call",
         "followsFrom": "Caused by the first notice",
         "serverLost": "This call lost the call server. Nothing more will be heard until it is back.",
+        "micUnpublishable": "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it.",
+        "videoMadeSmaller": "This device cannot encode video at the size it was sending, so the video has been made smaller. Closing other applications, or choosing a lower video quality, gives it back.",
+        "serverUnreachable": "This call could not reach the call server. It may be starting up, or an administrator may need to look at it.",
+        "deviceNotOpened": "Polaris could not open that device. Pick another one, or close the application using it.",
         "short": {
             "serverLost": "Disconnected from the call",
             "reconnecting": "Reconnecting to the call",
@@ -2097,7 +2105,8 @@
         "medium": "Medium",
         "high": "High",
         "highest": "Highest",
-        "fullSize": "Source, up to 60 fps"
+        "fullSize": "Source, up to 60 fps",
+        "fullSize30": "Source, up to 30 fps"
     },
     "devices": {
         "cameraN": "Camera {n}",
@@ -2241,6 +2250,12 @@
         "favorite": "Add {name} to favorites",
         "unfavorite": "Remove {name} from favorites",
         "volume": "Soundboard volume",
+        "playSounds": "Play soundboard sounds",
+        "turnOff": "Turn soundboard off",
+        "turnOn": "Turn soundboard on",
+        "theirSounds": "Their sounds",
+        "howLoudTheirSounds": "How loud {name}'s sounds are",
+        "offForYou": "Soundboard sounds are off for you",
         "manage": "Manage sounds",
         "cooling": "Waiting before the next sound",
         "cue": "Played a sound: {name}",
@@ -2258,7 +2273,6 @@
             "horn": "Air horn"
         },
         "library": "More sounds",
-        "libraryMore": "Show more",
         "libraryEmpty": "No sounds found.",
         "libraryFailed": "Sounds couldn't load. Try again.",
         "libraryOffline": "No internet on this server right now.",
@@ -2338,7 +2352,6 @@
         "myInstantsLink": "Sound from this link",
         "myInstantsPreview": "Listen to {name}",
         "myInstantsPick": "Use",
-        "myInstantsMore": "More results",
         "myInstantsRetry": "Try again",
         "fromMyInstants": "From MyInstants: {title}"
     },
@@ -2737,7 +2750,7 @@
         "noAddress": "The address is not ready yet.",
         "howToJoin": "How to join",
         "open": "Open in Polaris",
-        "notification": "{name} added you to {server}",
+        "accessLabel": "You can play on {server} now",
         "invite": {
             "joinAs": "Join as {player}",
             "inviteFor": "Invite for {player}",

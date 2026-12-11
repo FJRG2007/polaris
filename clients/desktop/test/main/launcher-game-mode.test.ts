@@ -13,6 +13,7 @@ const switches = new Set<string>();
 const held = new Set<string>();
 
 class FakeWindow extends EventEmitter {
+    static getFocusedWindow = vi.fn(() => null);
     visible = false;
     destroyed = false;
     webContents = Object.assign(new EventEmitter(), {
@@ -27,6 +28,7 @@ class FakeWindow extends EventEmitter {
     setAlwaysOnTop = vi.fn();
     setVisibleOnAllWorkspaces = vi.fn();
     setBounds = vi.fn();
+    getBounds = vi.fn(() => ({ x: 0, y: 0, width: 800, height: 600 }));
     loadURL = vi.fn(() => Promise.resolve());
     loadFile = vi.fn(() => Promise.resolve());
     focus = vi.fn();
@@ -65,7 +67,11 @@ vi.mock("electron", () => ({
     safeStorage: { isEncryptionAvailable: vi.fn(() => false) },
     screen: {
         getCursorScreenPoint: vi.fn(() => ({ x: 0, y: 0 })),
-        getDisplayNearestPoint: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 800, height: 600 } }))
+        getDisplayNearestPoint: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 800, height: 600 } })),
+        getAllDisplays: vi.fn(() => [{ id: 1, bounds: { x: 0, y: 0, width: 800, height: 600 }, workArea: { x: 0, y: 0, width: 800, height: 600 } }]),
+        getPrimaryDisplay: vi.fn(() => ({ id: 1 })),
+        on: vi.fn(),
+        removeListener: vi.fn()
     },
     session: { defaultSession: { fetch: vi.fn(() => Promise.resolve({ status: 404, body: null })) } },
     shell: {}

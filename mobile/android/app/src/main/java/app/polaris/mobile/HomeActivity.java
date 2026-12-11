@@ -13,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.net.VpnService;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -22,6 +23,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -129,6 +131,57 @@ public final class HomeActivity extends Activity {
         else saved = null;
         if (saved == null || web.getUrl() == null) web.loadUrl(start(getIntent()));
         listenForNotices();
+        offerDomain();
+    }
+
+    /** Domains already offered in this run, so reopening the same Polaris does not ask again. */
+    private static final java.util.Set<String> OFFERED_DOMAINS = new java.util.HashSet<>();
+
+    /**
+     * A Polaris reached on its bare public IP by an access link that has a domain now: offered once per run, and moved
+     * to in one tap. The domain has a trusted certificate; the session on the address does not carry over.
+     */
+    private void offerDomain() {
+        if (IpAccess.entryFor(this, origin) == null) return;
+        String from = origin;
+        String id = host.id;
+        new Thread(() -> {
+            String target = IpAccess.domainOffer(this, from);
+            if (target == null) return;
+            synchronized (OFFERED_DOMAINS) {
+                if (!OFFERED_DOMAINS.add(target)) return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || (question != null && question.isShowing())) return;
+                String name = Uri.parse(target).getHost();
+                question = new AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.domain_offer_title, name))
+                        .setMessage(R.string.domain_offer_text)
+                        .setPositiveButton(R.string.domain_offer_switch, (dialog, which) -> moveToDomain(id, from, target))
+                        .setNegativeButton(R.string.domain_offer_later, null)
+                        .show();
+            });
+        }, "domain-offer").start();
+    }
+
+    /** Replaces the host's address with its domain, once the domain answers as a Polaris, and reopens it there. */
+    private void moveToDomain(String id, String from, String to) {
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            boolean moved = ServerProbe.probe(app, to) == ServerProbe.Verdict.POLARIS
+                    && ServerStore.changeAddress(app, id, to);
+            runOnUiThread(() -> {
+                if (moved) {
+                    reopen(app);
+                    return;
+                }
+                synchronized (OFFERED_DOMAINS) {
+                    OFFERED_DOMAINS.remove(to);
+                }
+                Toast.makeText(app, app.getString(R.string.domain_offer_not_ready, Uri.parse(to).getHost()),
+                        Toast.LENGTH_LONG).show();
+            });
+        }, "domain-move").start();
     }
 
     /** Messages and calls as notifications while the app is closed, once Android lets them through. */
@@ -227,6 +280,13 @@ public final class HomeActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         // How the instance tells this app from a browser on its sessions screen.
         settings.setUserAgentString(AppAgent.of(this));
+        // The page is the whole app: its renderer keeps foreground priority even while the activity is briefly
+        // covered (a dialog, the share sheet), instead of being treated as a background tab and starved.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        // Rasterizes a little past the visible edge, so a fling shows painted rows instead of blank tiles.
+        settings.setOffscreenPreRaster(true);
+        // A debug build can be inspected from a desktop browser; a release build never can.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         // Passkeys on the page, answered by the phone's own credential manager (the instance publishes the app in
         // its Digital Asset Links, which is what lets this app use its passkeys).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
@@ -236,6 +296,8 @@ public final class HomeActivity extends Activity {
         CookieManager cookies = HostProfiles.cookies(host);
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(view, true);
+        // A Polaris reached on its public IP by an access link: the page carries the credential as a browser does.
+        IpAccess.giveCookie(this, host);
 
         view.addJavascriptInterface(new PageBridge(this), "polarisMobile");
         // The chat account key's device lock under the Android Keystore, bound to this server (ChatKeyStore).
@@ -276,6 +338,34 @@ public final class HomeActivity extends Activity {
             new Thread(jar::flush, "cookies-flush").start();
             // The session this page is signed in with is this phone's, proven with its own key.
             if (ServerAddress.sameOrigin(origin, url)) SessionProof.ensure(HomeActivity.this, origin);
+        }
+
+        /**
+         * The certificate of a Polaris reached on its public IP, issued by the local CA its access link named: accepted
+         * on that host only, and only when the sole complaint is the unknown authority and a native handshake verified
+         * the very same certificate against the pin (IpAccess). Everything else is refused, as the WebView would.
+         */
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            String url = error.getUrl();
+            boolean onlyAuthority = error.hasError(SslError.SSL_UNTRUSTED)
+                    && !error.hasError(SslError.SSL_NOTYETVALID) && !error.hasError(SslError.SSL_EXPIRED)
+                    && !error.hasError(SslError.SSL_IDMISMATCH) && !error.hasError(SslError.SSL_DATE_INVALID)
+                    && !error.hasError(SslError.SSL_INVALID);
+            IpAccess.Entry entry = url == null ? null : IpAccess.entryFor(HomeActivity.this, url);
+            if (!onlyAuthority || entry == null || entry.ca == null) {
+                handler.cancel();
+                return;
+            }
+            java.security.cert.X509Certificate leaf = IpAccess.leafOf(error.getCertificate());
+            Context app = getApplicationContext();
+            new Thread(() -> {
+                boolean trusted = IpAccess.pageMayTrust(app, url, leaf);
+                runOnUiThread(() -> {
+                    if (trusted) handler.proceed();
+                    else handler.cancel();
+                });
+            }, "page-certificate").start();
         }
 
         @Override

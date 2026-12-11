@@ -42,6 +42,7 @@ import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import { promptTitle } from "@/lib/agents/session-title-text";
 
 /** How many firings of one schedule are kept; older ones go as new ones arrive. */
 const KEPT_RUNS = 30;
@@ -290,6 +291,7 @@ const FIRE_SELECT = {
     targetSessionId: true,
     notify: true,
     lastSessionId: true,
+    orgId: true,
     repo: { select: { repoFullName: true } }
 } as const;
 
@@ -305,6 +307,7 @@ type FireRow = {
     targetSessionId?: string | null;
     notify?: boolean;
     lastSessionId: string | null;
+    orgId?: string | null;
     repo: { repoFullName: string } | null;
 };
 
@@ -403,7 +406,9 @@ async function fire(
                 hostId: null,
                 baseRef: "",
                 taskId: null,
-                enigma: null
+                enigma: null,
+                // The session lands on the workspace shelf the task was saved on.
+                orgId: row.orgId ?? null
             },
             row.prompt
         );
@@ -428,10 +433,9 @@ async function fire(
     }
 }
 
-/** The prompt's first line, as the session's title. */
+/** The prompt's first line that reads as words (`promptTitle`), as the session's title. */
 function titleOf(prompt: string): string {
-    const first = prompt.split(/\r?\n/, 1)[0]?.trim() ?? "";
-    return first.length > 80 ? `${first.slice(0, 79)}...` : first || "Scheduled session";
+    return promptTitle(prompt) || "Scheduled session";
 }
 
 /** Keep the newest firings of a schedule and drop the rest. */
@@ -566,9 +570,14 @@ async function titlesOf(rows: readonly { targetSessionId: string | null }[], use
 
 /** Every task this person saved - from Polar or from a repository's page -
  *  newest first, bounded by the per-person ceiling. */
-export async function listPersonalSchedules(userId: string): Promise<PersonalScheduleView[]> {
+export async function listPersonalSchedules(
+    userId: string,
+    /** One workspace shelf's tasks: an organization's, or null for the personal
+     *  one. Absent lists every shelf (the MCP tools). */
+    orgId?: string | null
+): Promise<PersonalScheduleView[]> {
     const rows = (await prisma.agentSessionSchedule.findMany({
-        where: { createdById: userId },
+        where: { createdById: userId, ...(orgId !== undefined ? { orgId } : {}) },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: PERSONAL_SCHEDULES_MAX,
         select: PERSONAL_SELECT
@@ -588,8 +597,13 @@ export type PersonalScheduleRefusal = "notFound" | "tooMany" | "past" | "repo" |
 export async function savePersonalSchedule(
     input: PersonalScheduleInput,
     userId: string,
-    now = new Date()
+    now = new Date(),
+    /** The workspace shelf it is saved on: a new task is stamped with it, and
+     *  only that shelf's tasks may be changed. Absent is any shelf (the MCP
+     *  tools), a new one personal. */
+    orgId?: string | null
 ): Promise<{ view: PersonalScheduleView } | { refusal: PersonalScheduleRefusal }> {
+    const onShelf = orgId !== undefined ? { orgId } : {};
     let runOnceAt: Date | null = null;
     if (input.kind === "once") {
         runOnceAt = runOnceInstant(input.runAt, input.timezone);
@@ -636,7 +650,7 @@ export async function savePersonalSchedule(
     };
     if (input.id) {
         const changed = await prisma.agentSessionSchedule.updateMany({
-            where: { id: input.id, createdById: userId },
+            where: { id: input.id, createdById: userId, ...onShelf },
             data
         });
         if (changed.count === 0) return { refusal: "notFound" };
@@ -646,7 +660,10 @@ export async function savePersonalSchedule(
     }
     const row = input.id
         ? await prisma.agentSessionSchedule.findFirst({ where: { id: input.id, createdById: userId }, select: PERSONAL_SELECT })
-        : await prisma.agentSessionSchedule.create({ data: { ...data, createdById: userId }, select: PERSONAL_SELECT });
+        : await prisma.agentSessionSchedule.create({
+              data: { ...data, createdById: userId, orgId: orgId ?? null },
+              select: PERSONAL_SELECT
+          });
     if (!row) return { refusal: "notFound" };
     return { view: personalView(row as PersonalRow, await titlesOf([row as PersonalRow], userId)) };
 }

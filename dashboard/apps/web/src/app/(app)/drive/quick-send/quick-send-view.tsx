@@ -230,7 +230,7 @@ export function QuickSendView({
                                 </li>
                             ))}
                             {tooBig ? (
-                                <li className="text-xs text-destructive">
+                                <li className="text-xs text-danger">
                                     {t("disposable.errors.tooLarge")}
                                 </li>
                             ) : null}
@@ -333,7 +333,7 @@ export function QuickSendView({
                         />
                     </div>
 
-                    {error ? <p className="text-sm text-destructive">{error}</p> : null}
+                    {error ? <p className="text-sm text-danger">{error}</p> : null}
                     {made ? (
                         <div className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/40 p-3">
                             <p className="text-sm font-medium">{t("disposable.ready")}</p>

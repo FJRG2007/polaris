@@ -2910,7 +2910,7 @@ dependencies = [
 
 [[package]]
 name = "polaris-stream100"
-version = "0.1.39"
+version = "0.1.45"
 dependencies = [
  "ab_glyph",
  "base64",

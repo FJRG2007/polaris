@@ -1,0 +1,75 @@
+"use server";
+
+/**
+ * The model marketplace for a person, an organization they administer or the
+ * whole deployment. Every call names its scope and `lib/marketplace/picks.ts`
+ * checks it; searching the public catalog needs only a signed-in account that
+ * may use Polar.
+ */
+
+import { z } from "zod";
+import { requireUser } from "@/lib/session";
+import { marketSearchSchema } from "@/lib/marketplace/search";
+import { searchMarket } from "@/lib/marketplace/refresh";
+import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
+import { polarChatHref } from "@/lib/polar/chat-link";
+import { marketFacets } from "@/lib/marketplace/facets";
+import { addPick, authorizeScope, cardsFor, ensureUsable, listPicks, removePick, searchOfferedOrgs } from "@/lib/marketplace/picks";
+
+const scoped = z.object({ scope: pickScopeSchema.default({ kind: "account" }) });
+const entrySchema = scoped.extend({ entryId: z.string().min(1).max(300) });
+
+export async function searchMarketAction(input: unknown) {
+    const user = await requireUser();
+    const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
+    await authorizeScope(user, scope);
+    const page = await searchMarket(search);
+    return { items: await cardsFor(user, scope, page.items), nextCursor: page.nextCursor };
+}
+
+const scopeSearchSchema = z.object({
+    query: z.string().trim().max(100).default(""),
+    cursor: z.string().uuid().nullish()
+});
+
+/** The organizations this person may add models for, a page at a time and
+ *  narrowed by name, for the scope picker. */
+export async function searchScopesAction(input: unknown) {
+    const user = await requireUser();
+    await authorizeScope(user, { kind: "account" });
+    const { query, cursor } = scopeSearchSchema.parse(input);
+    return searchOfferedOrgs(user, { query, cursor: cursor ?? null });
+}
+
+/** What the filter bar offers, with the catalog's own counts. */
+export async function marketFacetsAction() {
+    const user = await requireUser();
+    await authorizeScope(user, { kind: "account" });
+    return marketFacets();
+}
+
+export async function listPicksAction(input: unknown) {
+    const user = await requireUser();
+    return listPicks(user, scoped.parse(input).scope);
+}
+
+export async function addPickAction(input: unknown): Promise<void> {
+    const user = await requireUser();
+    const { scope, entryId } = entrySchema.parse(input);
+    await addPick(user, scope, entryId);
+}
+
+export async function removePickAction(input: unknown): Promise<void> {
+    const user = await requireUser();
+    const { scope, entryId } = entrySchema.parse(input);
+    await removePick(user, scope, entryId);
+}
+
+/** Lists the model for the caller if chat does not already, and says where to open it. */
+export async function openInChatAction(input: unknown): Promise<{ href: string }> {
+    const user = await requireUser();
+    const { entryId } = entrySchema.pick({ entryId: true }).parse(input);
+    await authorizeScope(user, { kind: "account" });
+    const target = await ensureUsable(user, entryId);
+    return { href: polarChatHref(target.provider, target.model) };
+}

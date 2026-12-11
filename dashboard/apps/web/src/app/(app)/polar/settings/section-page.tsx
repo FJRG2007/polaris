@@ -6,14 +6,18 @@
  * stream in behind skeletons shaped like them.
  */
 
+import Link from "next/link";
 import { Suspense } from "react";
 import * as core from "@polaris/core";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { homePathForUser, requireUser } from "@/lib/session";
+import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
+import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
+import { AccountMarket } from "./marketplace/account-market";
+import { MarketSkeleton } from "@/components/polar/model-market-skeleton";
 import { polarAccessFor } from "@/lib/polar/access";
 import { PolarConnectors } from "./polar-connectors";
 import { getTranslations } from "@/lib/i18n/request";
@@ -35,12 +39,12 @@ import { PolarCustomTools } from "./polar-custom-tools";
 import { PolarHooks } from "./polar-hooks";
 import { PolarEnvironments } from "./polar-environments";
 import { PolarGateway } from "./polar-gateway";
-import { gatewayView } from "@/lib/polar/gateway/profiles";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import { listEnvironments } from "@/lib/agents/environments/store";
 import { actorForUser } from "@/lib/agents/environments/actor";
 import type { SessionUser } from "@/lib/session";
 import { PolarLocalModels } from "./local-models/polar-local-models";
+import { ComputerModels } from "./local-models/computer-models";
 import { PolarQuality } from "./polar-quality";
 import { qualitySettings } from "@/lib/polar/quality/settings";
 import { listHookProjects, listHookSets } from "@/lib/polar/user-hooks/store";
@@ -87,6 +91,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
     };
@@ -152,32 +157,31 @@ async function QualitySection({ userId, readOnly }: { userId: string; readOnly: 
     return <PolarQuality initial={initial} models={models} readOnly={readOnly} />;
 }
 
-/** The gateway's keys, tokens and profiles, the models a profile may pin, and
- *  for an administrator the deployment's options. */
+/** The models the client setups may name, and for an administrator the
+ *  deployment's options. */
 async function GatewaySection({ user }: { user: SessionUser }) {
     const access = await polarAccessFor(user.id);
     const admin = user.isAdmin && !user.viewingAs;
-    const [initial, providers, options] = await Promise.all([
-        gatewayView(user.id),
+    const [providers, options] = await Promise.all([
         polarModelOptions(user.id, access).catch(() => []),
         admin ? gatewaySettings() : Promise.resolve(null)
     ]);
     const models = providers
         .flatMap((provider) => provider.models.map((option) => `${option.provider}/${option.model}`))
         .slice(0, 1000);
-    return <PolarGateway initial={initial} models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
+    return <PolarGateway models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
 }
 
 /** The Code environments this person may use, once read. Secrets by name only. */
 async function EnvironmentsSection({ user }: { user: SessionUser }) {
     const actor = await actorForUser(user);
-    const initial = await listEnvironments(actor);
+    const initial = actor ? await listEnvironments(actor) : [];
     // The variables are Deploy's editor, in its words (its raw editor finds with the Drive viewer's bar).
     return (
         <Messages namespaces={["deployConfig", "driveViewer"]}>
             <PolarEnvironments
                 initial={initial}
-                manageOrganization={actor.manageOrganization}
+                manageOrganization={actor?.manageOrganization ?? false}
                 readOnly={Boolean(user.viewingAs)}
             />
         </Messages>
@@ -185,8 +189,8 @@ async function EnvironmentsSection({ user }: { user: SessionUser }) {
 }
 
 /** The skills, once read; a viewer acting as somebody else reads and never writes. */
-async function SkillsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
-    const [initial, summaries] = await Promise.all([listSkills(userId), overrideSummaries(userId, [])]);
+async function SkillsSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
+    const [initial, summaries] = await Promise.all([listSkills(userId, org), overrideSummaries(userId, [])]);
     return <PolarSkills initial={initial} summaries={summaries} readOnly={readOnly} />;
 }
 
@@ -206,8 +210,8 @@ async function EnigmaSection({ userId, readOnly }: { userId: string; readOnly: b
 }
 
 /** The writing settings, with the names of the skills a rewrite may follow. */
-async function WritingSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
-    const skills = await listSkills(userId);
+async function WritingSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
+    const skills = await listSkills(userId, org);
     return (
         <PolarWritingSettings
             skills={skills.filter((skill) => skill.enabled).map((skill) => skill.name)}
@@ -221,17 +225,19 @@ async function AgentsSection({
     userId,
     readOnly,
     admin,
-    part
+    part,
+    org
 }: {
     userId: string;
     readOnly: boolean;
     admin: boolean;
     part: "agents" | "tools";
+    org: PolarOrg;
 }) {
     const access = await polarAccessFor(userId);
     const [agents, skills, connectors, providers, engines, defaults] = await Promise.all([
-        listAgents(userId),
-        listSkills(userId),
+        listAgents(userId, org),
+        listSkills(userId, org),
         access.connectors ? listConnectorViews(userId) : Promise.resolve([]),
         polarModelOptions(userId, access).catch(() => []),
         agentOptionsFor(userId)
@@ -298,6 +304,7 @@ export async function SettingsSectionPage({
     connector?: string | null;
 }) {
     const user = await requireUser();
+    const org = await polarShelfOrg(user);
     const access = await polarAccessFor(user.id);
     // The layout sends somebody without Polar away; this is the same gate for
     // a page reached on its own.
@@ -376,7 +383,7 @@ export async function SettingsSectionPage({
             return (
                 <div className="flex flex-col gap-8">
                     <Suspense fallback={<ListSkeleton />}>
-                        <SkillsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                        <SkillsSection userId={user.id} readOnly={Boolean(user.viewingAs)} org={org} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <EnigmaSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
@@ -386,7 +393,7 @@ export async function SettingsSectionPage({
         case "agents":
             return (
                 <Suspense fallback={<ListSkeleton />}>
-                    <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="agents" />
+                    <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="agents" org={org} />
                 </Suspense>
             );
         case "display":
@@ -401,7 +408,7 @@ export async function SettingsSectionPage({
         case "writing":
             return (
                 <Suspense fallback={<ListSkeleton />}>
-                    <WritingSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    <WritingSection userId={user.id} readOnly={Boolean(user.viewingAs)} org={org} />
                 </Suspense>
             );
         case "routing":
@@ -419,7 +426,7 @@ export async function SettingsSectionPage({
                         <SessionEngineSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
-                        <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="tools" />
+                        <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="tools" org={org} />
                     </Suspense>
                     <PolarRoutingSettings part="tools" />
                 </div>
@@ -437,16 +444,31 @@ export async function SettingsSectionPage({
                 </Suspense>
             );
         case "providers":
-            return <ProvidersSection userId={user.id} />;
+            return <ProvidersSection user={user} />;
+        case "marketplace":
+            return (
+                <Suspense fallback={<MarketSkeleton />}>
+                    <AccountMarket user={user} />
+                </Suspense>
+            );
         case "usage":
             return <PolarUsageSettings />;
-        case "local-models":
-            if (!access.servers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
+        case "local-models": {
+            // The deployment's servers for whoever may run them; their own
+            // computers' models for whoever may start sessions on them.
+            const computers = await sessionCan(user, "agents.manage");
+            if (!access.servers && !computers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
             return (
-                <Messages namespaces={["servers", "account"]}>
-                    <PolarLocalModels />
-                </Messages>
+                <div className="flex flex-col gap-8">
+                    {computers ? <ComputerModels /> : null}
+                    {access.servers ? (
+                        <Messages namespaces={["servers", "account"]}>
+                            <PolarLocalModels />
+                        </Messages>
+                    ) : null}
+                </div>
             );
+        }
         case "data":
             return <DataSettings />;
     }
@@ -457,7 +479,7 @@ export async function SettingsSectionPage({
  * defaults, here for their own. Its words are the account's, where the screen
  * lived before it moved under Polar.
  */
-async function ProvidersSection({ userId }: { userId: string }) {
+async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
         <section className="flex flex-col gap-2">
@@ -466,8 +488,17 @@ async function ProvidersSection({ userId }: { userId: string }) {
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
             </div>
             <Suspense fallback={<ListSkeleton />}>
-                <AccountProvidersPanel userId={userId} narrow />
+                <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>
+            <p className={settingType.hint}>
+                {t.rich("aiKeys.page.marketLink", {
+                    link: (chunks) => (
+                        <Link href={settingsSection("marketplace")} className="text-foreground underline underline-offset-2">
+                            {chunks}
+                        </Link>
+                    )
+                })}
+            </p>
         </section>
     );
 }

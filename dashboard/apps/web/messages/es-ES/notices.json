@@ -144,6 +144,13 @@
         "anAccount": "Una cuenta",
         "subjectSaid": "{who}: {detail}"
     },
+    "transfers": {
+        "somebody": "Alguien",
+        "offeredTitle": "{from} quiere pasarte {name}",
+        "offeredBody": "Acepta para hacerte cargo, o recházalo. La oferta termina en un día.",
+        "acceptedTitle": "{who} aceptó {name}",
+        "declinedTitle": "{who} rechazó {name}"
+    },
     "orgs": {
         "somebody": "Alguien",
         "invitedTitle": "{from} te ha invitado a {org}",
@@ -542,7 +549,29 @@
         "ipTitle": "Tu IP pública ha cambiado",
         "ipBody": "La dirección pública de tu conexión pasó de {previous} a {current}. Lo que apunte a la anterior deja de llegarte hasta que se actualice.",
         "unreachableTitle": "Polaris no se ve desde fuera",
-        "unreachableBody": "Internet funciona, pero el nombre público de este panel ya no apunta a la dirección de tu conexión, así que nadie de fuera llega. Revisa el dominio en Ajustes."
+        "unreachableBody": "Internet funciona, pero el nombre público de este panel ya no apunta a la dirección de tu conexión, así que nadie de fuera llega. Revisa el dominio en Ajustes.",
+        "speed": {
+            "slow": {
+                "downTitle": "Descargas lentas",
+                "downBody": "Las últimas pruebas midieron {value} de bajada; lo habitual es {normal}.",
+                "upTitle": "Subidas lentas",
+                "upBody": "Las últimas pruebas midieron {value} de subida; lo habitual es {normal}.",
+                "latencyTitle": "La conexión responde lenta",
+                "latencyBody": "Las últimas pruebas midieron {value} de latencia; lo habitual es {normal}.",
+                "bufferbloatTitle": "La conexión se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value} de latencia; lo habitual es {normal}."
+            },
+            "back": {
+                "downTitle": "Descargas de nuevo normales",
+                "downBody": "La última prueba midió {value} de bajada, cerca de lo habitual ({normal}).",
+                "upTitle": "Subidas de nuevo normales",
+                "upBody": "La última prueba midió {value} de subida, cerca de lo habitual ({normal}).",
+                "latencyTitle": "Latencia de nuevo normal",
+                "latencyBody": "La última prueba midió {value} de latencia, cerca de lo habitual ({normal}).",
+                "bufferbloatTitle": "Ya no se atasca con carga",
+                "bufferbloatBody": "Con la línea ocupada se suman {value}, cerca de lo habitual ({normal})."
+            }
+        }
     },
     "backupAccess": {
         "onTitle": "{domain} está en acceso de respaldo",
@@ -617,5 +646,13 @@
         "title": "Aviso de seguridad de tu administrador",
         "body": "Es posible que otra persona haya accedido a este servidor. Revisa tus sesiones, cambia tu contraseña y vuelve a entrar donde se cerró tu sesión.",
         "link": "Revisar tu seguridad"
+    },
+    "sharedDeviceLost": {
+        "title": "Sesión cerrada en un equipo compartido",
+        "body": "Alguien que también inicia sesión en ese dispositivo lo ha dado por perdido. {count, plural, one {Se ha cerrado tu sesión allí} other {Se han cerrado tus # sesiones allí}}. Tus otros dispositivos siguen igual."
+    },
+    "memberDeviceLost": {
+        "title": "Un miembro de {org} perdió un dispositivo",
+        "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
     }
 }

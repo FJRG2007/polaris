@@ -513,9 +513,18 @@ describe("sealed chat between two browsers", () => {
                     if (JSON.stringify(now) === JSON.stringify(before)) break;
                     before = now;
                 }
-                await session.write(javier, "a draft nobody sends");
                 const saying = session.text("typing.typingOne").replace("{name}", "Javier");
-                await demo.getByText(saying, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+                const line = demo.getByText(saying, { exact: false }).first();
+                // Typing is fire and forget, at most one signal per 2.5 s (TYPING_EVERY_MS in the
+                // composer), and a lost one is covered by the next. A single burst of keys sends only
+                // one, so a person who keeps writing is what this has to be: a few more words, past
+                // that interval, until the other side shows the line.
+                await session.write(javier, "a draft nobody sends");
+                for (let tries = 0; tries < 6; tries++) {
+                    if (await line.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) break;
+                    await javier.keyboard.type(" and more");
+                }
+                await line.waitFor({ state: "visible", timeout: 3_000 });
                 expect(await places(), "rows moved when the other side started typing").toEqual(before);
                 await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.press("Backspace");

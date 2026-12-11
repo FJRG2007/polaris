@@ -21,6 +21,7 @@ import {
 import { withReaderOrigin } from "@/lib/example-origin";
 import { useReaderOrigin } from "@/components/example-host";
 import { ClaudeMark, OpenAiMark } from "@polaris/ui/account-downloads/model-marks";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface PageActionsWords {
     readonly copyPage: string;
@@ -78,9 +79,13 @@ function Actions({
 
     async function copy() {
         try {
-            const response = await fetch(markdown);
-            if (!response.ok) throw new Error(`${response.status}`);
-            await navigator.clipboard.writeText(withReaderOrigin(await response.text(), origin));
+            // The fetch rides inside the write: Safari on an iPhone refuses a copy
+            // that starts after an await, so the text goes in as a promise.
+            const text = fetch(markdown).then(async (response) => {
+                if (!response.ok) throw new Error(`${response.status}`);
+                return withReaderOrigin(await response.text(), origin);
+            });
+            await writeClipboardText(text);
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
             toast.show({ key: "copy-page", title: words.copied, life: 3000 });

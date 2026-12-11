@@ -13,9 +13,8 @@
 
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
-import { numberLocaleFor } from "@polaris/core";
 import { hospitalityTFor } from "./i18n";
-import { formatMoney } from "../model/money-format";
+import { formatMoney, venueLocale } from "../model/money-format";
 import type { HospitalityKey } from "../../messages";
 import type { StockUnit } from "../model/stock-units";
 import { own } from "./own-permission";
@@ -40,14 +39,14 @@ export interface OfflineStepAlert {
 /** The venue's money as its own country writes it, like its receipts (see
  *  `ticketLocale` in printing.ts), with the words in the manager's language. */
 function venueNumbers(language: string, country: string) {
-    const locale = numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+    const locale = venueLocale(language, country);
     return { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
 }
 
 export async function tellManagers(alert: OfflineStepAlert): Promise<void> {
     try {
         const [managers, venue, order] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.cash.write")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } }),
             prisma.hospitalityOrder.findUnique({ where: { id: alert.orderId }, select: { ticketNo: true } })
         ]);
@@ -103,7 +102,7 @@ export interface ZClosedAlert {
 export async function tellZClosed(alert: ZClosedAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.cash.read")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true, currency: true, country: true } })
         ]);
         if (!venue) return;
@@ -157,7 +156,7 @@ export interface StockLowAlert {
 export async function tellStockLow(alert: StockLowAlert): Promise<void> {
     try {
         const [managers, venue] = await Promise.all([
-            host.accessHolders.usersWithPermission(own("hospitality.manage")),
+            host.accessHolders.usersWithPermission(own("hospitality.stock.read")),
             prisma.hospitalityVenue.findUnique({ where: { id: alert.venueId }, select: { name: true } })
         ]);
         if (!venue) return;

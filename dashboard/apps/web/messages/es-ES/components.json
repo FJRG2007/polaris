@@ -22,6 +22,7 @@
             "spotify": "Escuchando Spotify",
             "minecraft": "Jugando en un servidor local",
             "playing": "Jugando",
+            "using": "Usando",
             "music": "Escuchando música"
         },
         "by": "de {artist}",
@@ -31,7 +32,8 @@
         "trackPosition": "Posición",
         "short": {
             "listening": "Escuchando {name}",
-            "playing": "Jugando a {name}"
+            "playing": "Jugando a {name}",
+            "using": "Usando {name}"
         },
         "openInSpotify": "Abrir en Spotify",
         "fromStart": "Empieza desde el principio, no sincronizada.",
@@ -1504,7 +1506,9 @@
             "loading": "Cargando proveedores...",
             "none": "Nada coincide con esa búsqueda.",
             "failed": "No se pudieron cargar los proveedores. Reinténtalo.",
-            "more": "Ver más",
+            "loadingMore": "Cargando más proveedores...",
+            "moreFailed": "No se pudieron cargar más proveedores.",
+            "retry": "Reintentar",
             "methods": {
                 "key": "Pago por uso con una clave de API",
                 "login": "Usa un plan que ya pagas",
@@ -1667,7 +1671,23 @@
             "turnOff": "Desactivar",
             "deleteTitle": "{count, plural, one {¿Eliminar # clave?} other {¿Eliminar # claves?}}",
             "deleteBody": "{count, plural, one {Se deja de usar al instante. No se puede deshacer.} other {Se dejan de usar al instante. No se puede deshacer.}}"
-        }
+        },
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado",
+            "deprecatedNote": "{provider} se está retirando. {reason} Tus claves siguen funcionando, pero ya no se ofrece para claves nuevas.",
+            "removedNote": "{provider} se retiró. {reason} Las ejecuciones ya no usan esta clave; se conserva para que la veas y la cambies.",
+            "moveTo": "Pásate a {replacement}.",
+            "reason": {
+                "shutdown": "El proveedor lo está cerrando.",
+                "renamed": "Ahora tiene otro nombre.",
+                "merged": "Se unió a otro proveedor.",
+                "unsupported": "Polaris ya no puede conectarse a él como necesita.",
+                "unlisted": "El índice público de modelos ya no lo incluye."
+            }
+        },
+        "editHintCloud": "Cambia cómo se conecta, o deja un campo vacío para conservar lo guardado.",
+        "cloudRaw": "Esta clave se guardó sin método ni región y aún no puede funcionar. Elige su método y rellena los campos."
     },
     "signinDialog": {
         "title": "Iniciar sesión en {tool}",
@@ -1680,6 +1700,7 @@
         "typeHere": "Escribe aquí y pulsa Intro",
         "nameHint": "Cómo llamar aquí a esta cuenta. Déjalo vacío y Polaris la nombrará según a quién pertenezca.",
         "namePlaceholder": "Suscripción de trabajo",
+        "nameTaken": "Ya hay una clave con ese nombre.",
         "copyIn": "Cuando muestre tu acceso, cópialo aquí. Polaris no lo lee de la pantalla por ti: guardar la línea equivocada no se notaría hasta que una sesión no pudiera iniciar sesión.",
         "fileHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Polaris guarda cifrado el acceso que dejó la herramienta y lo repone en cada sesión que lo necesite.",
         "folderHint": "Cuando el terminal diga que has iniciado sesión, pulsa Vincular. Esta cuenta guarda su propia carpeta y cada sesión iniciada con ella usa esa carpeta.",
@@ -1699,6 +1720,13 @@
         "ended": "El acceso se detuvo antes de terminar. Reinicia para otro código.",
         "expired": "Este acceso caducó. Reinicia para obtener otro código.",
         "restart": "Reiniciar",
+        "deviceSwitch": {
+            "notice": "El inicio de sesión con código de dispositivo debe estar activado en los ajustes de seguridad de ChatGPT.",
+            "open": "Abrir ajustes de seguridad de ChatGPT",
+            "offTitle": "Acceso por código desactivado",
+            "offBody": "Activa el inicio de sesión con código de dispositivo para Codex en los ajustes de seguridad de ChatGPT y vuelve a intentarlo.",
+            "retry": "Reintentar"
+        },
         "done": "Listo",
         "fellBack": "El acceso rápido no respondió, así que Polaris usa el de la propia herramienta.",
         "pasteStepOpen": "Abre la página de acceso y apruébalo.",
@@ -1734,6 +1762,11 @@
             "gateway": "Pasarelas",
             "listed": "Índice",
             "custom": "Tuyos"
+        },
+        "connected": "Conectado",
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado"
         }
     },
     "viewAs": {
@@ -1786,6 +1819,14 @@
             "breachResponse": {
                 "title": "Confirma que eres tú",
                 "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+            },
+            "ownershipTransfer": {
+                "title": "Confirma que eres tú",
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+            },
+            "lowerSecurity": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
             }
         }
     },
@@ -2724,5 +2765,20 @@
             "reason": "Motivo",
             "error": "Error"
         }
+    },
+    "publicIpDomain": {
+        "title": "Polaris ya tiene dominio: {domain}",
+        "body": "Esta página está abierta en la IP pública, que solo tiene un certificado autofirmado. En el dominio vuelves a iniciar sesión.",
+        "switch": "Cambiar",
+        "dismiss": "Descartar"
+    },
+    "headerScopes": {
+        "title": "Elige qué mostrar",
+        "open": "Cambiar lo que se muestra: {current}"
+    },
+    "recentServers": {
+        "seeAll": "Ver servidores",
+        "hide": "Ocultarlos",
+        "local": "Jugado en local"
     }
 }

@@ -548,8 +548,8 @@
             },
             "ports": {
                 "title": "Ports",
-                "description": "The ports game servers and calls need open on your router, and whether they answer.",
-                "empty": "Nothing on this server needs an open port right now. Game servers and calls show their ports here when they do."
+                "description": "The ports calls need open on your router, and whether they answer.",
+                "empty": "Nothing on this server needs an open port right now. Calls show their ports here when they do."
             },
             "certificates": {
                 "title": "Certificates",
@@ -579,6 +579,8 @@
             "title": "Polaris's own addresses",
             "appDomain": "App domain",
             "appDomainHint": "The dashboard's stable address. Leave empty to use the deployment default ({url}).",
+            "noDomain": "No domain of your own?",
+            "getCloudName": "Get a free name on onpolaris.app",
             "sharingDomain": "Sharing domain",
             "sharingDomainHint": "Used for the links Polaris hands out (share links and drop points). Point a throwaway free subdomain (e.g. a dokploy / traefik.me one) here for disposable links. Falls back to the app domain.",
             "invalidAddress": "Use an address like polaris.example.com, with no path.",
@@ -699,11 +701,62 @@
         },
         "publicIp": {
             "title": "Public IP access",
-            "description": "Opens Polaris on this server's public IP address, for a browser that used the setup link. Once Polaris has a domain, the IP closes unless you keep it.",
+            "description": "Who can open Polaris on this server's public IP address, before it has a domain or beside one.",
             "toggle": "Keep public IP access with a domain",
-            "noDomain": "Polaris has no domain yet, so its public IP stays open to browsers that used the setup link. Add a domain above to get a trusted certificate.",
+            "noDomain": "Polaris has no domain yet, so its public IP stays open to the clients the policy below lets in. Add a domain above to get a trusted certificate.",
             "closed": "Closed. The public IP now sends people to {domain}.",
-            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can."
+            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can.",
+            "modes": {
+                "label": "Who it answers to",
+                "link": {
+                    "name": "Access link only",
+                    "hint": "Only browsers and apps that opened the setup link or an access link."
+                },
+                "open": {
+                    "name": "Everybody",
+                    "hint": "Anyone who reaches the IP sees the sign-in page."
+                },
+                "rules": {
+                    "name": "By rules",
+                    "hint": "Only the addresses, countries and clients you allow, plus access links."
+                }
+            },
+            "openWarning": "Anyone scanning internet addresses will find this sign-in page. Sign-in keeps its rate limits and two-factor check.",
+            "rules": {
+                "title": "Rules",
+                "needOne": "Add at least one address, country, continent or client to let in."
+            },
+            "save": "Save",
+            "links": {
+                "title": "Access links for the IP",
+                "hint": "Open the IP in another browser, a private window or another device. Paste one as the address in the Polaris apps.",
+                "label": "Name (optional)",
+                "labelPlaceholder": "Laptop",
+                "lifetime": "Can be opened for",
+                "lifetimes": {
+                    "h1": "1 hour",
+                    "h24": "1 day",
+                    "h168": "7 days",
+                    "h720": "30 days"
+                },
+                "create": "Create link",
+                "created": "Copy this link now. It is not shown again.",
+                "copy": "Copy",
+                "done": "Done",
+                "empty": "No access links yet.",
+                "untitled": "Unnamed access link",
+                "status": {
+                    "active": "Can be opened",
+                    "expired": "Expired",
+                    "revoked": "Revoked"
+                },
+                "revoke": "Revoke",
+                "revokeTitle": "Revoke this access link?",
+                "revokeBody": "Browsers and apps that opened it lose access to the public IP.",
+                "noAddress": "Polaris could not tell this server's public IP. Open this page on the IP and try again.",
+                "gone": "That link is no longer on the list.",
+                "closed": "The IP is closed by the domain, so links send people there. Keep the IP open to use them."
+            }
         },
         "lanNameCheck": {
             "title": "Check this device",
@@ -995,6 +1048,61 @@
                 "blocked": "This server has the IPv6 address {address}, but a check from outside could not get in, so it is not published. The router may block incoming IPv6.",
                 "noCloudflare": "This server has the IPv6 address {address}. Polaris publishes it only for domains managed in Cloudflare; connect Cloudflare under Integrations.",
                 "failed": "Cloudflare refused the IPv6 records for {address}. Polaris tries again on the next check."
+            }
+        },
+        "cloud": {
+            "title": "Polaris Cloud",
+            "description": "A free address at onpolaris.app that follows this server's public address, with HTTPS for every app under it.",
+            "unlinkedHint": "Link this server to your Dymo account to get its own name.onpolaris.app. Names are given out by whoever runs Polaris Cloud: you pick one of yours when you approve. Apps get names under it, Minecraft servers an address without a port.",
+            "link": "Link",
+            "linkAgain": "Link again",
+            "linking": "Opening...",
+            "forget": "Forget the old link",
+            "revoked": "This server was unlinked from your account. Link it again to get its address back.",
+            "pendingPaste": "Approve the link in the page that opened, then type the code it shows here. The request expires",
+            "pendingAuto": "Approve the link in the page that opened. This finishes by itself once you do. The request expires",
+            "waiting": "Waiting for your approval...",
+            "haveCode": "Have a code?",
+            "openApproval": "Open the approval page again",
+            "codeLabel": "Code",
+            "codeHint": "The code has 12 letters and digits.",
+            "codeInvalid": "Enter the code shown after approving.",
+            "finish": "Finish linking",
+            "cancel": "Cancel",
+            "address": "Address",
+            "appsHint": "Apps can use names like app.{host}. Pick Polaris Cloud as the zone when you add a domain to a service.",
+            "now": "Status",
+            "pointsAt": "Points at",
+            "noAddress": "Not published yet",
+            "lastSeen": "Last check-in",
+            "never": "Not yet",
+            "certificate": "Certificate",
+            "certValid": "Valid, expires",
+            "certPending": "Being issued",
+            "certFailed": "Not issued",
+            "certError": "The certificate could not be issued: {reason}",
+            "retry": "Tried again",
+            "plan": "Plan",
+            "states": {
+                "active": "Active",
+                "starting": "Connecting",
+                "suspended": "Suspended",
+                "problem": "Not reachable"
+            },
+            "suspended": "This address is suspended: {reason}. Open your Dymo account to see what to do.",
+            "gamesTitle": "Game servers",
+            "gamesHint": "Minecraft Java servers on this machine get an address players type without a port. Forward each server's port on your router.",
+            "gamesEmpty": "No Minecraft Java servers on this machine yet.",
+            "refresh": "Check now",
+            "unlink": "Unlink server",
+            "unlinkTitle": "Unlink from Polaris Cloud?",
+            "unlinkBody": "The address stops pointing here and its certificate is removed. The name stays with your account, so linking again gets it back.",
+            "failed": "Polaris Cloud did not answer as expected. Try again in a moment.",
+            "noAssignedName": "Your account has no Polaris Cloud name yet. Names are given out by whoever runs Polaris Cloud: ask them to assign one to the email you sign in to Dymo with, then press Link again.",
+            "returned": {
+                "linked": "Linked. The address is set up within a few minutes.",
+                "denied": "The link was not approved.",
+                "failed": "The link could not be finished. Start again with Link."
             }
         },
         "tailscale": {
@@ -3534,6 +3642,15 @@
             },
             "next": "Next, review the audit log for what happened before this, and rotate any webhook, deploy hook or connection secret the server held.",
             "close": "Close"
+        },
+        "lower": {
+            "risk": {
+                "title": "Lower the instance's security?",
+                "description": "This turns off or weakens a protection every account relies on. You stay responsible for the instance's security while it is lowered.",
+                "accept": "I accept the risk",
+                "keep": "Keep it",
+                "confirm": "Lower it"
+            }
         }
     },
     "uploads": {
@@ -4328,6 +4445,16 @@
             "previewFailed": "The preview could not start. Try again in a moment.",
             "dayOutOfMonth": "That month does not have that many days.",
             "overlaps": "These dates share days with {season}. Move one so they do not overlap."
+        },
+        "autoUpdate": {
+            "risk": {
+                "title": "Turn off automatic updates?",
+                "description": "Fixes, security fixes included, will wait until someone presses Update. You become responsible for keeping this instance up to date.",
+                "accept": "I accept the risk",
+                "keep": "Keep them on",
+                "confirm": "Turn them off"
+            },
+            "riskNotAccepted": "Accept the risk before turning automatic updates off."
         }
     },
     "storage": {
@@ -4472,23 +4599,6 @@
             "originShared": "Another volume still uses the original, so it can only be kept."
         },
         "policy": {
-            "title": "Game servers",
-            "description": "Where game servers keep their worlds.",
-            "default": "New game servers",
-            "defaultHint": "Applies to servers created from now on. Existing ones stay where they are until someone chooses.",
-            "server": "This server",
-            "park": "{nas} while stopped (runs here)",
-            "nas": "Always on {nas}",
-            "ownersChoose": "Owners choose where their servers are kept",
-            "ownersChooseOn": "Each owner picks from their server's Settings, among the locations allowed below.",
-            "ownersChooseOff": "Every game server follows the default. Each one moves there the next time it's stopped, never while running.",
-            "allowed": "Locations owners may pick",
-            "noNas": "Add a NAS location above to offer it to game servers.",
-            "save": "Save",
-            "saved": "Saved",
-            "invalid": "That couldn't be saved. Reload and try again.",
-            "needsNas": "Choose which NAS the default uses.",
-            "outOfReach": "{count, plural, one {This game server's owner doesn't have that NAS, so it stays where it is: {servers}} other {These game servers' owners don't have that NAS, so they stay where they are: {servers}}}",
             "refused": {
                 "missing": "This service no longer exists.",
                 "notDeployed": "Deploy this service first; there is nothing to keep yet.",
@@ -4496,7 +4606,7 @@
                 "sameLocation": "It's already there.",
                 "notOffered": "That location isn't available for this service.",
                 "swarm": "Services on a swarm can't be moved from here yet.",
-                "locked": "Game servers follow the default above while owners may not choose.",
+                "locked": "Game servers follow the default set in the Game servers app while owners may not choose.",
                 "notParkable": "Only for services that keep their data in one volume.",
                 "noVolumes": "This service keeps no files of its own."
             }
@@ -4677,5 +4787,10 @@
         "errors": {
             "notSaved": "The setting could not be saved. Try again."
         }
+    },
+    "responsibility": {
+        "title": "You are responsible for this instance",
+        "body": "Polaris ships with automatic updates and strong defaults, such as two-step sign-in for everyone, and needs nothing from you if you leave them as they are. Polaris keeps fixing vulnerabilities as they are found.",
+        "lowering": "Lowering a default - turning off two-step sign-in or updates, or staying on an old version - raises the risk. That risk is yours as the administrator, under this instance's terms."
     }
 }

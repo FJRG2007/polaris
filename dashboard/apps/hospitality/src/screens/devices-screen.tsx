@@ -9,20 +9,22 @@
  * is unlinked elsewhere shows here without a reload.
  */
 import { HINT, TOUCH } from "./touch";
-import type { DeviceView } from "../lib/devices";
+import type { DeviceLimits, DeviceView } from "../lib/devices";
 import { useHospitalityFormat } from "./format";
 import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
+import { DeviceLimitsDialog } from "./device-limits-dialog";
 import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
+import type { StaffMode } from "../model/staff-mode";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
-import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
+import { ChefHat, Gauge, Link2, Loader2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
+import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction } from "../actions/devices";
 import {
     Badge,
     Button,
@@ -43,6 +45,13 @@ import {
 } from "@polaris/ui";
 
 const DEVICES_TOPIC = ["devices"] as const;
+/** A device approved here appears once it has collected its token; the list asks again this often meanwhile. */
+const WAIT_POLL_MS = 2_000;
+/** How long a code stays good: past this the device will not come, and the list stops waiting. */
+const WAIT_MAX_MS = 5 * 60_000;
+
+/** The roles a staff member works on, so the list says how each asks who is serving. */
+const STAFFED: ReadonlySet<DeviceRole> = new Set(["handheld", "pos"]);
 
 const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor, kiosk: TabletSmartphone };
 
@@ -51,6 +60,8 @@ export function DevicesScreen() {
     const toast = useToast();
     const format = useHospitalityFormat();
     const [venueId, setVenueId] = useState<string | null | undefined>(undefined);
+    // How the venue asks who is serving, and whether it uses a customer screen at all (off: not offered when linking).
+    const [venue, setVenue] = useState<{ staffMode: StaffMode; customerScreen: boolean } | null>(null);
     const [devices, setDevices] = useState<DeviceView[] | undefined>(undefined);
     // Arrived from the QR a device shows: its code is already in the field, and the caret waits on the name.
     const scanned = codeFromLink(useSearchParams()?.get("code"));
@@ -63,16 +74,24 @@ export function DevicesScreen() {
         nameField.current?.focus();
     }, [scanned]);
     const [role, setRole] = useState<DeviceRole>(DEFAULT_DEVICE_ROLE);
+    useEffect(() => {
+        if (role === "customer" && venue?.customerScreen === false) setRole(DEFAULT_DEVICE_ROLE);
+    }, [role, venue]);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
+    const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
+    // A code approved here whose device has not collected its token yet: the ids listed when it was approved.
+    const [waiting, setWaiting] = useState<{ name: string; known: ReadonlySet<string>; since: number } | null>(null);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.menu.venueId);
+                const current = answer.menu.venues.find((v) => v.id === answer.menu.venueId);
+                setVenue(current ? { staffMode: current.staffMode, customerScreen: current.customerScreen?.enabled !== false } : null);
                 setFailed(null);
                 if (!answer.menu.venueId) return setDevices([]);
                 return unwrap(() => listDevicesAction({ venueId: answer.menu.venueId }), t("errors.loadFailed")).then((x) => setDevices(x.devices));
@@ -81,8 +100,20 @@ export function DevicesScreen() {
     }, [t]);
     useEffect(load, [load]);
     useHospitalityLive(venueId ?? null, load, DEVICES_TOPIC);
+    // The approved device only exists once it asks again (a few seconds later), so the list keeps
+    // asking until it shows - it never depends on the live channel reaching this screen.
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setInterval(() => (Date.now() - waiting.since > WAIT_MAX_MS ? setWaiting(null) : load()), WAIT_POLL_MS);
+        return () => clearInterval(timer);
+    }, [waiting, load]);
+    useEffect(() => {
+        if (waiting && devices?.some((d) => !waiting.known.has(d.id))) setWaiting(null);
+    }, [devices, waiting]);
 
-    const roleOptions = DEVICE_ROLES.map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
+    // A venue without a customer screen is not offered one; a device already linked as one keeps it until changed.
+    const roleOptions = (current?: DeviceRole) =>
+        DEVICE_ROLES.filter((r) => r !== "customer" || venue?.customerScreen !== false || r === current).map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
     const seen = (at: string | null) => (at ? format.dateTime(at) : t("devices.neverSeen"));
     const ready = code.trim().length > 0 && name.trim().length > 0 && !linking;
 
@@ -92,6 +123,7 @@ export function DevicesScreen() {
         unwrap(() => approveDeviceAction({ userCode: code.trim(), venueId, name: name.trim(), role }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("devices.linked", { name: name.trim() }) });
+                setWaiting({ name: name.trim(), known: new Set((devices ?? []).map((d) => d.id)), since: Date.now() });
                 setCode("");
                 setName("");
                 load();
@@ -109,6 +141,24 @@ export function DevicesScreen() {
             fail(caught);
         });
     };
+
+    /** Optimistic: the row shows the new limits at once and goes back if the server refuses. */
+    const changeLimits = (device: DeviceView, limits: DeviceLimits) => {
+        setLimiting(null);
+        const restore = { maxOpenTables: device.maxOpenTables, maxDiscountBp: device.maxDiscountBp };
+        setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...limits } : d)));
+        unwrap(() => setDeviceLimitsAction({ id: device.id, ...limits }), t("errors.saveFailed")).catch((caught: Error) => {
+            setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...restore } : d)));
+            fail(caught);
+        });
+    };
+    const limitsText = (d: DeviceView) =>
+        [
+            d.maxOpenTables !== null ? t("devices.limits.tablesShort", { count: d.maxOpenTables }) : null,
+            d.maxDiscountBp !== null ? t("devices.limits.discountShort", { max: d.maxDiscountBp / 100 }) : null
+        ]
+            .filter(Boolean)
+            .join(" · ");
 
     if (failed && venueId === undefined) return <LoadFailed message={failed} onRetry={load} />;
     if (venueId === null) return <NoVenue manager />;
@@ -131,7 +181,7 @@ export function DevicesScreen() {
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.role")}</span>
-                        <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions} />
+                        <Select aria-label={t("devices.role")} value={role} onValueChange={(v) => setRole(v as DeviceRole)} options={roleOptions()} />
                     </label>
                     <Button className={TOUCH} data-primary-action disabled={!ready || !venueId} onClick={link}>
                         <Link2 aria-hidden /> {t("devices.link")}
@@ -161,6 +211,16 @@ export function DevicesScreen() {
                             </tr>
                         </thead>
                         <tbody>
+                            {waiting ? (
+                                <tr className="border-t border-border first:border-t-0">
+                                    <td colSpan={5} className="px-3 py-2.5">
+                                        <span role="status" className="flex min-w-0 items-center gap-2">
+                                            <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                                            <span className="min-w-0 truncate">{t("devices.waitingDevice", { name: waiting.name })}</span>
+                                        </span>
+                                    </td>
+                                </tr>
+                            ) : null}
                             {devices === undefined ? (
                                 [0, 1].map((i) => (
                                     <tr key={i} className="border-t border-border">
@@ -169,7 +229,7 @@ export function DevicesScreen() {
                                         </td>
                                     </tr>
                                 ))
-                            ) : devices.length === 0 ? (
+                            ) : devices.length === 0 && !waiting ? (
                                 <tr>
                                     <td colSpan={5} className="px-3 py-10 text-center">
                                         <p className="font-medium">{t("devices.none")}</p>
@@ -189,16 +249,22 @@ export function DevicesScreen() {
                                                             {d.name}
                                                         </button>
                                                         <p className={cn(HINT, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
+                                                        {limitsText(d) ? (
+                                                            <button type="button" className={cn(HINT, "block max-w-full truncate text-start hover:underline")} title={limitsText(d)} onClick={() => setLimiting(d)}>
+                                                                {limitsText(d)}
+                                                            </button>
+                                                        ) : null}
+                                                        {venue && STAFFED.has(d.role) ? <p className={cn(HINT, "truncate")}>{t("devices.staffMode", { mode: t(`staff.modes.${venue.staffMode}`) })}</p> : null}
                                                         {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
                                                         <div className="mt-1 w-40 max-w-full sm:hidden">
-                                                            <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                            <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions(d.role)} />
                                                         </div>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="hidden px-3 py-2 sm:table-cell">
                                                 <div className="w-40">
-                                                    <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
+                                                    <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions(d.role)} />
                                                 </div>
                                             </td>
                                             <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
@@ -215,6 +281,9 @@ export function DevicesScreen() {
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuItem onSelect={() => setRenaming({ id: d.id, name: d.name })}>
                                                             <Pencil aria-hidden /> {t("devices.rename")}
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem onSelect={() => setLimiting(d)}>
+                                                            <Gauge aria-hidden /> {t("devices.limits.menu")}
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem className="text-danger" onSelect={() => setRevoking(d)}>
                                                             <Unlink aria-hidden /> {t("devices.unlink")}
@@ -257,6 +326,7 @@ export function DevicesScreen() {
                     </DialogContent>
                 </Dialog>
             ) : null}
+            {limiting ? <DeviceLimitsDialog device={limiting} onClose={() => setLimiting(null)} onSave={(limits) => changeLimits(limiting, limits)} /> : null}
             {revoking ? (
                 <Dialog open onOpenChange={(open) => !open && setRevoking(null)}>
                     <DialogContent className="sm:max-w-sm">

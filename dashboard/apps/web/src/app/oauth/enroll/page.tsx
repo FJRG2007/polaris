@@ -18,6 +18,7 @@ import { listUserPhones } from "@polaris/auth";
 import { PhoneStep } from "./phone-step";
 import { EnrollView } from "./enroll-view";
 import { resolveSession } from "@/lib/session";
+import { getVault } from "@/lib/vault/account";
 import { Messages } from "@/components/i18n/messages";
 import { enrollmentOptions, owesPhone, owesSecondFactor } from "@/lib/instance-security";
 
@@ -30,7 +31,16 @@ export default async function EnrollPage() {
     // finished: the redirect out is what ends the flow.
     if (await owesSecondFactor(session.id)) {
         const options = await enrollmentOptions(session.id);
-        return <EnrollView account={session.email} name={session.name} options={options} />;
+        // Whether this account's own vault could hold the secret being created.
+        const vaultHere = (await getVault(session.id)) !== null;
+        return (
+            <EnrollView
+                account={session.email}
+                name={session.name}
+                options={options}
+                vaultHere={vaultHere}
+            />
+        );
     }
     if (!(await owesPhone(session.id))) redirect("/");
 

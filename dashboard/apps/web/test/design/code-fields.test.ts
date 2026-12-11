@@ -21,6 +21,7 @@ const APPS = resolve(import.meta.dirname, "../../..");
  */
 const NOT_CODE: Record<string, { count: number; why: string }> = {
     "finance/src/screens/bank-apps-admin.tsx": { count: 1, why: "a bank provider's private key" },
+    "remote-desktops/src/screens/path-dialog.tsx": { count: 1, why: "an SSH jump host's private key" },
     "game-servers/src/components/formatted-text-field.tsx": { count: 1, why: "paints its own Minecraft colour codes over the box" },
     "game-servers/src/screens/installed/console-keep-dialog.tsx": { count: 1, why: "a game server console command, no grammar" },
     "game-servers/src/screens/installed/game-console.tsx": { count: 1, why: "game server console commands, no grammar" },
@@ -36,6 +37,7 @@ const NOT_CODE: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/drive/viewer/markdown-view.tsx": { count: 1, why: "a whole Markdown document; Find selects matches in the native box" },
     "web/src/app/(app)/drive/viewer/text-editor.tsx": { count: 1, why: "plain-text files; code files open in the code viewer" },
     "web/src/app/(app)/network-filter/fields.tsx": { count: 1, why: "a list of domains and patterns" },
+    "web/src/components/copy-fallback.tsx": { count: 1, why: "any value a copy was refused for, often a secret" },
     "web/src/app/(app)/vault/recovery-codes.tsx": { count: 1, why: "recovery codes" },
     "web/src/app/(app)/vault/item-dialog.tsx": { count: 2, why: "an SSH key pair" },
     "web/src/app/(app)/vault/sends/sends-view.tsx": { count: 1, why: "a secret text" },

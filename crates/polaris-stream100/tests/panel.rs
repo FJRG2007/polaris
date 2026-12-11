@@ -186,6 +186,7 @@ fn screen(volumes: [u8; 4], theme: Arc<Theme>) -> Screen {
         call: None,
         playing: None,
         idle: None,
+        locked: false,
         theme,
         page: Default::default(),
         levels: [None; 4],
